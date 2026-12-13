@@ -76,9 +76,7 @@ class GradesScreenController private constructor() {
             onRefresh: Runnable,
             listener: GradesListener
         ) {
-            if (!demo && state.optString("error").isNotEmpty()) {
-                UiHelper.note(activity, content, ApiErrorUi.cached(activity, state), Tone.ERROR)
-            }
+            if (!demo) ApiStatusUi.renderSyncHealth(activity, content, state, demo, onRefresh)
 
             val raw = d.optJSONObject("snapshot")
             if (raw == null) {

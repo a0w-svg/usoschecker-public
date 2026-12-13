@@ -10,6 +10,7 @@ import pl.vistula.checker.core.ApiLanguage
 import pl.vistula.checker.core.CampusAffiliation
 import pl.vistula.checker.core.LecturerServices
 import pl.vistula.checker.core.PaymentServices
+import pl.vistula.checker.core.ServiceDiagnostics
 import pl.vistula.checker.core.StudentExtras
 import pl.vistula.checker.core.StudentServices
 import pl.vistula.checker.core.UsosParser
@@ -17,6 +18,8 @@ import pl.vistula.checker.core.UsosParser
 /** Independent, localized read models; only parsed fields enter the encrypted service cache. */
 object ToolServiceData {
     private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
+    /** `room` is a `services/geo/room` reference, so only its number is requested. */
+    private const val STAFF_FIELDS = "id|first_name|last_name|titles|office_hours|room[number]"
 
     fun fetch(client: UsosClient, section: String, campus: String = "", state: JSONObject = JSONObject()): JSONObject {
         val result = JSONObject()
@@ -67,22 +70,24 @@ object ToolServiceData {
             }
             "lecturerGroups" -> {
                 check(AccountRole.lecturer(state)) { "Lecturer account required" }
+                val diag = ServiceDiagnostics()
                 val groupsRaw = JSONObject(client.get("services/groups/lecturer", mapOf(
                     "active_terms" to "false",
                     "fields" to "course_unit_id|group_number|class_type|course_id|course_name|term_id|group_url"
                 )))
-                val coordinated = try {
+                diag.recordSuccess()
+                val coordinated = diag.guard("coordinator", JSONArray()) {
                     val coordRaw = JSONObject(client.get("services/courses/coordinator", mapOf(
                         "active_terms_only" to "false",
                         "fields" to "course|term"
                     )))
                     LecturerServices.safeCoordinatedCourses(coordRaw)
-                } catch (_: Exception) {
-                    JSONArray()
                 }
-                return JSONObject()
-                    .put("groups", LecturerServices.safeGroups(groupsRaw))
-                    .put("coordinated", coordinated)
+                return diag.attachTo(
+                    JSONObject()
+                        .put("groups", LecturerServices.safeGroups(groupsRaw))
+                        .put("coordinated", coordinated)
+                )
             }
             "lecturerTests" -> {
                 check(AccountRole.lecturer(state)) { "Lecturer account required" }
@@ -93,24 +98,26 @@ object ToolServiceData {
             }
             "lecturerMeetings" -> {
                 check(AccountRole.lecturer(state)) { "Lecturer account required" }
+                val diag = ServiceDiagnostics()
                 val meetings = JSONArray(client.get("services/meetings/lecturer", mapOf(
                     "fields" to "id|name|comment|open"
                 )))
+                diag.recordSuccess()
                 val datesByMeeting = LinkedHashMap<String, JSONArray>()
                 for (i in 0 until minOf(meetings.length(), 10)) {
                     val m = meetings.optJSONObject(i) ?: continue
                     val id = StudentServices.text(m, "id")
                     if (id.isNotEmpty() && ID_PATTERN.matches(id)) {
-                        try {
-                            datesByMeeting[id] = JSONArray(client.get("services/meetings/lecturer_meeting_dates", mapOf(
+                        val dates = diag.guard("meetingDates", null as JSONArray?) {
+                            JSONArray(client.get("services/meetings/lecturer_meeting_dates", mapOf(
                                 "meeting_id" to id,
                                 "fields" to "id|comment|start_time|end_time|registration_start_time|registration_end_time|seats_limit|reserve_seats_limit"
                             )))
-                        } catch (_: Exception) {
                         }
+                        if (dates != null) datesByMeeting[id] = dates
                     }
                 }
-                return JSONObject().put("meetings", LecturerServices.safeMeetings(meetings, datesByMeeting))
+                return diag.attachTo(JSONObject().put("meetings", LecturerServices.safeMeetings(meetings, datesByMeeting)))
             }
             "lecturerAttendance" -> {
                 check(AccountRole.lecturer(state)) { "Lecturer account required" }
@@ -122,25 +129,28 @@ object ToolServiceData {
             "lecturerReports" -> {
                 check(AccountRole.lecturer(state)) { "Lecturer account required" }
                 val scopes = state.optString("scopes")
+                val diag = ServiceDiagnostics()
                 val surveys = if (StudentServices.hasScope(scopes, "surveys_reports")) {
-                    try {
+                    diag.guard("surveys", JSONArray()) {
                         JSONArray(client.get("services/surveys/surveys_about_me2", mapOf(
                             "fields" to "id|name|headline_html|start_date|end_date|filled_out_count|group"
                         )))
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
-                } else JSONArray()
+                } else {
+                    diag.recordMissingScope("surveys_reports")
+                    JSONArray()
+                }
                 val signable = if (StudentServices.hasScope(scopes, "staff_perspective")) {
-                    try {
+                    diag.guard("signableTheses", JSONArray()) {
                         JSONArray(client.get("services/theses/signable_reports", mapOf(
                             "fields" to "id|name|status"
                         )))
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
-                } else JSONArray()
-                return LecturerServices.safeLecturerReports(surveys, signable)
+                } else {
+                    diag.recordMissingScope("staff_perspective")
+                    JSONArray()
+                }
+                return diag.attachTo(LecturerServices.safeLecturerReports(surveys, signable))
             }
             "staffDirectory" -> {
                 val fac = campus.ifEmpty { "0000" }
@@ -149,7 +159,7 @@ object ToolServiceData {
                     "teachers_only" to "true",
                     "num" to LecturerServices.MAX_STAFF_RESULTS.toString(),
                     "start" to "0",
-                    "fields" to "users[id|first_name|last_name|titles]|next_page|total"
+                    "fields" to "users[$STAFF_FIELDS]|next_page|total"
                 )))
                 val users = raw.optJSONArray("users") ?: JSONArray()
                 return LecturerServices.safeStaffDirectory(users, raw.optBoolean("next_page", false), raw.optInt("total", users.length()))
@@ -180,94 +190,100 @@ object ToolServiceData {
             "academicCalendar" -> {
                 val today = LocalDate.now(UsosClient.ZONE)
                 val fac = campus.ifEmpty { "0000" }
-                val events = JSONArray(client.get("services/calendar/search", mapOf(
-                    "faculty_id" to fac,
-                    "start_date" to today.toString(),
-                    "end_date" to today.plusDays(28).toString(),
-                    "fields" to "id|name|start_date|end_date|type|is_day_off"
-                )))
+                val diag = ServiceDiagnostics()
+                val events = diag.guard("calendar", JSONArray()) {
+                    JSONArray(client.get("services/calendar/search", mapOf(
+                        "faculty_id" to fac,
+                        "start_date" to today.toString(),
+                        "end_date" to today.plusDays(28).toString(),
+                        "fields" to "id|name|start_date|end_date|type|is_day_off"
+                    )))
+                }
                 val hasStudies = !AccountRole.lecturerOnly(state) && StudentServices.hasScope(state.optString("scopes"), "studies")
+                if (!AccountRole.lecturerOnly(state) && !StudentServices.hasScope(state.optString("scopes"), "studies")) {
+                    diag.recordMissingScope("studies")
+                }
                 val progs = if (hasStudies) {
-                    try {
+                    diag.guard("programmes", JSONArray()) {
                         val rawProgs = JSONArray(client.get("services/progs/student", mapOf(
                             "active_only" to "false",
                             "old_programs" to "false",
                             "fields" to "id|status|admission_date|programme[id|name]"
                         )))
                         LecturerServices.safeProgrammeStages(rawProgs)
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
                 } else JSONArray()
                 val usedEcts = if (hasStudies) {
-                    try {
+                    diag.guard("credits", "") {
                         client.get("services/credits/used_sum", emptyMap()).trim().removeSurrounding("\"")
-                    } catch (_: Exception) {
-                        ""
                     }
                 } else ""
                 val primaryGroups = if (hasStudies) {
-                    try {
+                    diag.guard("primaryGroups", JSONArray()) {
                         JSONArray(client.get("services/prgroups/user", mapOf(
                             "fields" to "id|name"
                         )))
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
                 } else JSONArray()
                 val customGroups = if (hasStudies) {
-                    try {
+                    diag.guard("customGroups", JSONArray()) {
                         JSONArray(client.get("services/csgroups/user", mapOf(
                             "fields" to "id|name"
                         )))
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
                 } else JSONArray()
                 val groupsAndCredits = LecturerServices.safeStudyGroupsAndCredits(usedEcts, primaryGroups, customGroups)
-                return JSONObject()
-                    .put("events", LecturerServices.safeCalendarEvents(events))
-                    .put("programmes", progs)
-                    .put("usedEcts", groupsAndCredits.optString("usedEcts"))
-                    .put("primaryGroups", groupsAndCredits.optJSONArray("primaryGroups") ?: JSONArray())
-                    .put("customGroups", groupsAndCredits.optJSONArray("customGroups") ?: JSONArray())
+                return diag.attachTo(
+                    JSONObject()
+                        .put("events", LecturerServices.safeCalendarEvents(events))
+                        .put("programmes", progs)
+                        .put("usedEcts", groupsAndCredits.optString("usedEcts"))
+                        .put("primaryGroups", groupsAndCredits.optJSONArray("primaryGroups") ?: JSONArray())
+                        .put("customGroups", groupsAndCredits.optJSONArray("customGroups") ?: JSONArray())
+                )
             }
             "mobility" -> {
                 val scopes = state.optString("scopes")
+                val diag = ServiceDiagnostics()
                 val studentMobs = if (!AccountRole.lecturerOnly(state)) {
-                    try {
+                    diag.guard("studentMobilities", JSONArray()) {
                         JSONArray(client.get("services/mobility/student", mapOf(
                             "fields" to "id|role|student_programme|receiving_institution|term|start_date|end_date|state"
                         )))
-                    } catch (_: Exception) {
+                    }
+                } else JSONArray()
+                val coordMobs = if (AccountRole.lecturer(state)) {
+                    if (StudentServices.hasScope(scopes, "staff_perspective")) {
+                        diag.guard("coordinatedMobilities", JSONArray()) {
+                            JSONArray(client.get("services/mobility/coordinator", mapOf(
+                                "fields" to "id|role|student_programme|receiving_institution|term|start_date|end_date|state"
+                            )))
+                        }
+                    } else {
+                        diag.recordMissingScope("staff_perspective")
                         JSONArray()
                     }
                 } else JSONArray()
-                val coordMobs = if (AccountRole.lecturer(state) && StudentServices.hasScope(scopes, "staff_perspective")) {
-                    try {
-                        JSONArray(client.get("services/mobility/coordinator", mapOf(
-                            "fields" to "id|role|student_programme|receiving_institution|term|start_date|end_date|state"
-                        )))
-                    } catch (_: Exception) {
-                        JSONArray()
-                    }
-                } else JSONArray()
-                return JSONObject()
-                    .put("studentMobilities", LecturerServices.safeMobilities(studentMobs))
-                    .put("coordinatedMobilities", LecturerServices.safeMobilities(coordMobs))
+                return diag.attachTo(
+                    JSONObject()
+                        .put("studentMobilities", LecturerServices.safeMobilities(studentMobs))
+                        .put("coordinatedMobilities", LecturerServices.safeMobilities(coordMobs))
+                )
             }
             "placementAndSlips" -> {
                 val scopes = state.optString("scopes")
+                val diag = ServiceDiagnostics()
                 val tests = if (StudentServices.hasScope(scopes, "placement_tests")) {
-                    try {
+                    diag.guard("placementTests", JSONArray()) {
                         // A dictionary keyed by test ID, not a list.
                         rows(client.get("services/plctests/user", mapOf("fields" to "test|value")))
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
-                } else JSONArray()
+                } else {
+                    diag.recordMissingScope("placement_tests")
+                    JSONArray()
+                }
                 val slips = if (StudentServices.hasScope(scopes, "slips")) {
-                    try {
+                    diag.guard("slips", JSONArray()) {
                         // A dictionary with the rows under "items".
                         rows(client.get("services/slips/to_be_answered", mapOf(
                             "langpref" to if (ApiLanguage.current() == "pl") "pl" else "en",
@@ -276,110 +292,98 @@ object ToolServiceData {
                             "question_fields" to "id|question",
                             "slip_fields" to "id|client"
                         )))
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
-                } else JSONArray()
-                val roles = try {
-                    JSONArray(client.get("services/slips/user_roles", emptyMap()))
-                } catch (_: Exception) {
+                } else {
+                    diag.recordMissingScope("slips")
                     JSONArray()
                 }
-                return LecturerServices.safePlacementAndSlips(tests, slips, roles)
+                val roles = diag.guard("slipRoles", JSONArray()) {
+                    JSONArray(client.get("services/slips/user_roles", emptyMap()))
+                }
+                return diag.attachTo(LecturerServices.safePlacementAndSlips(tests, slips, roles))
             }
             "campusGuide" -> {
                 val guideLang = if (ApiLanguage.current() == "pl") "pl" else "en"
-                val chapters = try {
+                val diag = ServiceDiagnostics()
+                val chapters = diag.guard("guide", JSONArray()) {
                     JSONArray(client.get("services/guide/guide", mapOf(
                         "lang" to guideLang,
                         "fields" to "id|title|pages[id|title|entries[id|title]]"
                     )))
-                } catch (_: Exception) {
-                    JSONArray()
                 }
-                val dorms = try {
+                val dorms = diag.guard("dormitories", JSONArray()) {
                     JSONArray(client.get("services/housing/dormitory_index", mapOf(
                         "fields" to "id|name|short_name"
                     )))
-                } catch (_: Exception) {
-                    JSONArray()
                 }
-                val periods = try {
+                val periods = diag.guard("allocationPeriods", JSONArray()) {
                     JSONArray(client.get("services/housing/allocation_period_index", mapOf(
                         "fields" to "id|term_id|status_name|status_desc|start_date|end_date"
                     )))
-                } catch (_: Exception) {
-                    JSONArray()
                 }
-                val buildings = try {
+                val buildings = diag.guard("buildings", JSONArray()) {
                     JSONArray(client.get("services/geo/building_index", mapOf(
                         "fields" to "id|name|postal_address|campus_name"
                     )))
-                } catch (_: Exception) {
-                    JSONArray()
                 }
-                return LecturerServices.safeCampusGuide(chapters, dorms, buildings, periods)
+                return diag.attachTo(LecturerServices.safeCampusGuide(chapters, dorms, buildings, periods))
             }
             "communications" -> {
                 val scopes = state.optString("scopes")
-                val statements = try {
+                val diag = ServiceDiagnostics()
+                val statements = diag.guard("statements", JSONArray()) {
                     JSONArray(client.get("services/events2/personalized_statements", mapOf(
                         "fields" to "id|title|content|start|end|sent_at"
                     )))
-                } catch (_: Exception) {
-                    JSONArray()
                 }
                 val notifications = if (StudentServices.hasScope(scopes, "events")) {
-                    try {
+                    diag.guard("notifications", JSONArray()) {
                         JSONArray(client.get("services/events2/latest_notifications", emptyMap()))
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
-                } else JSONArray()
+                } else {
+                    diag.recordMissingScope("events")
+                    JSONArray()
+                }
                 val messages = if (StudentServices.hasScope(scopes, "mailclient")) {
-                    try {
+                    diag.guard("messages", JSONArray()) {
                         JSONArray(client.get("services/mailclient/user", mapOf(
                             "fields" to "id|subject|status|date"
                         )))
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
-                } else JSONArray()
+                } else {
+                    diag.recordMissingScope("mailclient")
+                    JSONArray()
+                }
                 val categories = if (StudentServices.hasScope(scopes, "mailclient")) {
-                    try {
+                    diag.guard("mailCategories", JSONObject()) {
                         JSONObject(client.get("services/mailclient/cases_categories", emptyMap()))
-                    } catch (_: Exception) {
-                        JSONObject()
                     }
                 } else JSONObject()
                 val surveys = if (StudentServices.hasScope(scopes, "surveys_filling")) {
-                    try {
+                    diag.guard("surveys", JSONArray()) {
                         JSONArray(client.get("services/surveys/surveys_to_fill2", mapOf(
                             "include_filled_out" to "true",
                             "fields" to "id|survey_type|name|headline_html|start_date|end_date|can_i_fill_out|did_i_fill_out|group[course_name|group_number]"
                         )))
-                    } catch (_: Exception) {
-                        JSONArray()
                     }
-                } else JSONArray()
-                return LecturerServices.safeCommunications(statements, notifications, messages, categories, surveys)
-            }
-                        "theses" -> {
-                val studentNumber = state.optString("studentNumber")
-                val userId = state.optString("userId").ifEmpty {
-                    try {
-                        JSONObject(client.get("services/users/user", mapOf("fields" to "id"))).optString("id")
-                    } catch (_: Exception) { "" }
+                } else {
+                    diag.recordMissingScope("surveys_filling")
+                    JSONArray()
                 }
-                val authoredTheses = if (userId.isNotEmpty()) {
-                    try {
-                        val raw = JSONObject(client.get("services/theses/user", mapOf(
-                            "user_id" to userId,
-                            "fields" to "authored_theses[id|type|title|titles|authors[id|first_name|last_name]|supervisors[id|first_name|last_name]|faculty[id|name]]"
-                        )))
-                        LecturerServices.safeTheses(raw.optJSONArray("authored_theses") ?: JSONArray())
-                    } catch (_: Exception) { JSONArray() }
-                } else JSONArray()
+                return diag.attachTo(LecturerServices.safeCommunications(statements, notifications, messages, categories, surveys))
+            }
+            "theses" -> {
+                val userId = state.optString("userId").ifEmpty {
+                    val user = JSONObject(client.get("services/users/user", mapOf("fields" to "id")))
+                    val resolved = StudentServices.text(user, "id")
+                    if (resolved.isBlank()) throw JSONException("Missing user ID")
+                    resolved
+                }
+                val raw = JSONObject(client.get("services/theses/user", mapOf(
+                    "user_id" to userId,
+                    "fields" to "authored_theses[id|type|title|titles|authors[id|first_name|last_name]|supervisors[id|first_name|last_name]|faculty[id|name]]"
+                )))
+                val authoredTheses = LecturerServices.safeTheses(raw.optJSONArray("authored_theses") ?: JSONArray())
                 return JSONObject().put("theses", authoredTheses)
             }
             "payments" -> {
@@ -489,7 +493,10 @@ object ToolServiceData {
         )))
         val stats = try {
             JSONObject(client.get("services/crstests/node_stats", mapOf("node_id" to nodeId)))
-        } catch (_: Exception) {
+        } catch (e: UsosClient.ApiException) {
+            if (e.authorization || e.retryable || e.status == 401) throw e
+            null
+        } catch (_: JSONException) {
             null
         }
         return LecturerServices.safeNodeDetail(node, stats)
@@ -520,6 +527,28 @@ object ToolServiceData {
             "start" to "0"
         )))
         val items = raw.optJSONArray("items") ?: JSONArray()
+        // The search only returns `user_id` and a highlighted `match`; fill in titles, room and office hours.
+        val ids = (0 until minOf(items.length(), LecturerServices.MAX_STAFF_RESULTS))
+            .mapNotNull { items.optJSONObject(it)?.let { item -> StudentServices.text(item, "user_id") } }
+            .filter { ID_PATTERN.matches(it) }.distinct()
+        if (ids.isNotEmpty()) {
+            val details = try {
+                JSONObject(client.get("services/users/users", mapOf(
+                    "user_ids" to ids.joinToString("|"),
+                    "fields" to STAFF_FIELDS
+                )))
+            } catch (e: UsosClient.ApiException) {
+                if (e.authorization || e.retryable) throw e
+                null
+            } catch (_: JSONException) {
+                null
+            }
+            if (details != null) for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val user = details.optJSONObject(StudentServices.text(item, "user_id")) ?: continue
+                item.put("user", user)
+            }
+        }
         return LecturerServices.safeStaffDirectory(items, raw.optBoolean("next_page", false), items.length())
     }
 
@@ -528,7 +557,7 @@ object ToolServiceData {
         require(ID_PATTERN.matches(userId)) { "Invalid user_id" }
         val user = JSONObject(client.get("services/users/user", mapOf(
             "user_id" to userId,
-            "fields" to "id|first_name|last_name|titles|office_hours|room"
+            "fields" to STAFF_FIELDS
         )))
         return LecturerServices.safeStaffDirectory(JSONArray().put(user)).getJSONArray("users").getJSONObject(0)
     }

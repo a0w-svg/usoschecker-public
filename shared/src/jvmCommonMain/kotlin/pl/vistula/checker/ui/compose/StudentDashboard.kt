@@ -54,7 +54,7 @@ import pl.vistula.checker.core.*
 internal fun StudentDashboard(
     state: JSONObject, snapshot: Snapshot?, strings: UiStrings, isWide: Boolean,
     onNavigateTab: (VistulaTab) -> Unit, onNavigateTool: (String) -> Unit, onOpenScheduleDate: (LocalDate) -> Unit,
-    onEnableDemo: () -> Unit, onOpenUrl: (String) -> Unit
+    onEnableDemo: () -> Unit, onOpenUrl: (String) -> Unit, onRefresh: () -> Unit = {}
 ) {
     val t = VistulaDesign.tokens
     val language = strings.languageCode
@@ -63,8 +63,7 @@ internal fun StudentDashboard(
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); now = Instant.now() } }
     val today = now.atZone(UsosClient.ZONE).toLocalDate()
-    val records = snapshot?.records?.values ?: emptyList()
-    val lessons = LessonTime.sorted(records)
+    val lessons = remember(snapshot) { LessonTime.sorted(snapshot?.records?.values ?: emptyList()) }
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val dayShort = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
     val limit = if (isWide) 5 else 3
@@ -75,9 +74,11 @@ internal fun StudentDashboard(
     val laterThatDay = if (next == null) emptyList() else lessons.filter {
         it.intersects(heroDate) && it.start.toInstant().isAfter(next.start.toInstant())
     }
-    val history = state.optJSONArray("history") ?: JSONArray()
-    val recent = (0 until history.length()).mapNotNull { runCatching { Change.from(history.getJSONObject(it)) }.getOrNull() }
-        .sortedByDescending { it.effectiveTimestamp() }
+    val recent = remember(state) {
+        val history = state.optJSONArray("history") ?: JSONArray()
+        (0 until history.length()).mapNotNull { runCatching { Change.from(history.getJSONObject(it)) }.getOrNull() }
+            .sortedByDescending { it.effectiveTimestamp() }
+    }
 
     fun roomOf(l: LessonTime) = l.record.optMeta("room").let { if (it.isEmpty()) "" else tr("Sala ", "Room ", "Аудиторія ") + it }
     fun facts(l: LessonTime, withDate: Boolean): String = listOfNotNull(
@@ -199,6 +200,13 @@ internal fun StudentDashboard(
         if (state.optString("token").isEmpty()) {
             OnboardingWelcomeCard(strings, onEnableDemo) { onNavigateTool("account") }
         }
+        SyncHealthBanner(
+            state = state,
+            language = language,
+            isDemo = state.optString("token") == "demo",
+            onRetry = onRefresh,
+            onOpenAccount = { onNavigateTool("account") }
+        )
         if (isWide) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
                 Column(Modifier.width(300.dp).padding(top = 38.dp)) { later() }

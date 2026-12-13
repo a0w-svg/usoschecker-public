@@ -184,6 +184,11 @@ class ApiExplorerController private constructor() {
                     row.findViewById<TextView>(R.id.api_method_brief).apply {
                         showIfNotEmpty(entry.optString("brief_description").trim())
                     }
+                    val methodModule = name.removePrefix("services/").substringBefore("/", "")
+                    val favPrefix = if (favorites.contains(name)) "★ · " else ""
+                    row.findViewById<TextView>(R.id.api_method_meta).apply {
+                        showIfNotEmpty("$favPrefix$methodModule")
+                    }
                     row.findViewById<View>(R.id.api_method_row).setOnClickListener { onShowMethod.accept(name) }
                     list.addView(row)
                 }
@@ -259,6 +264,43 @@ class ApiExplorerController private constructor() {
             val auth = metadata.getJSONObject("auth_options")
             val docs = UiHelper.section(activity, content)
             UiHelper.add(activity, docs, activity.getString(R.string.api_access_heading), 17, Tone.INK, true)
+            val missing = ApiCatalog.missingScopes(metadata, activity.serviceAccountState().optString("scopes"))
+            val badgeRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = UiHelper.dp(activity, 6)
+                    bottomMargin = UiHelper.dp(activity, 4)
+                }
+            }
+            val authBadgeText = when {
+                auth.optString("consumer") == "none" -> activity.getString(R.string.api_meta_public)
+                auth.optString("token") == "none" -> activity.getString(R.string.api_meta_consumer)
+                else -> activity.getString(R.string.api_meta_oauth)
+            }
+            UiHelper.badge(activity, badgeRow, authBadgeText, Surface.ACCENT, Tone.INK).apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = UiHelper.dp(activity, 6)
+            }
+            if (missing.isNotEmpty()) {
+                UiHelper.badge(activity, badgeRow, activity.getString(R.string.api_meta_scope_missing), Surface.WARNING, Tone.WARNING).apply {
+                    (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = UiHelper.dp(activity, 6)
+                }
+            } else if ((auth.optJSONArray("scopes")?.length() ?: 0) > 0 && activity.connected() && !activity.isDemo()) {
+                UiHelper.badge(activity, badgeRow, activity.getString(R.string.api_meta_scope_ok), Surface.SUCCESS, Tone.INK).apply {
+                    (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = UiHelper.dp(activity, 6)
+                }
+            }
+            if (metadata.optBoolean("beta")) {
+                UiHelper.badge(activity, badgeRow, activity.getString(R.string.api_status_beta), Surface.WARNING, Tone.WARNING).apply {
+                    (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = UiHelper.dp(activity, 6)
+                }
+            }
+            if (!metadata.isNull("deprecated")) {
+                UiHelper.badge(activity, badgeRow, activity.getString(R.string.api_status_deprecated), Surface.ERROR, Tone.ERROR)
+            }
+            docs.addView(badgeRow)
             UiHelper.add(
                 activity,
                 docs,
@@ -273,7 +315,6 @@ class ApiExplorerController private constructor() {
                 Tone.MUTED,
                 false
             )
-            val missing = ApiCatalog.missingScopes(metadata, activity.serviceAccountState().optString("scopes"))
             if (missing.isNotEmpty()) {
                 UiHelper.note(
                     activity,
@@ -410,6 +451,9 @@ class ApiExplorerController private constructor() {
                 )
             }
 
+            val telemetry = UiHelper.text(activity, "", 12, Tone.MUTED, false).apply {
+                visibility = View.GONE
+            }
             val result = UiHelper.text(activity, activity.getString(R.string.api_response_placeholder), 12, Tone.INK, false)
             result.setTextIsSelectable(true)
             result.typeface = Typeface.MONOSPACE
@@ -465,6 +509,7 @@ class ApiExplorerController private constructor() {
                                 lastResponse = null
                                 saveResponse.isEnabled = false
                                 copyResponse.isEnabled = false
+                                telemetry.visibility = View.GONE
                                 result.setText(R.string.api_sending)
                                 callback.onExecuteRequest(
                                     metadata,
@@ -500,13 +545,24 @@ class ApiExplorerController private constructor() {
                                         lastResponse = response
                                         saveResponse.isEnabled = true
                                         copyResponse.isEnabled = !response.binary()
+                                        telemetry.text = activity.getString(
+                                            R.string.api_response_telemetry,
+                                            response.status,
+                                            response.mime.ifEmpty { "—" },
+                                            pl.vistula.checker.core.ApiStatusSummary.formatByteSize(response.bytes.size),
+                                            response.durationMs
+                                        )
+                                        telemetry.visibility = View.VISIBLE
                                         if (!response.binary() && (response.bytes.size > 100000 || formatted.length > 100000)) {
                                             formatted = formatted.substring(0, min(100000, formatted.length)) +
                                                 activity.getString(R.string.api_preview_limited)
                                         }
                                         result.text = formatted
                                     },
-                                    { message -> result.text = activity.getString(R.string.api_failed, message) }
+                                    { message ->
+                                        telemetry.visibility = View.GONE
+                                        result.text = activity.getString(R.string.api_failed, message)
+                                    }
                                 )
                             }
                             .show()
@@ -517,9 +573,24 @@ class ApiExplorerController private constructor() {
 
             val output = UiHelper.section(activity, content)
             UiHelper.add(activity, output, activity.getString(R.string.api_response_title), 17, Tone.INK, true)
+            output.addView(telemetry)
             output.addView(result)
-            output.addView(saveResponse)
-            output.addView(copyResponse)
+            val actionRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = UiHelper.dp(activity, 8) }
+            }
+            saveResponse.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = UiHelper.dp(activity, 4)
+            }
+            copyResponse.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = UiHelper.dp(activity, 4)
+            }
+            actionRow.addView(saveResponse)
+            actionRow.addView(copyResponse)
+            output.addView(actionRow)
             if (metadata.optString("returns").isNotEmpty()) {
                 val fields = UiHelper.disclosure(activity, content, "api.resultFields", R.string.api_result_fields)
                 UiHelper.add(activity, fields, UiHelper.plain(metadata.optString("returns")), 14, Tone.MUTED, false)

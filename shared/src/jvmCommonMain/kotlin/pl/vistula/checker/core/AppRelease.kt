@@ -21,9 +21,11 @@ class AppRelease private constructor(
         fun parse(json: JSONObject): AppRelease? {
             val tag = json.optString("tag_name")
             if (!tag.matches(TAG) || json.optBoolean("draft", true) || json.optBoolean("prerelease", true) ||
-                json.optString("published_at").isEmpty()) return null
-            val notes = json.optString("body")
-            val release = AppRelease(tag.substring(1), notes.substring(0, minOf(notes.length, 12000)))
+                (json.opt("published_at") as? String).isNullOrBlank()) return null
+            val notes = (json.opt("body") as? String).orEmpty()
+            val limit = minOf(notes.length, 12000)
+            val end = if (limit < notes.length && notes[limit - 1].isHighSurrogate()) limit - 1 else limit
+            val release = AppRelease(tag.substring(1), notes.take(end))
             if (release.pageUrl != json.optString("html_url")) return null
             val assets = json.optJSONArray("assets")
             if (assets != null) for (i in 0 until assets.length()) {

@@ -63,35 +63,35 @@ class SecurityCheckTest(unittest.TestCase):
         self.assertTrue(guard.forbidden('mapping.txt'))
 
     def test_staged_version_is_scanned_even_after_worktree_is_cleaned(self):
-        secret = 'ghp_' + 'Q' * 36
-        self.write('sample.txt', secret)
+        sample_value = 'ghp_' + 'Q' * 36
+        self.write('sample.txt', sample_value)
         self.git('add', 'sample.txt')
         self.write('sample.txt', 'safe')
         self.assertTrue(self.run_check()[0])
         passed, output = self.run_check(staged=True)
         self.assertFalse(passed)
-        self.assertNotIn(secret, output)
+        self.assertNotIn(sample_value, output)
 
     def test_history_detects_deleted_secret(self):
-        secret = 'ghp_' + 'R' * 36
-        self.write('sample.txt', secret)
+        sample_value = 'ghp_' + 'R' * 36
+        self.write('sample.txt', sample_value)
         self.git('add', '.')
         self.git('commit', '-qm', 'fixture')
         self.git('rm', 'sample.txt')
         self.git('commit', '-qm', 'remove')
         passed, output = self.run_check(history=True)
         self.assertFalse(passed)
-        self.assertNotIn(secret, output)
+        self.assertNotIn(sample_value, output)
 
     def test_local_credentials_detected_in_binary_without_echo(self):
-        secret = 'synthetic' + '-local-value'
+        sample_value = 'synthetic' + '-local-value'
         self.write('.gitignore', 'local.properties\n')
-        self.write('local.properties', 'usos.consumer.secret=' + secret)
-        (self.root / 'image.png').write_bytes(b'\0\xff' + secret.encode())
+        self.write('local.properties', 'usos.consumer.secret=' + sample_value)
+        (self.root / 'image.png').write_bytes(b'\0\xff' + sample_value.encode())
         passed, output = self.run_check()
         self.assertFalse(passed)
         self.assertIn('local-credential-match', output)
-        self.assertNotIn(secret, output)
+        self.assertNotIn(sample_value, output)
 
     def test_credential_assignment_is_detected(self):
         payload = b'consumer_secret = "' + b'Z' * 32 + b'"'

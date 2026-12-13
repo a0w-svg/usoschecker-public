@@ -1,4 +1,4 @@
 <resources>
     <bool name="app_light_system_bars">false</bool>
-    <color name="app_on_accent">#09252B</color>
+    <color name="app_on_accent">#062028</color>
 </resources>

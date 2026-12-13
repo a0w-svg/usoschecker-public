@@ -72,6 +72,7 @@ class ScheduleScreenController private constructor() {
             onRefresh: Runnable,
             listener: ScheduleListener
         ) {
+            if (!demo) ApiStatusUi.renderSyncHealth(activity, content, state, demo, onRefresh)
             val raw = d.optJSONObject("snapshot")
             if (raw == null) {
                 UiHelper.empty(

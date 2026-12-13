@@ -34,23 +34,73 @@ class ToolServicesTest {
     }
 
     @Test fun teacherSearchUsesDocumentedResponseAndArguments() {
+        val requests = mutableListOf<String>()
         val client = UsosClient(credentials(), {}) { address ->
-            assertTrue(address.contains("services/users/search_current_teachers?"))
-            assertFalse(address.contains("fields="))
-            Connection("""{"items":[{"user_id":"42","match":"Jan <b>Kowal</b>ski"}],"next_page":true}""")
+            requests += address
+            if (address.contains("services/users/search_current_teachers?")) {
+                assertFalse(address.contains("fields="))
+                Connection("""{"items":[{"user_id":"42","match":"Jan <b>Kowal</b>ski"},{"user_id":"43","match":"Ewa <b>Kowal</b>ska"}],"next_page":true}""")
+            } else {
+                assertTrue(address.contains("services/users/users?"))
+                assertTrue(address.contains("user_ids=42%7C43"))
+                assertTrue(java.net.URLDecoder.decode(address, "UTF-8").contains("room[number]"))
+                Connection("""{"42":{"id":"42","first_name":"Jan","last_name":"Kowalski","titles":{"before":"dr","after":null},"office_hours":{"pl":"Wt 12:00"},"room":{"number":"A1"},"pesel":"private"},"43":null}""")
+            }
         }
         val result = ToolServiceData.searchTeachers(client, "Kowal")
-        val user = result.getJSONArray("users").getJSONObject(0)
+        assertEquals(2, requests.size)
+        val users = result.getJSONArray("users")
+        val user = users.getJSONObject(0)
+        assertEquals("42", user.getString("id"))
+        assertEquals("Jan", user.getString("first_name"))
+        assertEquals("Kowalski", user.getString("last_name"))
+        assertEquals("dr", user.getString("title_before"))
+        assertEquals("A1", user.getString("room"))
+        assertEquals("Wt 12:00", user.getJSONObject("office_hours").getString("pl"))
+        // A user without details keeps the highlighted name from the search.
+        assertEquals("43", users.getJSONObject(1).getString("id"))
+        assertEquals("Ewa Kowalska", users.getJSONObject(1).getString("first_name"))
+        assertFalse(result.toString().contains("private"))
+        assertTrue(result.getBoolean("hasMore"))
+    }
+
+    @Test fun teacherSearchKeepsMatchesWhenDetailsAreUnavailable() {
+        val client = UsosClient(credentials(), {}) { address ->
+            if (address.contains("services/users/search_current_teachers?")) {
+                Connection("""{"items":[{"user_id":"42","match":"Jan <b>Kowal</b>ski"}],"next_page":false}""")
+            } else Connection("""{"message":"denied","error":"method_forbidden"}""", 403)
+        }
+        val user = ToolServiceData.searchTeachers(client, "Kowal").getJSONArray("users").getJSONObject(0)
         assertEquals("42", user.getString("id"))
         assertEquals("Jan Kowalski", user.getString("first_name"))
-        assertTrue(result.getBoolean("hasMore"))
+    }
+
+    @Test fun staffRoomAndLessonSpanReadUsosShapes() {
+        assertEquals("A1", pl.vistula.checker.core.LecturerServices.staffRoom(JSONObject().put("id", "7").put("number", "A1")))
+        assertEquals("312", pl.vistula.checker.core.LecturerServices.staffRoom("312"))
+        assertEquals("", pl.vistula.checker.core.LecturerServices.staffRoom(JSONObject.NULL))
+        assertEquals("pon. 09.11 · 09:00–11:50",
+            pl.vistula.checker.core.LecturerServices.lessonSpan("2026-11-09 09:00:00", "2026-11-09 11:50:00", "pl"))
+        assertEquals("Mon 09.11 · 09:00–11:50",
+            pl.vistula.checker.core.LecturerServices.lessonSpan("2026-11-09 09:00:00", "2026-11-09 11:50:00", "en"))
+        assertEquals("Mon 09.11 08:00 – Mon 16.11 23:59",
+            pl.vistula.checker.core.LecturerServices.lessonSpan("2026-11-09 08:00:00", "2026-11-16 23:59:00", "en"))
+        assertEquals("09:00", pl.vistula.checker.core.LecturerServices.lessonSpan("09:00", "", "pl"))
+        assertEquals(3, DemoStudentServices.demoStaffDirectory().getJSONArray("users").length())
+        assertEquals(1, DemoStudentServices.demoStaffDirectory("Nowak").getJSONArray("users").length())
+        assertEquals("Piotr", DemoStudentServices.demoStaffProfile("staff-2").getString("first_name"))
+        assertEquals("Anna Kowalska", DemoStudentServices.demoThesisDetail("ths-101").getJSONArray("supervisors").getString(0))
+        assertEquals("Jan Nowak", DemoStudentServices.demoThesisDetail("ths-101").getJSONArray("authors").getString(0))
+        assertEquals(1, DemoStudentServices.demoRegistrationRounds("reg-2026Z").length())
+        assertEquals(3, DemoStudentServices.demoBuildingRooms("BLD-MAIN").length())
     }
 
     @Test fun staffProfileRequestsOnlyDirectoryFieldsAndDropsPrivateData() {
         val client = UsosClient(credentials(), {}) { address ->
             assertTrue(address.contains("services/users/user?"))
             assertTrue(address.contains("user_id=42"))
-            Connection("""{"id":"42","first_name":"Jan","last_name":"Kowalski","titles":{"before":"dr"},"office_hours":"Tuesday 12:00","room":"A1","pesel":"private"}""")
+            assertTrue(java.net.URLDecoder.decode(address, "UTF-8").contains("room[number]"))
+            Connection("""{"id":"42","first_name":"Jan","last_name":"Kowalski","titles":{"before":"dr"},"office_hours":"Tuesday 12:00","room":{"id":"7","number":"A1","building_name":{"pl":"Gmach"}},"pesel":"private"}""")
         }
         val profile = ToolServiceData.fetchStaffProfile(client, "42")
         assertEquals("A1", profile.getString("room"))
@@ -619,5 +669,70 @@ class ToolServicesTest {
         assertEquals("U1", unit.getString("id"))
         assertEquals("LAB", unit.getString("classtype_id"))
         assertEquals("Laboratorium", unit.getJSONObject("classtype_name").getString("pl"))
+    }
+
+    @Test fun newlyHardenedSectionsPreserveCachedDataOnOffline503And401() {
+        val fullScopes = "grades|studies|payments|adm_documents|cards|housing|surveys|mailclient|events|slips|placement_tests|theses|other_extras"
+        val seededData = JSONObject().put("marker", "cached-ok")
+        for (section in listOf("campusGuide", "communications", "mobility", "placementAndSlips", "theses")) {
+            val state = credentials()
+                .put("scopes", fullScopes)
+                .put("studentServices", JSONObject().put(section, JSONObject().put("fetchedAt", 1000L).put("data", seededData)))
+
+            val storeOffline = Store(JSONObject(state.toString()))
+            StudentServiceLoader.refresh(storeOffline, section, clients = SharedRepository.ClientFactory { creds ->
+                UsosClient(creds, {}) { throw java.io.IOException("network offline") }
+            })
+            val offlineEntry = storeOffline.state.getJSONObject("studentServices").getJSONObject(section)
+            assertEquals("cached-ok", offlineEntry.getJSONObject("data").getString("marker"))
+            assertEquals("network", offlineEntry.getString("errorKind"))
+            assertTrue(offlineEntry.getString("error").isNotEmpty())
+
+            val store503 = Store(JSONObject(state.toString()))
+            StudentServiceLoader.refresh(store503, section, clients = SharedRepository.ClientFactory { creds ->
+                UsosClient(creds, {}) { Connection("""{"error":"unavailable"}""", 503) }
+            })
+            val entry503 = store503.state.getJSONObject("studentServices").getJSONObject(section)
+            assertEquals("cached-ok", entry503.getJSONObject("data").getString("marker"))
+            assertEquals(503, entry503.getInt("httpStatus"))
+
+            val store401 = Store(JSONObject(state.toString()))
+            StudentServiceLoader.refresh(store401, section, clients = SharedRepository.ClientFactory { creds ->
+                UsosClient(creds, {}) { Connection("""{"error":"token_expired"}""", 401) }
+            })
+            val entry401 = store401.state.getJSONObject("studentServices").getJSONObject(section)
+            assertEquals("cached-ok", entry401.getJSONObject("data").getString("marker"))
+            assertTrue(entry401.getBoolean("authorizationError"))
+        }
+    }
+
+    @Test fun communicationsPartial403RecordsDiagnosticsAndKeepsStatements() {
+        val state = credentials().put("scopes", "events|surveys_filling")
+        val client = UsosClient(state, {}) { address ->
+            when {
+                address.contains("services/surveys/surveys_to_fill2") -> Connection("""{"message":"forbidden"}""", 403)
+                address.contains("services/events2/personalized_statements") -> Connection("""[{"id":"st-1","title":{"pl":"Regulamin"},"content":"OK","sent_at":"2026-10-01"}]""")
+                else -> Connection("[]")
+            }
+        }
+        val result = ToolServiceData.fetch(client, "communications", "", state)
+        assertEquals(1, result.getJSONArray("statements").length())
+        val meta = result.getJSONObject("_meta")
+        val partials = meta.getJSONArray("partialErrors")
+        assertEquals(1, partials.length())
+        assertEquals("surveys", partials.getJSONObject(0).getString("source"))
+        assertEquals(403, partials.getJSONObject(0).getInt("status"))
+        assertTrue(meta.getInt("loadedSources") >= 1)
+    }
+
+    @Test fun usosExploreResponseCapturesHttpStatusAndNonNegativeDuration() {
+        val methodMeta = JSONObject()
+            .put("name", "services/apisrv/installation")
+            .put("auth_options", JSONObject().put("consumer", "none").put("token", "none").put("scopes", JSONArray()))
+            .put("arguments", JSONArray())
+        val client = UsosClient(JSONObject(), {}) { Connection("""{"version":"1.0"}""", 200) }
+        val response = client.explore(methodMeta, emptyMap(), "GET", null, null)
+        assertEquals(200, response.status)
+        assertTrue(response.durationMs >= 0L)
     }
 }

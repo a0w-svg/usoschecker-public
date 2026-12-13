@@ -1,7 +1,7 @@
 {
   "name": "services/crstests/unsubscribe",
   "short_name": "unsubscribe",
-  "description": "\t\n\tThis method removes <a href=\"https://usosapps.vistula.edu.pl/developers/api/services/crstests/#ReadPerm\">ReadPerm</a> permission in a public template for an issuer.\nPlease note that no permissions are required by this method.\n",
+  "description": "\t\n\tThis method removes <a href=\"https://usosapps.vistula.edu.pl/developers/api/services/crstests/#ReadPerm\">ReadPerm</a> permission in a public template for an issuer.\nPlease note that this method requires no permissions.\n",
   "brief_description": "Remove ReadPerm.",
   "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#unsubscribe",
   "auth_options": {

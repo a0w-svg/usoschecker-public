@@ -33,6 +33,8 @@ import pl.vistula.checker.MainActivity
 import pl.vistula.checker.R
 import pl.vistula.checker.UsosClient
 import pl.vistula.checker.core.ApiCatalog
+import pl.vistula.checker.core.ApiReadMethods
+import pl.vistula.checker.core.ApiResultText
 import pl.vistula.checker.core.WebLinks
 
 /**
@@ -62,6 +64,8 @@ class ApiExplorerController private constructor() {
             catalog: JSONArray,
             apiQuery: String,
             apiLimit: Int,
+            readsOnly: Boolean,
+            onReadsChanged: Consumer<Boolean>,
             favoritesOnly: Boolean,
             favorites: Set<String>,
             onQueryChanged: Consumer<String>,
@@ -102,6 +106,7 @@ class ApiExplorerController private constructor() {
                 )
                 for (i in methods.indices) {
                     val method = methods[i]
+                    if (readsOnly && method !in ApiReadMethods.names) continue
                     ToolScreenUi.action(quick, labels[i]) { onShowMethod.accept(method) }
                 }
                 ToolScreenUi.action(menu, R.string.api_offline_note) {
@@ -117,9 +122,14 @@ class ApiExplorerController private constructor() {
             val screen = LayoutInflater.from(activity).inflate(R.layout.screen_api_catalog, content, false)
             content.addView(screen)
             if (favoritesOnly) screen.findViewById<View>(R.id.api_filter_note).visibility = View.VISIBLE
-            val modules = ApiCatalog.modules(catalog)
+            screen.findViewById<android.widget.CompoundButton>(R.id.api_reads_only).apply {
+                isChecked = readsOnly
+                setOnCheckedChangeListener { _, checked -> onReadsChanged.accept(checked) }
+            }
+            val methods = if (readsOnly) ApiReadMethods.filter(catalog) else catalog
+            val modules = ApiCatalog.modules(methods)
             screen.findViewById<TextView>(R.id.api_modules_note).text =
-                activity.getString(R.string.api_modules_count, modules.size, catalog.length())
+                activity.getString(R.string.api_modules_count, modules.size, methods.length())
 
             val moduleValues = ArrayList<String>()
             val moduleLabels = ArrayList<String>()
@@ -147,10 +157,10 @@ class ApiExplorerController private constructor() {
             val search = searchLayout.findViewById<TextInputEditText>(R.id.field_input)
             search.setText(apiQuery)
             val list = screen.findViewById<LinearLayout>(R.id.api_list)
-            populateMethods(activity, list, catalog, apiQuery, apiLimit, favoritesOnly, favorites, onShowMethod, onLimitChanged)
+            populateMethods(activity, list, methods, apiQuery, apiLimit, favoritesOnly, favorites, onShowMethod, onLimitChanged)
             UiHelper.watchSearch(search) { value ->
                 onQueryChanged.accept(value)
-                populateMethods(activity, list, catalog, value, apiLimit, favoritesOnly, favorites, onShowMethod, onLimitChanged)
+                populateMethods(activity, list, methods, value, apiLimit, favoritesOnly, favorites, onShowMethod, onLimitChanged)
             }
         }
 
@@ -339,7 +349,6 @@ class ApiExplorerController private constructor() {
             val documentation = UiHelper.disclosure(activity, docs, "api.documentation", R.string.api_documentation)
             UiHelper.add(activity, documentation, UiHelper.plain(metadata.optString("description")), 14, Tone.INK, false)
 
-            val arguments = metadata.getJSONArray("arguments")
             val inputs = LinkedHashMap<String, EditText>()
             val defaults = LinkedHashMap<String, String>()
             val draft = activity.apiDraft(methodName)
@@ -347,60 +356,48 @@ class ApiExplorerController private constructor() {
             val params = UiHelper.section(activity, content)
             UiHelper.add(activity, params, activity.getString(R.string.api_params_heading), 18, Tone.INK, true)
 
-            val oauthKeys = setOf(
-                "oauth_consumer_key",
-                "oauth_nonce",
-                "oauth_timestamp",
-                "oauth_signature",
-                "oauth_signature_method",
-                "oauth_version",
-                "oauth_token"
-            )
-            for (i in 0 until arguments.length()) {
-                val arg = arguments.getJSONObject(i)
+            for (arg in ApiCatalog.formArguments(metadata)) {
                 val key = arg.getString("name")
-                if (!oauthKeys.contains(key)) {
-                    val needed = arg.optBoolean("is_required")
-                    if (needed) required.add(key)
-                    val defaultValue = if (arg.isNull("default_value")) "" else arg.optString("default_value")
-                    UiHelper.add(
+                val needed = arg.optBoolean("is_required")
+                if (needed) required.add(key)
+                val defaultValue = if (arg.isNull("default_value")) "" else arg.optString("default_value")
+                UiHelper.add(
+                    activity,
+                    params,
+                    key + (if (needed) " *" else "") +
+                        (if (defaultValue.isEmpty()) "" else activity.getString(R.string.api_param_default_val, defaultValue)),
+                    13,
+                    Tone.INK,
+                    true
+                )
+                if (key == "data" && arg.optString("description").contains("multipart/form-data")) {
+                    val uploadBtn = UiHelper.button(
+                        activity,
+                        activity.getString(R.string.api_btn_select_file),
+                        { callback.onSelectUploadFile(methodName) },
+                        false
+                    )
+                    params.addView(uploadBtn)
+                    UiHelper.add(activity, params, UiHelper.plain(arg.optString("description")), 12, Tone.MUTED, false)
+                } else {
+                    val input = UiHelper.field(
                         activity,
                         params,
-                        key + (if (needed) " *" else "") +
-                            (if (defaultValue.isEmpty()) "" else activity.getString(R.string.api_param_default_val, defaultValue)),
-                        13,
-                        Tone.INK,
-                        true
+                        key + (if (needed) " *" else ""),
+                        draft.optString(key),
+                        ApiCatalog.sensitiveParameter(key)
                     )
-                    if (key == "data" && arg.optString("description").contains("multipart/form-data")) {
-                        val uploadBtn = UiHelper.button(
-                            activity,
-                            activity.getString(R.string.api_btn_select_file),
-                            { callback.onSelectUploadFile(methodName) },
-                            false
-                        )
-                        params.addView(uploadBtn)
-                        UiHelper.add(activity, params, UiHelper.plain(arg.optString("description")), 12, Tone.MUTED, false)
-                    } else {
-                        val input = UiHelper.field(
-                            activity,
-                            params,
-                            key + (if (needed) " *" else ""),
-                            draft.optString(key),
-                            ApiCatalog.sensitiveParameter(key)
-                        )
-                        inputs[key] = input
-                        if (defaultValue.isNotEmpty() && !defaultValue.startsWith("(")) {
-                            defaults[key] = defaultValue
-                        }
-                        UiHelper.watchSearch(input) { value ->
-                            try {
-                                draft.put(key, value)
-                            } catch (_: JSONException) {
-                            }
-                        }
-                        UiHelper.add(activity, params, UiHelper.plain(arg.optString("description")), 12, Tone.MUTED, false)
+                    inputs[key] = input
+                    if (defaultValue.isNotEmpty() && !defaultValue.startsWith("(")) {
+                        defaults[key] = defaultValue
                     }
+                    UiHelper.watchSearch(input) { value ->
+                        try {
+                            draft.put(key, value)
+                        } catch (_: JSONException) {
+                        }
+                    }
+                    UiHelper.add(activity, params, UiHelper.plain(arg.optString("description")), 12, Tone.MUTED, false)
                 }
             }
             if (defaults.isNotEmpty()) {
@@ -457,6 +454,10 @@ class ApiExplorerController private constructor() {
             val result = UiHelper.text(activity, activity.getString(R.string.api_response_placeholder), 12, Tone.INK, false)
             result.setTextIsSelectable(true)
             result.typeface = Typeface.MONOSPACE
+            val rawToggle = com.google.android.material.checkbox.MaterialCheckBox(activity).apply {
+                setText(R.string.api_raw_json)
+                visibility = View.GONE
+            }
             var lastResponse: UsosClient.Response? = null
             val saveResponse = UiHelper.button(
                 activity,
@@ -506,6 +507,8 @@ class ApiExplorerController private constructor() {
                             .setMessage(activity.getString(R.string.api_confirm_msg, endpoint))
                             .setNegativeButton(activity.getString(R.string.btn_cancel), null)
                             .setPositiveButton(activity.getString(R.string.api_btn_execute)) { _, _ ->
+                                rawToggle.setOnCheckedChangeListener(null)
+                                rawToggle.visibility = View.GONE
                                 lastResponse = null
                                 saveResponse.isEnabled = false
                                 copyResponse.isEnabled = false
@@ -557,7 +560,17 @@ class ApiExplorerController private constructor() {
                                             formatted = formatted.substring(0, min(100000, formatted.length)) +
                                                 activity.getString(R.string.api_preview_limited)
                                         }
-                                        result.text = formatted
+                                        val preview = if (!response.binary() && response.bytes.size <= 100000) {
+                                            ApiResultText.readable(formatted, activity.resources.configuration.locales[0].language)
+                                        } else null
+                                        result.text = preview ?: formatted
+                                        if (preview != null) {
+                                            rawToggle.isChecked = false
+                                            rawToggle.visibility = View.VISIBLE
+                                            rawToggle.setOnCheckedChangeListener { _, checked ->
+                                                result.text = if (checked) formatted else preview
+                                            }
+                                        }
                                     },
                                     { message ->
                                         telemetry.visibility = View.GONE
@@ -574,6 +587,7 @@ class ApiExplorerController private constructor() {
             val output = UiHelper.section(activity, content)
             UiHelper.add(activity, output, activity.getString(R.string.api_response_title), 17, Tone.INK, true)
             output.addView(telemetry)
+            output.addView(rawToggle)
             output.addView(result)
             val actionRow = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL

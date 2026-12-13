@@ -37,6 +37,30 @@
       "description": "\nGrade"
     },
     {
+      "name": "name_en",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nEnglish name"
+    },
+    {
+      "name": "language_id",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nID of a language"
+    },
+    {
+      "name": "comment",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nComment"
+    },
+    {
       "name": "ects_credits",
       "is_required": true,
       "is_deprecated": false,

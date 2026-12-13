@@ -249,13 +249,27 @@ class AppSmokeTest {
     fun everyCatalogEntryHasMatchingOfflineMetadata() {
         val c = InstrumentationRegistry.getInstrumentation().targetContext
         val index = JSONArray(read(c, "api/index.json"))
-        assertEquals(571, index.length())
+        assertEquals(592, index.length())
         for (i in 0 until index.length()) {
             val name = index.getJSONObject(i).getString("name")
             val meta = JSONObject(read(c, "api/" + name.replace("/", "__") + ".json"))
             assertEquals(name, meta.getString("name"))
             assertNotNull(meta.getJSONArray("arguments"))
             assertNotNull(meta.getJSONObject("auth_options"))
+        }
+    }
+
+    @Test
+    fun apiReadFilterFindsNewAttendanceFormsAndExcludesWrites() {
+        click("Więcej")
+        click(activity().getString(R.string.tool_api_title))
+        click(activity().getString(R.string.api_reads_only))
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val root = activity().window.decorView as ViewGroup
+            firstInput(root)!!.setText("attendance/student_attendances")
+            assertNotNull(find(root.findViewById(R.id.api_list), "attendance/student_attendances", false))
+            firstInput(root)!!.setText("attendance/update_student_attendances")
+            assertTrue(find(root.findViewById(R.id.api_list), "attendance/update_student_attendances", false) == null)
         }
     }
 

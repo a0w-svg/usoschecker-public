@@ -132,6 +132,26 @@ class DesktopRegressionTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun publicReadsSurviveRefreshButNotAccountSwitches() {
+        val anonymous = JSONObject()
+        assertTrue(SharedRepository.sameSession(anonymous, JSONObject().put("retryAt", 10)))
+        assertFalse(SharedRepository.sameAccount(anonymous, anonymous))
+        val signedIn = JSONObject().put("token", "fixture").put("accountSession", "first")
+        assertFalse(SharedRepository.sameSession(anonymous, signedIn))
+        assertFalse(SharedRepository.sameSession(signedIn, JSONObject(signedIn.toString()).put("accountSession", "second")))
+        assertTrue(SharedRepository.sameAccount(signedIn, JSONObject(signedIn.toString())))
+    }
+
+    @Test fun apiExportPreservesBinaryBytesAndFullResponse() {
+        val directory = java.nio.file.Files.createTempDirectory("api-export").toFile()
+        try {
+            val file = directory.resolve("report.pdf")
+            val payload = ByteArray(150_000) { it.toByte() }
+            DesktopPlatform.writeExport(file, payload)
+            assertTrue(file.readBytes().contentEquals(payload))
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun desktopBrowserCannotLaunchLocalFilesOrExecutableSchemes() {
         for (url in listOf("file:///etc/passwd", "javascript:alert(1)", "data:text/html,payload", "mailto:target@example.org", "https://user@host.test/", "https://example.org/\nrun")) {
             assertFailsWith<IllegalArgumentException>(url) { DesktopPlatform.browserUri(url) }

@@ -40,12 +40,20 @@
       "description": "\tName of the node (in english)."
     },
     {
-      "name": "visible_for_students",
+      "name": "results_visible_to_students",
       "is_required": false,
       "is_deprecated": false,
       "type": "bool",
       "default_value": null,
       "description": "\tboolean, if true the results from this node will be visible to students"
+    },
+    {
+      "name": "rules_visible_to_students",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "bool",
+      "default_value": null,
+      "description": "\tboolean, if true the rules from this node will be visible to students"
     },
     {
       "name": "description_pl",

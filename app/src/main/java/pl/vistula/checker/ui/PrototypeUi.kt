@@ -22,6 +22,7 @@ internal object PrototypeUi {
         }
         viewport.addView(row)
         val locale = Language.currentLocale(context)
+        val today = LocalDate.now(pl.vistula.checker.UsosClient.ZONE)
         repeat(7) { index ->
             val date = monday.plusDays(index.toLong())
             val count = lessons.count { it.intersects(date) && !it.tentative() }
@@ -41,20 +42,27 @@ internal object PrototypeUi {
             val size = UiHelper.dp(context, if (large) 38 else 34)
             day.addView(UiHelper.text(context, date.dayOfMonth.toString(), 15, if (active) Tone.INK else Tone.MUTED, active).apply {
                 gravity = Gravity.CENTER
+                if (active) setTextColor(context.getColor(R.color.app_background))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(if (active) context.getColor(R.color.app_secondary_container) else Color.TRANSPARENT)
+                    setColor(if (active) context.getColor(R.color.app_accent) else Color.TRANSPARENT)
+                    if (!active && date == today) setStroke(UiHelper.dp(context, 2), context.getColor(R.color.app_accent))
                 }
             }, LinearLayout.LayoutParams(size, size).apply { topMargin = UiHelper.dp(context, 4) })
             val dots = LinearLayout(context).apply { gravity = Gravity.CENTER }
             repeat(minOf(4, count)) { dot ->
                 dots.addView(View(context).apply { background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL; setColor(context.getColor(if (active) R.color.app_ink else R.color.app_faint))
+                    shape = GradientDrawable.OVAL; setColor(context.getColor(if (active) R.color.app_accent else R.color.app_faint))
                 } }, LinearLayout.LayoutParams(UiHelper.dp(context, 4), UiHelper.dp(context, 4)).apply { if (dot > 0) marginStart = UiHelper.dp(context, 3) })
             }
             day.addView(dots, LinearLayout.LayoutParams(-2, UiHelper.dp(context, 4)).apply { topMargin = UiHelper.dp(context, 4) })
             androidx.core.view.ViewCompat.setScreenReaderFocusable(day, true)
             row.addView(day, LinearLayout.LayoutParams(0, -2, 1f).apply { width = UiHelper.dp(context, maxOf(48, (42 * context.resources.configuration.fontScale).toInt())) })
+        }
+        val index = selected.toEpochDay() - monday.toEpochDay()
+        if (index in 0L..6L) viewport.post {
+            val item = row.getChildAt(index.toInt())
+            viewport.scrollTo((item.left + item.right - viewport.width) / 2, 0)
         }
         return viewport
     }

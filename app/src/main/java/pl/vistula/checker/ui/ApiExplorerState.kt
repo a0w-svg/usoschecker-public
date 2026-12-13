@@ -10,6 +10,7 @@ class ApiExplorerState {
     var module: String = ""
     var query: String = ""
     var limit: Int = DEFAULT_LIMIT
+    var readsOnly = false
     var favoritesOnly: Boolean = false
     var favorites: MutableSet<String> = HashSet()
     var drafts: JSONObject = JSONObject()
@@ -43,6 +44,7 @@ class ApiExplorerState {
         }
         out.putString("apiQuery", query)
         out.putInt("apiLimit", limit)
+        out.putBoolean("apiReadsOnly", readsOnly)
         out.putBoolean("apiFavoritesOnly", favoritesOnly)
     }
 
@@ -56,6 +58,7 @@ class ApiExplorerState {
         uploadMethod = bundle.getString("uploadMethod")
         query = bundle.getString("apiQuery", "")
         limit = bundle.getInt("apiLimit", DEFAULT_LIMIT)
+        readsOnly = bundle.getBoolean("apiReadsOnly")
         favoritesOnly = bundle.getBoolean("apiFavoritesOnly")
     }
 

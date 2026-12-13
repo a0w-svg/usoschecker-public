@@ -88,6 +88,26 @@ private fun desktopApplication() = application {
             }
         } else {
             fun label(pl: String, en: String, uk: String) = when (session.language()) { "en" -> en; "uk" -> uk; else -> pl }
+            fun exportFile(filename: String, content: ByteArray): Boolean {
+                val dialog = FileDialog(window, label("Zapisz plik", "Save file", "Зберегти файл"), FileDialog.SAVE)
+                return try {
+                    dialog.file = File(filename).name
+                    dialog.isVisible = true
+                    val directory = dialog.directory ?: return false
+                    val selected = dialog.file ?: return false
+                    val target = File(directory, selected)
+                    if (target.exists() && JOptionPane.showConfirmDialog(window,
+                        label("Zastąpić istniejący plik?", "Replace the existing file?", "Замінити наявний файл?"),
+                        label("Zapisz plik", "Save file", "Зберегти файл"), JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return false
+                    DesktopPlatform.writeExport(target, content)
+                    true
+                } catch (_: Exception) {
+                    JOptionPane.showMessageDialog(window,
+                        label("Nie udało się zapisać pliku. Sprawdź uprawnienia i wolne miejsce.", "Could not save the file. Check permissions and available space.", "Не вдалося зберегти файл. Перевірте дозволи та вільне місце."),
+                        "Vistula Checker", JOptionPane.ERROR_MESSAGE)
+                    false
+                } finally { dialog.dispose() }
+            }
             VistulaApp(repository = session.repository, preferences = session.preferences,
                 notifier = session.notifier, syncScheduler = session.scheduler,
                 externalTabTrigger = shortcutTab, externalNavigationTrigger = navigationTrigger,
@@ -103,26 +123,8 @@ private fun desktopApplication() = application {
                             "Vistula Checker", JOptionPane.ERROR_MESSAGE)
                     }
                 },
-                onExportText = export@{ filename, _, content ->
-                    val dialog = FileDialog(window, label("Zapisz plik", "Save file", "Зберегти файл"), FileDialog.SAVE)
-                    try {
-                        dialog.file = File(filename).name
-                        dialog.isVisible = true
-                        val directory = dialog.directory ?: return@export false
-                        val selected = dialog.file ?: return@export false
-                        val target = File(directory, selected)
-                        if (target.exists() && JOptionPane.showConfirmDialog(window,
-                            label("Zastąpić istniejący plik?", "Replace the existing file?", "Замінити наявний файл?"),
-                            label("Zapisz plik", "Save file", "Зберегти файл"), JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return@export false
-                        DesktopPlatform.writeExport(target, content)
-                        true
-                    } catch (_: Exception) {
-                        JOptionPane.showMessageDialog(window,
-                            label("Nie udało się zapisać pliku. Sprawdź uprawnienia i wolne miejsce.", "Could not save the file. Check permissions and available space.", "Не вдалося зберегти файл. Перевірте дозволи та вільне місце."),
-                            "Vistula Checker", JOptionPane.ERROR_MESSAGE)
-                        false
-                    } finally { dialog.dispose() }
-                })
+                onExportText = { filename, _, content -> exportFile(filename, content.toByteArray()) },
+                onExportBytes = ::exportFile)
         }
     }
 }

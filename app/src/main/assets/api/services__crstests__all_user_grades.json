@@ -1,7 +1,7 @@
 {
   "name": "services/crstests/all_user_grades",
   "short_name": "all_user_grades",
-  "description": "\t\n\tGet all grades which a token issuer got in nodes specified by node_ids parameter.\n\tNote that method returns grades even that are invisible for students.\n\tThis method should be used when all grades are needed (e.g. for automatic\n\tgrading (<a href=\"https://usosapps.vistula.edu.pl/developers/api/services/crstests/#algorithm_note\">algorithm note</a>).\n",
+  "description": "\t\n\tGet all grades which a token issuer got in nodes specified by node_ids parameter.\n\tNote that method returns grades even that are invisible to students.\n\tThis method should be used when all grades are needed (e.g. for automatic\n\tgrading (<a href=\"https://usosapps.vistula.edu.pl/developers/api/services/crstests/#algorithm_note\">algorithm note</a>).\n",
   "brief_description": "Get grades of a student.",
   "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#all_user_grades",
   "auth_options": {

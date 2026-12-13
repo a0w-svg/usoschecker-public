@@ -78,6 +78,11 @@ class GradesScreenController private constructor() {
         ) {
             if (!demo) ApiStatusUi.renderSyncHealth(activity, content, state, demo, onRefresh)
 
+            if (!demo && activity.connected()) {
+                content.addView(UiHelper.button(activity, activity.getString(R.string.refresh_grades_only), {
+                    activity.refreshGrades()
+                }, false))
+            }
             val raw = d.optJSONObject("snapshot")
             if (raw == null) {
                 UiHelper.empty(
@@ -242,7 +247,7 @@ class GradesScreenController private constructor() {
                         id == 5 -> onResetFilters.run()
                         id == 6 -> MaterialAlertDialogBuilder(activity)
                             .setTitle(R.string.grades_data_status)
-                            .setMessage(activity.getString(R.string.payments_data_freshness, UiHelper.timestamp(d.optLong("successAt"))))
+                            .setMessage(activity.getString(R.string.payments_data_freshness, UiHelper.timestamp(d.optLong("gradesSuccessAt", d.optLong("successAt")))))
                             .setPositiveButton(R.string.btn_close, null)
                             .show()
                     }

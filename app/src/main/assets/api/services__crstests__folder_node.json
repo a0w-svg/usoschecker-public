@@ -81,8 +81,14 @@
       "is_secondary": false
     },
     {
-      "name": "visible_for_students",
-      "description": "\tboolean - if true marks and points of this node are visible to students",
+      "name": "results_visible_to_students",
+      "description": "\tboolean - if true results of this node are visible to students",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "rules_visible_to_students",
+      "description": "\tboolean - if true rules of this node are visible to students",
       "is_primary": true,
       "is_secondary": false
     },

@@ -44,4 +44,50 @@ class ApiCatalogTest {
         assertFalse(ApiCatalog.credentialResponse("services/cards/user"))
         assertFalse(ApiCatalog.credentialResponse("services/apisrv/installation"))
     }
+
+    @Test
+    fun everyReviewedReadHasOfflineMetadataAndCompleteForm() {
+        val dir = java.io.File("../app/src/main/assets/api")
+        val index = JSONArray(dir.resolve("index.json").readText())
+        val reads = ApiReadMethods.filter(index)
+        assertEquals(592, index.length())
+        assertEquals(365, reads.length())
+        val seen = mutableSetOf<String>()
+        for (i in 0 until reads.length()) {
+            val name = reads.getJSONObject(i).getString("name")
+            assertTrue(name, seen.add(name))
+            val meta = JSONObject(dir.resolve(name.replace("/", "__") + ".json").readText())
+            assertEquals(name, meta.getString("name"))
+            assertFalse(name, meta.getJSONObject("auth_options").getBoolean("administrative_only"))
+            assertFalse(name, ApiCatalog.credentialResponse(name))
+            assertFalse(name, ApiCatalog.lecturerWriteMethod(name))
+            val args = meta.getJSONArray("arguments")
+            val fields = ApiCatalog.formArguments(meta)
+            val keys = fields.map { it.getString("name") }
+            assertEquals(name, keys.size, keys.distinct().size)
+            for (j in 0 until args.length()) {
+                val key = args.getJSONObject(j).getString("name")
+                if (!key.startsWith("oauth_")) assertTrue("$name/$key", key in keys)
+            }
+        }
+        assertEquals(ApiReadMethods.names, seen)
+        assertTrue("services/attendance/student_attendances" in seen)
+        assertFalse("services/attendance/update_student_attendances" in seen)
+        assertFalse("services/committees/member" in seen)
+    }
+
+    @Test
+    fun readableResultsHandleLanguagesListsAndNonJson() {
+        val input = """[{"course_name":{"pl":"Analiza","en":"Calculus"},"grades":[5,null],"done":false}]"""
+        val text = ApiResultText.readable(input, "uk")!!
+        assertTrue(text.contains("course name  Calculus"))
+        assertTrue(text.contains("#1  5"))
+        assertTrue(text.contains("#2  —"))
+        assertTrue(text.contains("done  false"))
+        assertTrue(ApiResultText.readable(input, "pl")!!.contains("Analiza"))
+        assertEquals("—", ApiResultText.readable("[]", "pl"))
+        assertNull(ApiResultText.readable("{", "en"))
+        assertNull(ApiResultText.readable("text", "en"))
+        assertNull(ApiResultText.readable("[" + " ".repeat(100000) + "]", "en"))
+    }
 }

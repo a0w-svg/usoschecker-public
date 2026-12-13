@@ -1,8 +1,8 @@
 {
   "name": "services/crstests/lecturer2",
   "short_name": "lecturer2",
-  "description": "<p>\nGet student's tests</p>",
-  "brief_description": "\nGet student's tests",
+  "description": "<p>\nGet lecturer's tests</p>",
+  "brief_description": "\nGet lecturer's tests",
   "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#lecturer2",
   "auth_options": {
     "administrative_only": false,
@@ -19,7 +19,7 @@
       "is_required": false,
       "is_deprecated": false,
       "type": "",
-      "default_value": "course_edition|is_limited_to_groups|class_groups|root",
+      "default_value": "course_edition|is_limited_to_groups|class_groups|is_public_template|root",
       "description": "\n\n            <p><a href='https://usosapps.vistula.edu.pl/developers/api/definitions/datatypes/#fields'>\n            Selector</a> of result fields you are interested in. \n    \n    The selector  may contain any subset of fields, which are\n    described in the <b>returns</b> section\n    of <a href='https://usosapps.vistula.edu.pl/developers/api/services/crstests/#course_test'>course_test</a> method.\n</p>\n        "
     },
     {
@@ -47,7 +47,7 @@
       "description": "\n<p>Required only if you've chosen <b>jsonp</b> as a return format.</p>"
     }
   ],
-  "returns": "\nList of tests that student is assigned to",
+  "returns": "\nList of tests that lecturer has access to",
   "errors": "",
   "result_fields": [],
   "beta": false,

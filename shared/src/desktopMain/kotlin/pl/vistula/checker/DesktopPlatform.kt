@@ -80,8 +80,9 @@ object DesktopPlatform {
         return java.net.URI(address)
     }
 
-    fun writeExport(target: File, content: String) {
-        val bytes = content.toByteArray(StandardCharsets.UTF_8)
+    fun writeExport(target: File, content: String) = writeExport(target, content.toByteArray(StandardCharsets.UTF_8))
+
+    fun writeExport(target: File, bytes: ByteArray) {
         require(bytes.size <= 32 * 1024 * 1024) { "Export is too large" }
         atomicWrite(target, bytes)
     }

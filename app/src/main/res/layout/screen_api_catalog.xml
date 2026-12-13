@@ -30,6 +30,13 @@
         android:layout_height="56dp"
         android:contentDescription="@string/api_module_choose" />
 
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/api_reads_only"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/api_reads_only" />
+
     <include
         android:id="@+id/api_search"
         layout="@layout/view_search_field"

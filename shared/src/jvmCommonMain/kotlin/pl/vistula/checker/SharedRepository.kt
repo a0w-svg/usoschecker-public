@@ -148,7 +148,7 @@ class SharedRepository @JvmOverloads constructor(
                     .put("accountSession", UUID.randomUUID().toString())
                 for (field in arrayOf(
                     "requestToken", "requestSecret", "authAttempt", "snapshot", "history", "studentServices", "campusOverride",
-                    "retryAt", "authorizationError", "studentNumber", "email", "programme", "studentStatus",
+                    "retryAt", "authorizationError", "gradesRefreshFailed", "gradesSuccessAt", "studentNumber", "email", "programme", "studentStatus",
                     "stage", "admissionDate", "photoUrl", "profileTranslations", "reminderDeliveries", "staffStatus", "studentStatusCode",
                     "lecturerNames"
                 )) {
@@ -220,13 +220,17 @@ class SharedRepository @JvmOverloads constructor(
     fun syncAndNotify(manual: Boolean, progress: Consumer<String>): List<Change> =
         sync(manual, { s -> UsosClient(s, progress).snapshot() }, { changes -> changeNotifier.notifyChanges(changes) }, true)
 
+    fun refreshGrades(progress: Consumer<String>, publish: Consumer<List<Change>> = Consumer { changeNotifier.notifyChanges(it) }): List<Change> =
+        sync(true, { s -> UsosClient(s, progress).gradesOnly() }, publish, gradesOnly = true)
+
     @JvmOverloads
     @Throws(Exception::class)
     fun sync(
         manual: Boolean,
         source: SnapshotSource,
         publish: Consumer<List<Change>> = Consumer {},
-        refreshProfile: Boolean = false
+        refreshProfile: Boolean = false,
+        gradesOnly: Boolean = false
     ): List<Change> {
         synchronized(SYNC_LOCK) {
             val s: JSONObject
@@ -245,7 +249,7 @@ class SharedRepository @JvmOverloads constructor(
                 vault.write(s)
             }
             try {
-                if (refreshProfile || (s.optString("studentNumber").isEmpty() && !s.has("staffStatus"))) {
+                if (!gradesOnly && (refreshProfile || (s.optString("studentNumber").isEmpty() && !s.has("staffStatus")))) {
                     try {
                         val user = JSONObject(
                             clients.create(s).get(
@@ -313,8 +317,12 @@ class SharedRepository @JvmOverloads constructor(
                         }
                         latest.put("lecturerNames", cachedNames)
                     }
-                    latest.put("history", history).put("snapshot", snapshot).put("successAt", now).put("error", "")
-                        .put("errorKind", "").put("httpStatus", 0)
+                    latest.put("history", history).put("snapshot", snapshot).put("gradesSuccessAt", now)
+                    if (!gradesOnly) latest.put("successAt", now)
+                    if (!gradesOnly || latest.optBoolean("gradesRefreshFailed")) {
+                        latest.remove("gradesRefreshFailed")
+                        latest.put("error", "").put("errorKind", "").put("httpStatus", 0)
+                    }
                     // Do not erase a cooldown or authorization failure reported by another request during this sync.
                     if (latest.optLong("retryAt") == s.optLong("retryAt")) latest.remove("retryAt")
                     if (latest.optBoolean("authorizationError") == s.optBoolean("authorizationError")) {
@@ -333,7 +341,7 @@ class SharedRepository @JvmOverloads constructor(
                 synchronized(LOCK) {
                     val latest = vault.read()
                     if (sameAccount(s, latest)) {
-                        latest.put("error", message(e))
+                        latest.put("error", message(e)).put("gradesRefreshFailed", gradesOnly)
                         val cause = cause(e)
                         latest.put("errorKind", pl.vistula.checker.core.SyncProgress.errorKind(cause))
                             .put("httpStatus", if (cause is UsosClient.ApiException) cause.status else 0)
@@ -427,12 +435,12 @@ class SharedRepository @JvmOverloads constructor(
         }
 
         @JvmStatic
-        fun sameAccount(expected: JSONObject, current: JSONObject): Boolean {
-            for (field in IDENTITY_FIELDS) {
-                if (expected.optString(field) != current.optString(field)) return false
-            }
-            return current.optString("token").isNotEmpty()
-        }
+        fun sameAccount(expected: JSONObject, current: JSONObject): Boolean =
+            current.optString("token").isNotEmpty() && sameSession(expected, current)
+
+        /** Public API reads also work before login. An account switch still invalidates them. */
+        fun sameSession(expected: JSONObject, current: JSONObject): Boolean =
+            IDENTITY_FIELDS.all { expected.optString(it) == current.optString(it) }
 
         @JvmStatic
         fun cause(e: Exception): Exception =

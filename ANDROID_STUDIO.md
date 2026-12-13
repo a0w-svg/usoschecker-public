@@ -22,7 +22,7 @@ To generate an APK from the IDE, choose **Build → Generate App Bundles or APKs
 
 - `app`: native Android UI in Java, OAuth, API transport, encrypted storage and WorkManager.
 - `core`: platform-independent Java code for OAuth signing, response parsing and change detection.
-- `app/src/main/assets/api`: complete bundled documentation for the 571 published Vistula API methods.
+- `app/src/main/assets/api`: complete bundled documentation for the 592 published Vistula API methods.
 - `core/src/test`: JVM tests; run `CoreTest` directly from the IDE.
 - `app/src/androidTest`: device/emulator tests; run `AppSmokeTest` from the IDE.
 

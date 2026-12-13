@@ -9,9 +9,10 @@
         android:layout_height="wrap_content"
         android:gravity="start"
         android:orientation="vertical"
-        android:background="?attr/selectableItemBackground"
-        android:paddingTop="16dp"
-        android:paddingBottom="4dp">
+        android:background="@drawable/bg_home_focus"
+        android:clipToOutline="true"
+        android:foreground="?attr/selectableItemBackground"
+        android:padding="20dp">
 
         <TextView
             android:id="@+id/home_caption"
@@ -21,8 +22,8 @@
             android:layout_marginBottom="6dp"
             android:gravity="start"
             android:textColor="@color/app_accent"
-            android:letterSpacing="0.05"
-            android:textAllCaps="true" />
+            android:textStyle="bold"
+            android:textSize="14sp" />
         <TextView
             android:id="@+id/home_title"
             style="@style/Vistula.Text.Hero"

@@ -9,16 +9,27 @@
     android:layout_height="match_parent"
     android:background="@color/app_background"
     android:orientation="vertical">
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progress_indicator"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="@color/app_accent"
+            app:trackColor="@android:color/transparent"
+            app:trackThickness="2dp" />
+
         <TextView
             android:id="@+id/progress_text"
             android:accessibilityLiveRegion="polite"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingStart="24dp"
+            android:paddingTop="6dp"
             android:paddingEnd="24dp"
-            android:paddingBottom="8dp"
+            android:paddingBottom="6dp"
             android:text="@string/sync_in_progress"
-            android:textColor="@color/app_ink"
+            android:textColor="@color/app_muted"
             android:textSize="12sp"
             android:visibility="gone" />
 

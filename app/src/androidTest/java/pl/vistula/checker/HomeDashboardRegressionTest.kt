@@ -1,6 +1,9 @@
 package pl.vistula.checker
 
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -18,6 +21,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import pl.vistula.checker.ui.UiHelper
 
 @RunWith(AndroidJUnit4::class)
 class HomeDashboardRegressionTest {
@@ -136,6 +140,40 @@ class HomeDashboardRegressionTest {
             fun has(view: View): Boolean = (view is TextView && view.text.toString() == rule.activity.getString(R.string.design_tentative)) ||
                 (view is ViewGroup && (0 until view.childCount).any { has(view.getChildAt(it)) })
             assertTrue(has(content))
+        }
+    }
+
+    @Test fun homeLessonRowWrapsLongTitleAtLargeFontWithoutClippingDetails() {
+        main {
+            val config = Configuration(rule.activity.resources.configuration)
+            config.fontScale = 2f
+            val context = ContextThemeWrapper(rule.activity.createConfigurationContext(config), R.style.AppTheme)
+            val row = LayoutInflater.from(context).inflate(R.layout.item_home_lesson, null)
+            val title = row.findViewById<TextView>(R.id.home_lesson_title)
+            val schedule = row.findViewById<TextView>(R.id.home_lesson_time)
+            title.text = "Zaawansowane projektowanie zintegrowanych systemów informatycznych " +
+                "z laboratorium międzywydziałowym"
+            schedule.text = "poniedziałek, 19 października · 09:00 · Sala 315"
+            val width = UiHelper.dp(context, 280)
+            row.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+
+            assertTrue("A long lesson name must wrap at large font sizes", title.lineCount > 1)
+            assertTrue("The lesson row must retain a touch target", row.measuredHeight >= UiHelper.dp(context, 48))
+            assertTrue("Lesson title and schedule must not overlap", title.bottom <= schedule.top || schedule.bottom <= title.top)
+            for (textView in listOf(title, schedule)) {
+                assertTrue("Lesson text must remain inside the row", textView.bottom <= row.measuredHeight)
+                for (line in 0 until textView.lineCount) {
+                    assertEquals("Lesson text must not be ellipsized", 0, textView.layout.getEllipsisCount(line))
+                    assertTrue(
+                        "Lesson text must not be horizontally clipped",
+                        textView.layout.getLineRight(line) <= textView.width - textView.totalPaddingRight + 1
+                    )
+                }
+            }
         }
     }
 }

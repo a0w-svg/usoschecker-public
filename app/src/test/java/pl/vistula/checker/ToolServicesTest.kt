@@ -670,4 +670,69 @@ class ToolServicesTest {
         assertEquals("LAB", unit.getString("classtype_id"))
         assertEquals("Laboratorium", unit.getJSONObject("classtype_name").getString("pl"))
     }
+
+    @Test fun newlyHardenedSectionsPreserveCachedDataOnOffline503And401() {
+        val fullScopes = "grades|studies|payments|adm_documents|cards|housing|surveys|mailclient|events|slips|placement_tests|theses|other_extras"
+        val seededData = JSONObject().put("marker", "cached-ok")
+        for (section in listOf("campusGuide", "communications", "mobility", "placementAndSlips", "theses")) {
+            val state = credentials()
+                .put("scopes", fullScopes)
+                .put("studentServices", JSONObject().put(section, JSONObject().put("fetchedAt", 1000L).put("data", seededData)))
+
+            val storeOffline = Store(JSONObject(state.toString()))
+            StudentServiceLoader.refresh(storeOffline, section, clients = SharedRepository.ClientFactory { creds ->
+                UsosClient(creds, {}) { throw java.io.IOException("network offline") }
+            })
+            val offlineEntry = storeOffline.state.getJSONObject("studentServices").getJSONObject(section)
+            assertEquals("cached-ok", offlineEntry.getJSONObject("data").getString("marker"))
+            assertEquals("network", offlineEntry.getString("errorKind"))
+            assertTrue(offlineEntry.getString("error").isNotEmpty())
+
+            val store503 = Store(JSONObject(state.toString()))
+            StudentServiceLoader.refresh(store503, section, clients = SharedRepository.ClientFactory { creds ->
+                UsosClient(creds, {}) { Connection("""{"error":"unavailable"}""", 503) }
+            })
+            val entry503 = store503.state.getJSONObject("studentServices").getJSONObject(section)
+            assertEquals("cached-ok", entry503.getJSONObject("data").getString("marker"))
+            assertEquals(503, entry503.getInt("httpStatus"))
+
+            val store401 = Store(JSONObject(state.toString()))
+            StudentServiceLoader.refresh(store401, section, clients = SharedRepository.ClientFactory { creds ->
+                UsosClient(creds, {}) { Connection("""{"error":"token_expired"}""", 401) }
+            })
+            val entry401 = store401.state.getJSONObject("studentServices").getJSONObject(section)
+            assertEquals("cached-ok", entry401.getJSONObject("data").getString("marker"))
+            assertTrue(entry401.getBoolean("authorizationError"))
+        }
+    }
+
+    @Test fun communicationsPartial403RecordsDiagnosticsAndKeepsStatements() {
+        val state = credentials().put("scopes", "events|surveys_filling")
+        val client = UsosClient(state, {}) { address ->
+            when {
+                address.contains("services/surveys/surveys_to_fill2") -> Connection("""{"message":"forbidden"}""", 403)
+                address.contains("services/events2/personalized_statements") -> Connection("""[{"id":"st-1","title":{"pl":"Regulamin"},"content":"OK","sent_at":"2026-10-01"}]""")
+                else -> Connection("[]")
+            }
+        }
+        val result = ToolServiceData.fetch(client, "communications", "", state)
+        assertEquals(1, result.getJSONArray("statements").length())
+        val meta = result.getJSONObject("_meta")
+        val partials = meta.getJSONArray("partialErrors")
+        assertEquals(1, partials.length())
+        assertEquals("surveys", partials.getJSONObject(0).getString("source"))
+        assertEquals(403, partials.getJSONObject(0).getInt("status"))
+        assertTrue(meta.getInt("loadedSources") >= 1)
+    }
+
+    @Test fun usosExploreResponseCapturesHttpStatusAndNonNegativeDuration() {
+        val methodMeta = JSONObject()
+            .put("name", "services/apisrv/installation")
+            .put("auth_options", JSONObject().put("consumer", "none").put("token", "none").put("scopes", JSONArray()))
+            .put("arguments", JSONArray())
+        val client = UsosClient(JSONObject(), {}) { Connection("""{"version":"1.0"}""", 200) }
+        val response = client.explore(methodMeta, emptyMap(), "GET", null, null)
+        assertEquals(200, response.status)
+        assertTrue(response.durationMs >= 0L)
+    }
 }

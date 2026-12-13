@@ -1722,6 +1722,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (value) progress.setText(R.string.loading)
         progress.visibility = if (value) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.progress_indicator)?.visibility = if (value) View.VISIBLE else View.GONE
         swipeRefresh?.isRefreshing = value
     }
 

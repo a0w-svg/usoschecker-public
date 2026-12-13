@@ -18,6 +18,7 @@ import pl.vistula.checker.core.LecturerServices
 import pl.vistula.checker.core.StudentServices
 
 object LecturerScreenController {
+    private var extrasFilter: String = "all"
     fun render(activity: MainActivity, content: LinearLayout, state: JSONObject, servicesOverride: JSONObject? = null) {
                 if (!AccountRole.lecturer(state)) {
             ToolScreenUi.header(activity, content, R.string.lecturer_title, null)
@@ -364,24 +365,55 @@ object LecturerScreenController {
         }))
     }
 
+    private fun renderSectionIssue(activity: MainActivity, content: LinearLayout, services: JSONObject, key: String, onRetry: Runnable) {
+        val entry = services.optJSONObject(key) ?: return
+        val summary = pl.vistula.checker.core.ApiStatusSummary.fromServiceEntry(entry)
+        if (summary.level != pl.vistula.checker.core.ApiStatusSummary.Level.IDLE &&
+            summary.level != pl.vistula.checker.core.ApiStatusSummary.Level.FRESH) {
+            ApiStatusUi.renderServiceStatus(activity, content, entry, null, onRetry)
+        }
+    }
+
     fun renderAcademicExtras(activity: MainActivity, content: LinearLayout, services: JSONObject) {
+        content.removeAllViews()
         val language = Language.currentLocale(activity).language
+        val refreshExtras = Runnable {
+            activity.refreshStudentServices("registrations", "tokenRegistrations", "exams", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications", "theses")
+        }
         ToolScreenUi.header(activity, content, R.string.academic_extras_title) { menu ->
-            ToolScreenUi.action(menu, R.string.btn_refresh) {
-                activity.refreshStudentServices("registrations", "tokenRegistrations", "exams", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications", "theses")
-            }
+            ToolScreenUi.action(menu, R.string.btn_refresh) { refreshExtras.run() }
         }
         UiHelper.note(activity, content, activity.getString(R.string.academic_extras_desc), Tone.MUTED)
         val statusEntry = listOf("academicCalendar", "registrations", "exams", "mobility", "placementAndSlips", "campusGuide", "communications", "theses")
             .mapNotNull { services.optJSONObject(it) }
             .maxByOrNull { it.optLong("attemptAt", it.optLong("fetchedAt", 0L)) } ?: JSONObject()
-        StudentCardsController.status(activity, content, statusEntry)
-        content.addView(UiHelper.button(activity, activity.getString(R.string.btn_refresh), {
-            activity.refreshStudentServices("registrations", "tokenRegistrations", "exams", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications", "theses")
-        }, false))
+        StudentCardsController.status(activity, content, statusEntry, null, refreshExtras)
+        content.addView(UiHelper.button(activity, activity.getString(R.string.btn_refresh), { refreshExtras.run() }, false))
+        UiHelper.chips(
+            activity,
+            content,
+            arrayOf("all", "studies", "campus", "comms"),
+            arrayOf(
+                activity.getString(R.string.extras_filter_all),
+                activity.getString(R.string.extras_filter_studies),
+                activity.getString(R.string.extras_filter_campus),
+                activity.getString(R.string.extras_filter_comms)
+            ),
+            extrasFilter
+        ) { selected ->
+            extrasFilter = selected
+            renderAcademicExtras(activity, content, services)
+        }
+        val showStudies = extrasFilter == "all" || extrasFilter == "studies"
+        val showCampus = extrasFilter == "all" || extrasFilter == "campus"
+        val showComms = extrasFilter == "all" || extrasFilter == "comms"
         val regs = services.optJSONObject("registrations")?.optJSONObject("data")?.optJSONArray("registrations") ?: JSONArray()
         val cart = services.optJSONObject("registrations")?.optJSONObject("data")?.optJSONArray("cart") ?: JSONArray()
-        if (regs.length() > 0) {
+        if (showStudies) {
+            renderSectionIssue(activity, content, services, "registrations", refreshExtras)
+        }
+        if (showStudies && regs.length() > 0) {
+            UiHelper.sectionLabel(activity, content, activity.getString(R.string.registrations_heading))
             val tray = UiHelper.tray(activity, content)
             for (i in 0 until regs.length()) {
                 val r = regs.optJSONObject(i) ?: continue
@@ -418,7 +450,8 @@ object LecturerScreenController {
                 tray.addView(box)
             }
         }
-        if (cart.length() > 0) {
+        if (showStudies && cart.length() > 0) {
+            UiHelper.sectionLabel(activity, content, activity.getString(R.string.registrations_cart_heading))
             val tray = UiHelper.tray(activity, content)
             for (i in 0 until cart.length()) {
                 val item = cart.optJSONObject(i) ?: continue
@@ -434,12 +467,14 @@ object LecturerScreenController {
         }
         val tokenEntry = services.optJSONObject("tokenRegistrations")
         val tokens = tokenEntry?.optJSONObject("data")?.optJSONArray("registrations") ?: JSONArray()
-        UiHelper.sectionLabel(activity, content, activity.getString(R.string.token_registrations_title))
-        if (tokenEntry != null) StudentCardsController.status(activity, content, tokenEntry)
-        if (tokens.length() == 0 && (tokenEntry?.optLong("fetchedAt", 0L) ?: 0L) > 0L) {
-            UiHelper.note(activity, content, activity.getString(R.string.token_registrations_empty), Tone.MUTED)
+        if (showStudies) {
+            UiHelper.sectionLabel(activity, content, activity.getString(R.string.token_registrations_title))
+            if (tokenEntry != null) StudentCardsController.status(activity, content, tokenEntry, null, refreshExtras)
+            if (tokens.length() == 0 && (tokenEntry?.optLong("fetchedAt", 0L) ?: 0L) > 0L) {
+                UiHelper.note(activity, content, activity.getString(R.string.token_registrations_empty), Tone.MUTED)
+            }
         }
-        if (tokens.length() > 0) {
+        if (showStudies && tokens.length() > 0) {
             val tray = UiHelper.tray(activity, content)
             for (i in 0 until tokens.length()) {
                 val item = tokens.optJSONObject(i) ?: continue
@@ -467,7 +502,11 @@ object LecturerScreenController {
             }
         }
         val exams = services.optJSONObject("exams")?.optJSONObject("data")?.optJSONArray("exams") ?: JSONArray()
-        if (exams.length() > 0) {
+        if (showStudies) {
+            renderSectionIssue(activity, content, services, "exams", refreshExtras)
+        }
+        if (showStudies && exams.length() > 0) {
+            UiHelper.sectionLabel(activity, content, activity.getString(R.string.exams_heading))
             val tray = UiHelper.tray(activity, content)
             for (i in 0 until exams.length()) {
                 val e = exams.optJSONObject(i) ?: continue
@@ -496,7 +535,10 @@ object LecturerScreenController {
         }
         val thesisEntry = services.optJSONObject("theses")
         val theses = thesisEntry?.optJSONObject("data")?.optJSONArray("theses") ?: JSONArray()
-        if (theses.length() > 0) {
+        if (showStudies) {
+            renderSectionIssue(activity, content, services, "theses", refreshExtras)
+        }
+        if (showStudies && theses.length() > 0) {
             UiHelper.sectionLabel(activity, content, activity.getString(R.string.theses_title))
             val tray = UiHelper.tray(activity, content)
             for (i in 0 until theses.length()) {
@@ -534,7 +576,10 @@ object LecturerScreenController {
         val usedEcts = calData?.optString("usedEcts").orEmpty()
         val events = calData?.optJSONArray("events") ?: JSONArray()
         val primaryGroups = calData?.optJSONArray("primaryGroups") ?: JSONArray()
-        if (programmes.length() > 0) {
+        if (showCampus) {
+            renderSectionIssue(activity, content, services, "academicCalendar", refreshExtras)
+        }
+        if (showCampus && programmes.length() > 0) {
             UiHelper.sectionLabel(activity, content, activity.getString(R.string.programmes_title))
             val tray = UiHelper.tray(activity, content)
             for (i in 0 until programmes.length()) {
@@ -574,7 +619,7 @@ object LecturerScreenController {
                 tray.addView(box)
             }
         }
-        if (usedEcts.isNotEmpty() || events.length() > 0 || primaryGroups.length() > 0) {
+        if (showCampus && (usedEcts.isNotEmpty() || events.length() > 0 || primaryGroups.length() > 0)) {
             val tray = UiHelper.tray(activity, content)
             var idx = 0
             if (usedEcts.isNotEmpty()) {
@@ -618,35 +663,41 @@ object LecturerScreenController {
                 tray.addView(box)
             }
         }
-        UiHelper.sectionLabel(activity, content, activity.getString(R.string.calendar_range_title))
-        val today = java.time.LocalDate.now(UsosClient.ZONE)
-        val calendarStart = UiHelper.field(activity, content, activity.getString(R.string.calendar_range_start), today.toString(), false)
-        val calendarEnd = UiHelper.field(activity, content, activity.getString(R.string.calendar_range_end), today.plusDays(28).toString(), false)
-        val calendarResults = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(UiHelper.button(activity, activity.getString(R.string.calendar_range_search), {
-            val start = calendarStart.text.toString().trim()
-            val end = calendarEnd.text.toString().trim()
-            calendarEnd.error = null
-            if (!ToolServiceData.validCalendarRange(start, end)) {
-                calendarEnd.error = activity.getString(R.string.calendar_range_invalid)
-            } else if (activity.isDemo()) {
-                showCalendarResults(activity, calendarResults, DemoStudentServices.demoCalendarSearch(start, end), language)
-            } else {
-                val faculty = CampusAffiliation.selected(activity.serviceAccountState())
-                if (faculty.isEmpty()) calendarEnd.error = activity.getString(R.string.calendar_select_campus)
-                else activity.universityRead({ client ->
-                    val result = ToolServiceData.searchCalendar(client, faculty, start, end)
-                    check(activity.currentServiceCampus() == faculty)
-                    result
-                }) { result ->
-                    if (calendarResults.isAttachedToWindow) showCalendarResults(activity, calendarResults, result, language)
+        if (showCampus) {
+            UiHelper.sectionLabel(activity, content, activity.getString(R.string.calendar_range_title))
+            val calendarCard = UiHelper.card(activity, content)
+            val today = java.time.LocalDate.now(UsosClient.ZONE)
+            val calendarStart = UiHelper.field(activity, calendarCard, activity.getString(R.string.calendar_range_start), today.toString(), false)
+            val calendarEnd = UiHelper.field(activity, calendarCard, activity.getString(R.string.calendar_range_end), today.plusDays(28).toString(), false)
+            val calendarResults = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            calendarCard.addView(UiHelper.button(activity, activity.getString(R.string.calendar_range_search), {
+                val start = calendarStart.text.toString().trim()
+                val end = calendarEnd.text.toString().trim()
+                calendarEnd.error = null
+                if (!ToolServiceData.validCalendarRange(start, end)) {
+                    calendarEnd.error = activity.getString(R.string.calendar_range_invalid)
+                } else if (activity.isDemo()) {
+                    showCalendarResults(activity, calendarResults, DemoStudentServices.demoCalendarSearch(start, end), language)
+                } else {
+                    val faculty = CampusAffiliation.selected(activity.serviceAccountState())
+                    if (faculty.isEmpty()) calendarEnd.error = activity.getString(R.string.calendar_select_campus)
+                    else activity.universityRead({ client ->
+                        val result = ToolServiceData.searchCalendar(client, faculty, start, end)
+                        check(activity.currentServiceCampus() == faculty)
+                        result
+                    }) { result ->
+                        if (calendarResults.isAttachedToWindow) showCalendarResults(activity, calendarResults, result, language)
+                    }
                 }
-            }
-        }, false))
-        content.addView(calendarResults)
+            }, false))
+            calendarCard.addView(calendarResults)
+        }
         val mobData = services.optJSONObject("mobility")?.optJSONObject("data")
         val studentMobs = mobData?.optJSONArray("studentMobilities") ?: JSONArray()
-        if (studentMobs.length() > 0) {
+        if (showComms) {
+            renderSectionIssue(activity, content, services, "mobility", refreshExtras)
+        }
+        if (showComms && studentMobs.length() > 0) {
             UiHelper.sectionLabel(activity, content, activity.getString(R.string.mobility_title))
             val tray = UiHelper.tray(activity, content)
             for (i in 0 until studentMobs.length()) {
@@ -665,7 +716,10 @@ object LecturerScreenController {
         val guideData = services.optJSONObject("campusGuide")?.optJSONObject("data")
         val dorms = guideData?.optJSONArray("dormitories") ?: JSONArray()
         val buildings = guideData?.optJSONArray("buildings") ?: JSONArray()
-        if (dorms.length() > 0 || buildings.length() > 0) {
+        if (showCampus) {
+            renderSectionIssue(activity, content, services, "campusGuide", refreshExtras)
+        }
+        if (showCampus && (dorms.length() > 0 || buildings.length() > 0)) {
             UiHelper.sectionLabel(activity, content, activity.getString(R.string.campus_guide_title))
             val tray = UiHelper.tray(activity, content)
             var idx = 0
@@ -738,7 +792,7 @@ object LecturerScreenController {
             }
         }
         val periods = guideData?.optJSONArray("allocationPeriods") ?: JSONArray()
-        if (periods.length() > 0) {
+        if (showCampus && periods.length() > 0) {
             val tray = UiHelper.tray(activity, content)
             for (i in 0 until periods.length()) {
                 val ap = periods.optJSONObject(i) ?: continue
@@ -772,7 +826,7 @@ object LecturerScreenController {
             }
         }
         val chapters = guideData?.optJSONArray("guideChapters") ?: JSONArray()
-        if (chapters.length() > 0) {
+        if (showCampus && chapters.length() > 0) {
             val tray = UiHelper.tray(activity, content)
             var cIdx = 0
             for (i in 0 until chapters.length()) {
@@ -810,30 +864,36 @@ object LecturerScreenController {
                 }
             }
         }
-        UiHelper.sectionLabel(activity, content, activity.getString(R.string.campus_guide_title))
-        val courseQuery = UiHelper.searchField(activity, content, activity.getString(R.string.campus_course_search_hint), "", activity.getString(R.string.campus_course_search_hint), null)
-        val courseResults = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(UiHelper.button(activity, activity.getString(R.string.staff_search_button), {
-            val query = courseQuery.text.toString().trim()
-            if (query.length !in 2..80) courseQuery.error = activity.getString(R.string.staff_search_invalid)
-            else if (activity.isDemo()) showCourseResults(activity, courseResults, DemoStudentServices.demoCourseSearch(query), language)
-            else activity.universityRead({ client -> ToolServiceData.searchCourses(client, query) }) { result ->
-                if (courseResults.isAttachedToWindow) showCourseResults(activity, courseResults, result, language)
-            }
-        }, false))
-        content.addView(courseResults)
-        val roomQuery = UiHelper.searchField(activity, content, activity.getString(R.string.campus_room_id_hint), "", activity.getString(R.string.campus_room_id_hint), null)
-        content.addView(UiHelper.button(activity, activity.getString(R.string.campus_room_schedule), {
-            val id = roomQuery.text.toString().trim()
-            if (!id.matches(Regex("[A-Za-z0-9_-]{1,64}"))) roomQuery.error = activity.getString(R.string.campus_room_id_invalid)
-            else showRoomSchedule(activity, id, language)
-        }, false))
+        if (showCampus) {
+            UiHelper.sectionLabel(activity, content, activity.getString(R.string.campus_guide_title))
+            val searchCard = UiHelper.card(activity, content)
+            val courseQuery = UiHelper.searchField(activity, searchCard, activity.getString(R.string.campus_course_search_hint), "", activity.getString(R.string.campus_course_search_hint), null)
+            val courseResults = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            searchCard.addView(UiHelper.button(activity, activity.getString(R.string.staff_search_button), {
+                val query = courseQuery.text.toString().trim()
+                if (query.length !in 2..80) courseQuery.error = activity.getString(R.string.staff_search_invalid)
+                else if (activity.isDemo()) showCourseResults(activity, courseResults, DemoStudentServices.demoCourseSearch(query), language)
+                else activity.universityRead({ client -> ToolServiceData.searchCourses(client, query) }) { result ->
+                    if (courseResults.isAttachedToWindow) showCourseResults(activity, courseResults, result, language)
+                }
+            }, false))
+            searchCard.addView(courseResults)
+            val roomQuery = UiHelper.searchField(activity, searchCard, activity.getString(R.string.campus_room_id_hint), "", activity.getString(R.string.campus_room_id_hint), null)
+            searchCard.addView(UiHelper.button(activity, activity.getString(R.string.campus_room_schedule), {
+                val id = roomQuery.text.toString().trim()
+                if (!id.matches(Regex("[A-Za-z0-9_-]{1,64}"))) roomQuery.error = activity.getString(R.string.campus_room_id_invalid)
+                else showRoomSchedule(activity, id, language)
+            }, false))
+        }
         val commData = services.optJSONObject("communications")?.optJSONObject("data")
         val statements = commData?.optJSONArray("statements") ?: JSONArray()
         val notifications = commData?.optJSONArray("notifications") ?: JSONArray()
         val surveys = commData?.optJSONArray("surveys") ?: JSONArray()
         val messages = commData?.optJSONArray("messages") ?: JSONArray()
-        if (statements.length() > 0 || notifications.length() > 0 || surveys.length() > 0 || messages.length() > 0) {
+        if (showComms) {
+            renderSectionIssue(activity, content, services, "communications", refreshExtras)
+        }
+        if (showComms && (statements.length() > 0 || notifications.length() > 0 || surveys.length() > 0 || messages.length() > 0)) {
             UiHelper.sectionLabel(activity, content, activity.getString(R.string.communications_title))
             val tray = UiHelper.tray(activity, content)
             var idx = 0
@@ -917,7 +977,10 @@ object LecturerScreenController {
         val plcData = services.optJSONObject("placementAndSlips")?.optJSONObject("data")
         val plcTests = plcData?.optJSONArray("placementTests") ?: JSONArray()
         val slips = plcData?.optJSONArray("slipsToAnswer") ?: JSONArray()
-        if (plcTests.length() > 0 || slips.length() > 0) {
+        if (showStudies) {
+            renderSectionIssue(activity, content, services, "placementAndSlips", refreshExtras)
+        }
+        if (showStudies && (plcTests.length() > 0 || slips.length() > 0)) {
             UiHelper.sectionLabel(activity, content, activity.getString(R.string.placement_slips_title))
             val tray = UiHelper.tray(activity, content)
             var idx = 0

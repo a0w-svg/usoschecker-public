@@ -95,28 +95,15 @@ class StudentCardsController private constructor() {
         }
 
         @JvmStatic
-        fun status(activity: MainActivity, content: LinearLayout, entry: JSONObject) {
-            if (entry.optLong("fetchedAt") > 0) {
-                UiHelper.note(
-                    activity,
-                    content,
-                    activity.getString(R.string.services_last_fetch, UiHelper.timestamp(entry.optLong("fetchedAt"))),
-                    Tone.MUTED
-                )
-            }
-            if (entry.optString("error").isNotEmpty()) {
-                if (entry.has("data")) UiHelper.note(activity, content, activity.getString(R.string.services_cached_note), Tone.MUTED)
-                UiHelper.note(
-                    activity,
-                    content,
-                    activity.getString(R.string.services_refresh_error, ApiErrorUi.cached(activity, entry)),
-                    Tone.ERROR
-                )
-            }
-            if (entry.optLong("retryAt") > System.currentTimeMillis()) {
-                UiHelper.note(activity, content, activity.getString(R.string.services_retry_at,
-                    UiHelper.timestamp(entry.optLong("retryAt"))), Tone.MUTED)
-            }
+        @JvmOverloads
+        fun status(
+            activity: MainActivity,
+            content: LinearLayout,
+            entry: JSONObject,
+            requiredScope: String? = null,
+            onRetry: Runnable? = null
+        ) {
+            ApiStatusUi.renderServiceStatus(activity, content, entry, requiredScope, onRetry)
         }
 
         @JvmStatic

@@ -69,8 +69,8 @@
         <item name="android:maxLines">4</item>
         <item name="android:textColor">@color/vistula_button_text</item>
         <item name="backgroundTint">@color/vistula_button_tint</item>
-        <item name="cornerRadius">8dp</item>
-        <item name="rippleColor">#14002855</item>
+        <item name="cornerRadius">12dp</item>
+        <item name="rippleColor">#1A076E8C</item>
         <item name="android:textStyle">bold</item>
     </style>
     <style name="Widget.Vistula.Button.Primary">

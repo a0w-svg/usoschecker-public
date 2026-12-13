@@ -195,14 +195,18 @@ internal fun SurveyDetailCard(survey: JSONObject, language: String, onOpenUrl: (
 }
 
 @Composable
-internal fun ServiceStatusBanner(entry: JSONObject?, language: String) {
-    if (entry == null) return
-    val error = entry.optString("error")
-    if (error.isNotEmpty()) {
-        Text(
-            text = SyncProgress.cachedError(entry, language),
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
+internal fun ServiceStatusBanner(
+    entry: JSONObject?,
+    language: String,
+    requiredScope: String? = null,
+    grantedScopes: String = "",
+    onRetry: (() -> Unit)? = null
+) {
+    ServiceApiStatusCard(
+        entry = entry,
+        language = language,
+        requiredScope = requiredScope,
+        grantedScopes = grantedScopes,
+        onRetry = onRetry
+    )
 }

@@ -31,9 +31,9 @@
 
         <TextView
             android:id="@+id/more_entry_badge"
-            style="@style/Vistula.Text.Strong"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            style="@style/Vistula.Text.Strong14"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:layout_marginEnd="14dp"
             android:background="@drawable/bg_pill_accent"
             android:gravity="center"

@@ -69,9 +69,11 @@ class UsosClient @JvmOverloads constructor(
         fun open(url: String): HttpURLConnection
     }
 
-    class Response(
+    class Response @JvmOverloads constructor(
         @JvmField val bytes: ByteArray,
-        mime: String?
+        mime: String?,
+        @JvmField val status: Int = 200,
+        @JvmField val durationMs: Long = 0L
     ) {
         @JvmField val mime: String =
             if (mime == null || mime.trim().isEmpty()) {
@@ -200,6 +202,7 @@ class UsosClient @JvmOverloads constructor(
         }
         val encoded = OAuth.query(values)
         val post = method == "POST"
+        val startedNanos = System.nanoTime()
         val connection = connections.open(url + (if ((post && file == null) || encoded.isEmpty()) "" else "?$encoded"))
         connection.connectTimeout = 15000
         connection.readTimeout = 20000
@@ -271,7 +274,7 @@ class UsosClient @JvmOverloads constructor(
                     endpoint
                 )
             }
-            return Response(bytes, connection.contentType)
+            return Response(bytes, connection.contentType, status, max(0L, (System.nanoTime() - startedNanos) / 1_000_000L))
         } finally {
             connection.disconnect()
         }

@@ -18,13 +18,13 @@ internal object ToolReadModels {
 
     fun news(state: JSONObject, snapshot: Snapshot?, language: String): List<NewsArticle> {
         val service = state.optJSONObject("studentServices")?.optJSONObject("news")
-        if (service != null && (service.has("data") || service.has("error"))) {
-            val data = service.optJSONObject("data")?.takeIf { CampusAffiliation.newsMatches(it, state) }
-            val list = if (data?.optString("source") == "university") {
-                data.optJSONArray(ApiLanguage.normalize(language)) ?: data.optJSONArray("pl") ?: JSONArray()
-            } else {
-                data?.optJSONArray("articles") ?: JSONArray()
-            }
+        val data = service?.optJSONObject("data")?.takeIf { CampusAffiliation.newsMatches(it, state) }
+        if (data != null) {
+            val lang = ApiLanguage.normalize(language)
+            val list = data.optJSONArray(lang)
+                ?: data.optJSONArray("pl")
+                ?: data.optJSONArray("articles")
+                ?: JSONArray()
             val result = ArrayList<NewsArticle>(list.length())
             for (i in 0 until list.length()) {
                 val obj = list.optJSONObject(i) ?: continue

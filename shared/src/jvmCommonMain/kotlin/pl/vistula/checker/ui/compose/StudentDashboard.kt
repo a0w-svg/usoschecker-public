@@ -54,7 +54,7 @@ import pl.vistula.checker.core.*
 internal fun StudentDashboard(
     state: JSONObject, snapshot: Snapshot?, strings: UiStrings, isWide: Boolean,
     onNavigateTab: (VistulaTab) -> Unit, onNavigateTool: (String) -> Unit, onOpenScheduleDate: (LocalDate) -> Unit,
-    onEnableDemo: () -> Unit, onOpenUrl: (String) -> Unit
+    onEnableDemo: () -> Unit, onOpenUrl: (String) -> Unit, onRefresh: () -> Unit = {}
 ) {
     val t = VistulaDesign.tokens
     val language = strings.languageCode
@@ -200,6 +200,13 @@ internal fun StudentDashboard(
         if (state.optString("token").isEmpty()) {
             OnboardingWelcomeCard(strings, onEnableDemo) { onNavigateTool("account") }
         }
+        SyncHealthBanner(
+            state = state,
+            language = language,
+            isDemo = state.optString("token") == "demo",
+            onRetry = onRefresh,
+            onOpenAccount = { onNavigateTool("account") }
+        )
         if (isWide) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
                 Column(Modifier.width(300.dp).padding(top = 38.dp)) { later() }

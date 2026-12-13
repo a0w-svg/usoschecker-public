@@ -368,7 +368,8 @@ fun VistulaApp(
                                     onExportText = onExportText,
                                     onReloadState = reloadState,
                                     onStatusMessage = setStatus,
-                                    runAsync = runAsync
+                                    runAsync = runAsync,
+                                    onRefresh = refreshAll
                                 )
                             }
                         }
@@ -490,7 +491,8 @@ private fun TabContent(
     onExportText: (String, String, String) -> Boolean,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
-    runAsync: (() -> Unit) -> Unit
+    runAsync: (() -> Unit) -> Unit,
+    onRefresh: () -> Unit = {}
 ) {
     val snapshot = remember(state, language) { parseSnapshot(state, language) }
     when (currentTab) {
@@ -503,7 +505,8 @@ private fun TabContent(
             isWide = isWide,
             onNavigateTab = onNavigateTab,
             onEnableDemo = onEnableDemo,
-            onOpenUrl = onOpenUrl
+            onOpenUrl = onOpenUrl,
+            onRefresh = onRefresh
         )
         VistulaTab.SCHEDULE -> ScheduleScreen(
             initialDate = homeScheduleDate,
@@ -543,7 +546,8 @@ private fun TabContent(
             onOpenUrl = onOpenUrl,
             onReloadState = onReloadState,
             onStatusMessage = onStatusMessage,
-            runAsync = runAsync
+            runAsync = runAsync,
+            onExportText = onExportText
         )
     }
 }
@@ -554,8 +558,9 @@ private val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 fun HomeScreen(
     state: JSONObject, snapshot: Snapshot?, strings: UiStrings, isWide: Boolean,
     onNavigateTab: (VistulaTab) -> Unit, onEnableDemo: () -> Unit,
-    onOpenUrl: (String) -> Unit, onNavigateTool: (String) -> Unit, onOpenScheduleDate: (LocalDate) -> Unit
-) = StudentDashboard(state, snapshot, strings, isWide, onNavigateTab, onNavigateTool, onOpenScheduleDate, onEnableDemo, onOpenUrl)
+    onOpenUrl: (String) -> Unit, onNavigateTool: (String) -> Unit, onOpenScheduleDate: (LocalDate) -> Unit,
+    onRefresh: () -> Unit = {}
+) = StudentDashboard(state, snapshot, strings, isWide, onNavigateTab, onNavigateTool, onOpenScheduleDate, onEnableDemo, onOpenUrl, onRefresh)
 
 @Composable
 internal fun OnboardingWelcomeCard(
@@ -1548,7 +1553,8 @@ fun MoreScreen(
     onStatusMessage: (String) -> Unit,
     runAsync: (() -> Unit) -> Unit,
     initialSection: String = "",
-    onNavigateTab: (VistulaTab) -> Unit = {}
+    onNavigateTab: (VistulaTab) -> Unit = {},
+    onExportText: (String, String, String) -> Boolean = { _, _, _ -> false }
 ) {
     val t = VistulaDesign.tokens
     val tr = Translator(language)
@@ -1598,7 +1604,7 @@ fun MoreScreen(
         tr("Aplikacja i narzędzia", "App & tools", "Застосунок і інструменти") to buildList {
             add(Triple("account", strings.sectionAccount, tr("Połączenie, wygląd i synchronizacja", "Connection, appearance and sync", "Підключення, вигляд і синхронізація")))
             if (mode != pl.vistula.checker.core.AccountRole.Mode.LECTURER) add(Triple("gpa", strings.sectionGpa, tr("Oblicz docelową średnią", "Calculate a target average", "Обчисліть цільовий середній бал")))
-            add(Triple("catalog", tr("Katalog API USOS", "USOS API catalog", "Каталог API USOS"), tr("Dokumentacja metod API", "Browse API documentation", "Документація методів API")))
+            add(Triple("catalog", tr("Katalog API USOS", "USOS API catalog", "Каталог API USOS"), tr("Katalog, uprawnienia i testowanie metod", "Catalog, scopes and method explorer", "Каталог, дозволи та тестування методів")))
         }
     )
     val title = groups.flatMap { it.second }.firstOrNull { it.first == activeSection }?.second ?: ""
@@ -1618,7 +1624,6 @@ fun MoreScreen(
                             ItemRow(itemTitle, sub, onClick = {
                                 when (id) {
                                     "history" -> onNavigateTab(VistulaTab.HISTORY)
-                                    "catalog" -> onOpenUrl(pl.vistula.checker.core.WebLinks.apiDocumentation(null))
                                     else -> activeSection = id
                                 }
                             })
@@ -1654,6 +1659,17 @@ fun MoreScreen(
                 runAsync = runAsync
             )
             "gpa" -> GpaSimulatorSection(snapshot, language)
+            "catalog" -> ApiCatalogSection(
+                state = state,
+                repository = repository,
+                preferences = preferences,
+                language = language,
+                onOpenUrl = onOpenUrl,
+                onExportText = onExportText,
+                onReloadState = onReloadState,
+                onStatusMessage = onStatusMessage,
+                runAsync = runAsync
+            )
             "tasks" -> TasksSection(state, repository, language, onReloadState, runAsync)
             "news" -> NewsListCard(
                 news = ToolReadModels.news(state, snapshot, language).take(25),

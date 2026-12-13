@@ -5,13 +5,10 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.function.Consumer
-import kotlin.math.max
-import kotlin.math.min
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -21,7 +18,6 @@ import pl.vistula.checker.UsosClient
 import pl.vistula.checker.core.Change
 import pl.vistula.checker.core.LessonTime
 import pl.vistula.checker.core.PaymentAmounts
-import pl.vistula.checker.core.Record
 import pl.vistula.checker.core.ScheduleConflictDetector
 import pl.vistula.checker.core.Snapshot
 import pl.vistula.checker.core.TaskTools
@@ -47,6 +43,7 @@ class HomeScreenController private constructor() {
             val snapshot = d.optJSONObject("snapshot")?.let { Snapshot.from(it) }
             val lessons = LessonTime.sorted(snapshot?.records?.values ?: emptyList())
             renderFocus(activity, content, d, snapshot, lessons, onLessonDetails)
+            if (!demo) ApiStatusUi.renderSyncHealth(activity, content, state, demo) { activity.sync() }
             renderRecentChanges(activity, content, d)
             renderWeek(activity, content, snapshot, lessons)
             renderDeadlinesPreview(activity, content, if (demo) demoTasks else state.optJSONArray("tasks"), if (demo) null else state.optJSONObject("studentServices"))
@@ -59,7 +56,6 @@ class HomeScreenController private constructor() {
             renderNewsAlert(activity, content, snapshot)
         }
 
-        private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
         private val DUE_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
         private fun inflate(activity: MainActivity, layout: Int, parent: LinearLayout): View =
@@ -175,7 +171,7 @@ class HomeScreenController private constructor() {
                 focus?.record?.title ?: activity.getString(if (snapshot == null) R.string.dashboard_no_data else R.string.classes_no_upcoming)
 
             if (focus != null) {
-                bindFocusLesson(activity, view, focus, current.isNotEmpty(), now, today)
+                bindFocusLesson(activity, view, focus, now)
                 view.findViewById<View>(R.id.home_hero).apply {
                     isClickable = true
                     isFocusable = true
@@ -208,50 +204,36 @@ class HomeScreenController private constructor() {
             if (current.isNotEmpty() && upcoming != null && !upcoming.intersects(today)) {
                 sectionLink(activity, parent, R.string.design_next_class) { openDay(activity, upcoming.start.toLocalDate()) }
                 val nextBox = UiHelper.card(activity, parent)
-                val row = inflate(activity, R.layout.item_home_lesson, nextBox)
-                val when_ = UiHelper.shortDate(upcoming.start.toLocalDate()) + " · " + upcoming.start.format(CLOCK) +
-                    if (upcoming.tentative()) " · " + activity.getString(R.string.design_tentative) else ""
-                row.findViewById<TextView>(R.id.home_lesson_title).text = upcoming.record.title
-                row.findViewById<TextView>(R.id.home_lesson_time).text = when_
-                row.setOnClickListener { details.accept(upcoming) }
-                nextBox.addView(row)
+                nextBox.addView(lessonRow(activity, nextBox, upcoming, details, UiHelper.shortDate(upcoming.start.toLocalDate())))
             }
         }
 
-        private fun bindFocusLesson(activity: MainActivity, view: View, focus: LessonTime, ongoing: Boolean, now: Instant, today: LocalDate) {
-            val room = room(focus.record)
-            // A later day is already named in the status pill below.
-            val detail = focus.start.format(CLOCK) + "–" + focus.end.format(CLOCK) +
-                if (room.isEmpty()) "" else " · " + activity.getString(R.string.lesson_room_label, room)
+        private fun bindFocusLesson(activity: MainActivity, view: View, focus: LessonTime, now: Instant) {
+            val labels = lessonText(activity)
             view.findViewById<TextView>(R.id.home_detail).apply {
-                text = detail
+                text = labels.detail(focus)
                 visibility = View.VISIBLE
             }
             view.findViewById<TextView>(R.id.home_status).apply {
-                text = when {
-                    focus.tentative() -> activity.getString(R.string.design_tentative)
-                    ongoing -> activity.getString(R.string.home_classes_remaining_min, max(1L, (Duration.between(now, focus.end.toInstant()).seconds + 59) / 60))
-                    focus.start.toLocalDate() == today -> activity.getString(R.string.design_starts_minutes, max(1L, (Duration.between(now, focus.start.toInstant()).seconds + 59) / 60))
-                    else -> focus.start.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Language.currentLocale(activity)))
+                text = labels.status(focus, now, Language.currentLocale(activity)) { ongoing, minutes ->
+                    activity.getString(if (ongoing) R.string.home_classes_remaining_min else R.string.design_starts_minutes, minutes)
                 }
                 visibility = View.VISIBLE
             }
         }
 
-        private fun lessonRow(activity: MainActivity, parent: LinearLayout, lesson: LessonTime, details: Consumer<LessonTime>): View {
-            val row = inflate(activity, R.layout.item_home_lesson, parent)
-            val room = room(lesson.record)
-            row.findViewById<TextView>(R.id.home_lesson_title).text = lesson.record.title
-            val time = lesson.start.format(CLOCK) + "–" + lesson.end.format(CLOCK) +
-                (if (room.isEmpty()) "" else " · " + activity.getString(R.string.lesson_room_label, room)) +
-                (if (lesson.tentative()) " · " + activity.getString(R.string.design_tentative) else "")
-            row.findViewById<TextView>(R.id.home_lesson_time).text = time
-            row.setOnClickListener { details.accept(lesson) }
-            return row
+        private fun lessonText(activity: MainActivity) = TodayLessonText(activity.getString(R.string.design_tentative)) {
+            activity.getString(R.string.lesson_room_label, it)
         }
 
-        private fun room(record: Record): String = record.optMeta("room").trim().ifEmpty {
-            record.value.lineSequence().firstOrNull { it.startsWith("Sala ") }?.substring(5)?.trim().orEmpty()
+        private fun lessonRow(
+            activity: MainActivity, parent: LinearLayout, lesson: LessonTime, details: Consumer<LessonTime>, date: String? = null
+        ): View {
+            val row = inflate(activity, R.layout.item_home_lesson, parent)
+            row.findViewById<TextView>(R.id.home_lesson_title).text = lesson.record.title
+            row.findViewById<TextView>(R.id.home_lesson_time).text = lessonText(activity).row(lesson, date)
+            row.setOnClickListener { details.accept(lesson) }
+            return row
         }
 
         private fun renderWeek(activity: MainActivity, parent: LinearLayout, snapshot: Snapshot?, lessons: List<LessonTime>) {

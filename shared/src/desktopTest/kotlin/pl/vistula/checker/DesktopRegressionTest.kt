@@ -157,4 +157,26 @@ class DesktopRegressionTest {
             .getJSONObject("data").getJSONArray("units").getJSONObject(0)
         assertEquals("0000", unit.getString("campus"))
     }
+
+    @Test fun newsReadModelResolvesUsosLanguageArrayAndFallsBackOnErrorWithoutData() {
+        val snapshot = Snapshot("2026-10-20", "2026-10-27").apply {
+            news.add(pl.vistula.checker.core.NewsArticle("snap-1", "Snapshot Headline", "2026-10-20", "", "", "https://vistula.edu.pl"))
+        }
+        val usosNewsData = JSONObject()
+            .put("source", "usos")
+            .put("pl", org.json.JSONArray().put(JSONObject().put("id", "u-pl").put("title", "Komunikat USOS").put("date", "2026-10-21")))
+            .put("en", org.json.JSONArray().put(JSONObject().put("id", "u-en").put("title", "USOS Announcement").put("date", "2026-10-21")))
+        val stateWithUsosNews = JSONObject().put(
+            "studentServices",
+            JSONObject().put("news", JSONObject().put("fetchedAt", 500L).put("data", usosNewsData))
+        )
+        assertEquals(listOf("USOS Announcement"), ToolReadModels.news(stateWithUsosNews, snapshot, "en").map { it.title })
+        assertEquals(listOf("Komunikat USOS"), ToolReadModels.news(stateWithUsosNews, snapshot, "pl").map { it.title })
+
+        val stateErrorWithoutData = JSONObject().put(
+            "studentServices",
+            JSONObject().put("news", JSONObject().put("error", "offline"))
+        )
+        assertEquals(listOf("Snapshot Headline"), ToolReadModels.news(stateErrorWithoutData, snapshot, "en").map { it.title })
+    }
 }

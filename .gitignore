@@ -56,6 +56,10 @@ replay_pid*
 .agent/
 .agents/
 skills-lock.json
+.codex/
+.github/agents/
+.github/hooks/
+.github/skills/
 
 # Credentials, signing material, private exports and compiled artifacts
 .env

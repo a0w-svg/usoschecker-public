@@ -587,6 +587,7 @@ ADMINISTRATIVE UNIVERSITY KEY REQUIRED</string>
     <string name="schedule_options">Schedule options</string>
 <string name="schedule_current_badge">HAPPENING NOW · %1$d min left</string>
     <string name="lesson_room_label">Room %1$s</string>
+    <string name="schedule_show_all_matches">Show all matches (%1$d)</string>
     <string name="schedule_search_action">Search schedule</string>
     <string name="schedule_summary_compact">Classes: %1$d · Duration: %2$d h %3$d min</string>
     <string name="schedule_next_week">Next week</string>

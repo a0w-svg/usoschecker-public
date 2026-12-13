@@ -589,6 +589,7 @@
     <string name="schedule_options">Опції розкладу</string>
 <string name="schedule_current_badge">ТРИВАЄ ЗАРАЗ · ще %1$d хв</string>
     <string name="lesson_room_label">Аудиторія %1$s</string>
+    <string name="schedule_show_all_matches">Показати всі результати (%1$d)</string>
     <string name="schedule_search_action">Шукати в розкладі</string>
     <string name="schedule_summary_compact">Заняття: %1$d · Тривалість: %2$d год %3$d хв</string>
     <string name="schedule_next_week">Наступний тиждень</string>

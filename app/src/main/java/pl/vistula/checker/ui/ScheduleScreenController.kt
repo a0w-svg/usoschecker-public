@@ -138,12 +138,17 @@ class ScheduleScreenController private constructor() {
             content.addView(screen)
             val previous = screen.findViewById<View>(R.id.schedule_previous)
             val next = screen.findViewById<View>(R.id.schedule_next)
-            previous.setOnClickListener { activity.selectScheduleDay(activeDate.minusWeeks(1).toString()) }
-            next.setOnClickListener { activity.selectScheduleDay(activeDate.plusWeeks(1).toString()) }
+            if (calendarMode == "agenda") {
+                previous.visibility = View.GONE
+                next.visibility = View.GONE
+            } else {
+                previous.setOnClickListener { activity.openScheduleDate(activeDate.minusWeeks(1).toString()) }
+                next.setOnClickListener { activity.openScheduleDate(activeDate.plusWeeks(1).toString()) }
+            }
             val navLocale = Language.currentLocale(activity)
             val dateLabel = when {
                 calendarMode == "agenda" -> activity.getString(R.string.schedule_mode_agenda)
-                weekly -> activity.getString(
+                weekly || monday.month != monday.plusDays(6).month -> activity.getString(
                     R.string.schedule_range_weekly,
                     monday.format(DateTimeFormatter.ofPattern("d MMM", navLocale)),
                     monday.plusDays(6).format(DateTimeFormatter.ofPattern("d MMM", navLocale))
@@ -191,10 +196,7 @@ class ScheduleScreenController private constructor() {
             val search = searchBox.findViewById<TextInputEditText>(R.id.field_input)
             search.setText(activity.getCalendarQuery())
             searchBox.visibility = if (activity.getCalendarQuery().isEmpty()) View.GONE else View.VISIBLE
-            searchBox.setEndIconOnClickListener {
-                search.setText("")
-                activity.setCalendarQuery("")
-            }
+            searchBox.setEndIconOnClickListener { search.text?.clear() }
             search.setOnEditorActionListener { _, action, _ ->
                 if (action != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
                 activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(search.windowToken, 0)
@@ -213,7 +215,7 @@ class ScheduleScreenController private constructor() {
                 menu.menu.setGroupCheckable(1, true, true)
                 menu.menu.add(2, 4, 4, R.string.schedule_btn_today)
                 menu.menu.add(2, 5, 5, R.string.schedule_search_action)
-                val visible = PlanBrowser.select(LessonTime.sorted(planRows), activeDate, calendarMode, activity.getCalendarQuery())
+                val visible = PlanBrowser.select(allLessons, activeDate, calendarMode, activity.getCalendarQuery())
                 menu.menu.add(3, 6, 6, R.string.schedule_export_ics).isEnabled = visible.isNotEmpty()
                 menu.menu.add(3, 7, 7, R.string.schedule_share_plan).isEnabled = visible.isNotEmpty()
                 menu.menu.add(4, 8, 8, R.string.schedule_info_title)
@@ -222,8 +224,8 @@ class ScheduleScreenController private constructor() {
                     when (val id = item.itemId) {
                         in 1..3 -> onModeChanged.accept(modes[id - 1])
                         4 -> {
-                            activity.setCalendarDate(today.toString())
-                            onModeChanged.accept(if (weekly) "week" else "day")
+                            if (weekly) activity.openScheduleDate(today.toString())
+                            else activity.selectScheduleDay(today.toString())
                         }
                         5 -> {
                             searchBox.visibility = View.VISIBLE
@@ -263,33 +265,17 @@ class ScheduleScreenController private constructor() {
                 menu.show()
             }
 
-            val populateRef = arrayOfNulls<Runnable>(1)
-            populateRef[0] = Runnable {
+            fun populate(query: String) {
                 renderResults(
-                    activity,
-                    results,
-                    allLessons,
-                    activeDate,
-                    calendarMode,
-                    search.text.toString(),
-                    conflictLessonKeys,
-                    onDateChanged,
-                    onModeChanged,
-                    listener
-                ) {
-                    search.setText("")
-                    activity.setCalendarQuery("")
-                    populateRef[0]!!.run()
-                }
+                    activity, results, allLessons, activeDate, calendarMode, query,
+                    conflictLessonKeys, onModeChanged, listener
+                ) { search.text?.clear() }
             }
             UiHelper.watchSearch(search) { value ->
                 activity.setCalendarQuery(value)
-                val matchingDays = PlanBrowser.daysWithLessons(allLessons, value)
-                previous.isEnabled = PlanBrowser.adjacentDay(matchingDays, activeDate, weekly, -1) != null
-                next.isEnabled = PlanBrowser.adjacentDay(matchingDays, activeDate, weekly, 1) != null
-                populateRef[0]!!.run()
+                populate(value)
             }
-            populateRef[0]!!.run()
+            populate(activity.getCalendarQuery())
         }
 
         private fun renderResults(
@@ -300,13 +286,21 @@ class ScheduleScreenController private constructor() {
             calendarMode: String,
             query: String,
             conflictLessonKeys: Set<String>,
-            onDateChanged: Consumer<String>,
             onModeChanged: Consumer<String>,
             listener: ScheduleListener,
-            onClearSearch: Runnable?
+            onClearSearch: Runnable
         ) {
             content.removeAllViews()
-            val visible = PlanBrowser.select(allLessons, activeDate, calendarMode, query)
+            val matches = if (query.isBlank()) allLessons else PlanBrowser.select(allLessons, activeDate, "agenda", query)
+            val visible = if (calendarMode == "agenda") matches else PlanBrowser.select(matches, activeDate, calendarMode, "")
+            val otherMatches = query.isNotBlank() && matches.size > visible.size
+            if (otherMatches) {
+                content.addView(
+                    UiHelper.button(activity, activity.getString(R.string.schedule_show_all_matches, matches.size), {
+                        onModeChanged.accept("agenda")
+                    }, false)
+                )
+            }
 
             val contentLocale = Language.currentLocale(activity)
             if (visible.isEmpty()) {
@@ -315,32 +309,22 @@ class ScheduleScreenController private constructor() {
                     content,
                     activeDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", contentLocale)),
                     when {
-                        query.trim().isNotEmpty() -> activity.getString(R.string.schedule_no_search_results)
+                        query.isNotBlank() -> activity.getString(R.string.schedule_no_search_results)
                         calendarMode == "week" -> activity.getString(R.string.schedule_week_empty)
                         calendarMode == "agenda" -> activity.getString(R.string.schedule_agenda_empty)
                         else -> activity.getString(R.string.schedule_no_classes)
                     }
                 )
-                if (query.trim().isNotEmpty() && onClearSearch != null) {
+                if (query.isNotBlank()) {
                     content.addView(UiHelper.button(activity, activity.getString(R.string.btn_clear_search), onClearSearch, false))
                 }
-                var nextAfter: LessonTime? = null
-                for (l in PlanBrowser.select(allLessons, activeDate, "agenda", query)) {
-                    if (l.start.toLocalDate().isAfter(activeDate)) {
-                        nextAfter = l
-                        break
-                    }
-                }
-                if (nextAfter != null) {
-                    val targetLesson = nextAfter
+                val nextDay = matches.firstOrNull { it.start.toLocalDate().isAfter(activeDate) }?.start?.toLocalDate()
+                if (nextDay != null) {
                     content.addView(
                         UiHelper.button(
                             activity,
-                            activity.getString(R.string.schedule_next_class_dated, activity.getString(R.string.schedule_btn_next_class), UiHelper.shortDate(nextAfter.start.toLocalDate())),
-                            {
-                                onDateChanged.accept(targetLesson.start.toLocalDate().toString())
-                                onModeChanged.accept("day")
-                            },
+                            activity.getString(R.string.schedule_next_class_dated, activity.getString(R.string.schedule_btn_next_class), UiHelper.shortDate(nextDay)),
+                            { activity.selectScheduleDay(nextDay.toString()) },
                             false
                         )
                     )

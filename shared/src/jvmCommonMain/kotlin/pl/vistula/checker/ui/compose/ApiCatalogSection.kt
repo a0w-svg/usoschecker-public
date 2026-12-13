@@ -161,7 +161,9 @@ internal fun ApiCatalogSection(
     var favoritesOnly by remember { mutableStateOf(false) }
     var favorites by remember(preferences) { mutableStateOf(readFavoriteMethods(preferences)) }
     var limit by remember { mutableIntStateOf(CATALOG_PAGE_SIZE) }
-    var selectedMethod by remember { mutableStateOf<String?>(null) }
+    var selectedMethod by remember(repository, state.optString("accountSession"), state.optString("token"), state.optString("key")) {
+        mutableStateOf<String?>(null)
+    }
 
     val toggleFavorite: (String) -> Unit = { name ->
         val next = if (favorites.contains(name)) favorites - name else favorites + name
@@ -584,11 +586,14 @@ private fun ApiMethodDetailView(
                     rawJson = false
                     responseText = ""
                     telemetry = ""
+                    val confirmedTransport = transport
                     val values = LinkedHashMap<String, String>()
                     paramInputs.forEach { (k, v) -> if (v.trim().isNotEmpty()) values[k] = v }
                     runAsync {
                         try {
                             val expected = repository.read()
+                            val changed = tr("Konto zmieniło się. Otwórz metodę ponownie.", "Account changed. Reopen the method.", "Обліковий запис змінився. Відкрийте метод знову.")
+                            check(SharedRepository.sameSession(state, expected)) { changed }
                             val isDemo = state.optString("token") == "demo"
                             if (!isDemo && expected.optLong("retryAt") > System.currentTimeMillis()) {
                                 throw IllegalStateException(
@@ -597,7 +602,7 @@ private fun ApiMethodDetailView(
                             }
                             val credentials = if (isDemo) JSONObject() else JSONObject(expected.toString())
                             val response = try {
-                                UsosClient(credentials).explore(metadata, values, transport, null, null)
+                                UsosClient(credentials).explore(metadata, values, confirmedTransport, null, null)
                             } catch (failure: UsosClient.ApiException) {
                                 if (!isDemo) {
                                     repository.update { latest ->
@@ -610,6 +615,7 @@ private fun ApiMethodDetailView(
                                 }
                                 throw failure
                             }
+                            check(SharedRepository.sameSession(expected, repository.read())) { changed }
                             if (ApiCatalog.credentialResponse(endpoint)) {
                                 responseText = tr(
                                     "Odpowiedź zawiera poufne poświadczenia i została ukryta.",

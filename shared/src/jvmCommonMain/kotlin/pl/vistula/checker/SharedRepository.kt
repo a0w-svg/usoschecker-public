@@ -427,12 +427,12 @@ class SharedRepository @JvmOverloads constructor(
         }
 
         @JvmStatic
-        fun sameAccount(expected: JSONObject, current: JSONObject): Boolean {
-            for (field in IDENTITY_FIELDS) {
-                if (expected.optString(field) != current.optString(field)) return false
-            }
-            return current.optString("token").isNotEmpty()
-        }
+        fun sameAccount(expected: JSONObject, current: JSONObject): Boolean =
+            current.optString("token").isNotEmpty() && sameSession(expected, current)
+
+        /** Public API reads also work before login. An account switch still invalidates them. */
+        fun sameSession(expected: JSONObject, current: JSONObject): Boolean =
+            IDENTITY_FIELDS.all { expected.optString(it) == current.optString(it) }
 
         @JvmStatic
         fun cause(e: Exception): Exception =

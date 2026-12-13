@@ -106,6 +106,7 @@ class ApiExplorerController private constructor() {
                 )
                 for (i in methods.indices) {
                     val method = methods[i]
+                    if (readsOnly && method !in ApiReadMethods.names) continue
                     ToolScreenUi.action(quick, labels[i]) { onShowMethod.accept(method) }
                 }
                 ToolScreenUi.action(menu, R.string.api_offline_note) {

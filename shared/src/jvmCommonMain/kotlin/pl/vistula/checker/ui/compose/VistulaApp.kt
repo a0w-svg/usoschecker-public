@@ -352,6 +352,7 @@ fun VistulaApp(
                                     strings = strings,
                                     repository = activeRepository,
                                     preferences = activePreferences,
+                                    notifier = notifier,
                                     syncScheduler = syncScheduler,
                                     themeMode = themeMode,
                                     language = language,
@@ -482,6 +483,7 @@ private fun TabContent(
     strings: UiStrings,
     repository: SharedRepository,
     preferences: KeyValueStore,
+    notifier: ChangeNotifier?,
     syncScheduler: SyncScheduler?,
     themeMode: String,
     language: String,
@@ -524,6 +526,19 @@ private fun TabContent(
                 LecturerWorkspaceSection(state, repository, preferences, language, "teaching", onOpenUrl, onReloadState, onStatusMessage, runAsync)
             }
         } else GradesScreen(
+            refreshGrades = if (state.optString("token") in listOf("", "demo")) null else ({
+                runAsync {
+                    try {
+                        repository.refreshGrades({ msg -> onStatusMessage(pl.vistula.checker.core.SyncProgress.localized(msg, language)) }) { changes ->
+                            if (changes.isNotEmpty() && state.optBoolean("notifications", true)) notifier?.notifyChanges(changes)
+                        }
+                        onReloadState()
+                        onStatusMessage(toolText(language, "Oceny zaktualizowane", "Grades updated", "Оцінки оновлено"))
+                    } catch (e: Exception) {
+                        onStatusMessage(pl.vistula.checker.core.SyncProgress.error(e, language))
+                    }
+                }
+            }),
             snapshot = snapshot,
             strings = strings,
             isWide = isWide
@@ -1162,7 +1177,8 @@ private fun ScheduleLessonCard(
 fun GradesScreen(
     snapshot: Snapshot?,
     strings: UiStrings,
-    isWide: Boolean
+    isWide: Boolean,
+    refreshGrades: (() -> Unit)? = null
 ) {
     val allRecords = snapshot?.records?.values ?: emptyList()
     val termOrder = remember(snapshot) {
@@ -1202,6 +1218,9 @@ fun GradesScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (refreshGrades != null) OutlinedButton(onClick = refreshGrades) {
+            Text(toolText(strings.languageCode, "Odśwież tylko oceny", "Refresh grades only", "Оновити лише оцінки"))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 TextButton(onClick = { termMenu = true }) {

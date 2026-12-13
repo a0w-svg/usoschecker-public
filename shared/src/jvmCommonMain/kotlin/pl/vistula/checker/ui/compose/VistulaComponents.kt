@@ -42,7 +42,7 @@ import java.util.Locale
 
 private val PillShape = RoundedCornerShape(percent = 50)
 
-/** Small uppercase label used for section titles; optional chevron makes the whole header a button. */
+/** Section title used for section titles; optional chevron makes the whole header a button. */
 @Composable
 internal fun SectionHead(title: String, onClick: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     val t = VistulaDesign.tokens
@@ -53,7 +53,7 @@ internal fun SectionHead(title: String, onClick: (() -> Unit)? = null, modifier:
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title.uppercase(Locale.getDefault()), style = MaterialTheme.typography.labelMedium, color = t.muted,
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = t.text,
             modifier = Modifier.weight(1f, fill = false))
         if (onClick != null) Text("›", fontSize = 18.sp, color = t.quiet)
     }
@@ -124,7 +124,7 @@ internal fun PillSegment(options: List<Pair<String, String>>, selected: String, 
         options.forEach { (id, label) ->
             val on = id == selected
             Box(
-                Modifier.weight(1f).clip(PillShape).background(if (on) t.fill else androidx.compose.ui.graphics.Color.Transparent)
+                Modifier.weight(1f).clip(PillShape).background(if (on) t.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
                     .selectable(selected = on, role = Role.Tab) { onSelect(id) }.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -157,12 +157,15 @@ internal fun PillNav(tabs: List<Pair<VistulaTab, String>>, current: VistulaTab, 
         tabs.forEach { (tab, label) ->
             val on = tab == current
             Box(
-                Modifier.weight(1f).clip(PillShape).background(if (on) t.fill else androidx.compose.ui.graphics.Color.Transparent)
+                Modifier.weight(1f).clip(PillShape).background(if (on) t.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
                     .selectable(selected = on, role = Role.Tab) { onSelect(tab) }
                     .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(label, fontSize = 12.sp, letterSpacing = 0.02.sp, color = if (on) t.text else t.muted, textAlign = TextAlign.Center)
+                androidx.compose.material3.Icon(
+                    imageVector = tab.icon, contentDescription = label,
+                    modifier = Modifier.size(24.dp), tint = if (on) t.accent else t.muted
+                )
             }
         }
     }
@@ -185,11 +188,13 @@ internal fun DayCell(
     ) {
         Text(dow.uppercase(Locale.getDefault()), fontSize = 11.sp, letterSpacing = 0.88.sp, color = if (today) t.text else t.quiet)
         Box(
-            Modifier.padding(top = 4.dp).size(circle).clip(CircleShape).background(if (on) t.fill else androidx.compose.ui.graphics.Color.Transparent),
+            Modifier.padding(top = 4.dp).size(circle).clip(CircleShape)
+                .background(if (selected) t.accent else androidx.compose.ui.graphics.Color.Transparent)
+                .let { if (today && !selected) it.border(2.dp, t.accent, CircleShape) else it },
             contentAlignment = Alignment.Center
         ) {
             Text(date.toString(), fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (on) t.text else if (count == 0) t.quiet else t.muted)
+                color = if (selected) t.bg else if (today) t.accent else if (count == 0) t.quiet else t.muted)
         }
         Row(Modifier.padding(top = 4.dp).height(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             repeat(minOf(count, 4)) {

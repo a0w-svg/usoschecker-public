@@ -702,6 +702,38 @@ class UsosClientTest {
         assertTrue(client.snapshot().records.isEmpty())
     }
 
+    @Test fun gradeRefreshSkipsUnrelatedServicesAndKeepsTheTimetable() {
+        val old = pl.vistula.checker.core.Snapshot("2026-10-01", "2026-10-31")
+        old.add(pl.vistula.checker.core.Record("meeting", "plan", "Class", "", "", "2026-10-02"))
+        val state = credentials().put("scopes", "grades").put("snapshot", old.json())
+        val client = UsosClient(state, {}) { address ->
+            Connection().apply {
+                body = when {
+                    address.contains("courses/user?") -> """{"course_editions":{"2026Z":[{"course_id":"C","course_name":{"en":"Analysis","pl":"Analiza"}}]}}"""
+                    address.contains("grades/terms2") -> """{"2026Z":{"C":{"course_grades":[{"1":{"exam_id":7,"exam_session_number":1,"value_symbol":"5"}}],"course_units_grades":{}}}}"""
+                    else -> throw AssertionError("Unexpected module in grades-only refresh")
+                }
+            }
+        }
+        val fresh = client.gradesOnly()
+        assertEquals("Class", fresh.records["meeting"]!!.title)
+        assertEquals("Analiza", fresh.records["grade:7:1"]!!.title)
+        assertEquals("Analysis", fresh.forLanguage("en").records["grade:7:1"]!!.title)
+        assertEquals("5", fresh.records["grade:7:1"]!!.optMeta("valueSymbol"))
+        assertEquals(1, old.records.size)
+    }
+
+    @Test fun incompleteGradeResponseCannotWipeSavedGrades() {
+        val old = pl.vistula.checker.core.Snapshot("2026-10-01", "2026-10-31")
+        old.add(pl.vistula.checker.core.Record("grade:7:1", "ocena", "Analysis", "5", "", "", "2026Z"))
+        val state = credentials().put("snapshot", old.json())
+        val client = UsosClient(state, {}) { address ->
+            snapshotConnection(address).apply { if (address.contains("grades/terms2")) body = "{}" }
+        }
+        assertThrows(UsosClient.SyncException::class.java) { client.gradesOnly() }
+        assertEquals(1, state.getJSONObject("snapshot").getJSONArray("records").length())
+    }
+
     private fun snapshotConnection(address: String): Connection {
         val connection = Connection()
         connection.body = when {

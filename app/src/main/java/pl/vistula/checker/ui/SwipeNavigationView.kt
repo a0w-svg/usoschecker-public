@@ -37,19 +37,6 @@ class SwipeNavigationView : BottomNavigationView {
 
     fun setTabScrolling(scrolling: Boolean) { tabScrolling = scrolling }
 
-    fun requiredItemWidth(): Int {
-        var textWidth = 0
-        fun measureLabel(view: View) {
-            if (view is android.widget.TextView && view.text.isNotEmpty()) {
-                textWidth = maxOf(textWidth, kotlin.math.ceil(view.paint.measureText(view.text.toString())).toInt() +
-                    view.compoundPaddingLeft + view.compoundPaddingRight)
-            }
-            if (view is android.view.ViewGroup) repeat(view.childCount) { measureLabel(view.getChildAt(it)) }
-        }
-        measureLabel(this)
-        return textWidth + UiHelper.dp(context, 24)
-    }
-
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         (background?.mutate() as? android.graphics.drawable.GradientDrawable)?.cornerRadius = h / 2f
@@ -119,43 +106,9 @@ class SwipeNavigationView : BottomNavigationView {
     }
 }
 
-/** Material's horizontal menu uses only 80% of the bar for five items. Text-only pills need
- * equal full-width slots so labels, hit areas and indicators have the same centre.
- * This small adapter is covered by label/indicator bounds tests against the pinned Material version.
- */
+/** Divide all available space among the five icon targets, including on narrow screens. */
 @SuppressLint("RestrictedApi")
 private class PillMenuView(context: Context) : BottomNavigationMenuView(context) {
-    private val textPosition = IntArray(2)
-    private val pillPosition = IntArray(2)
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        repeat(childCount) { index ->
-            val item = getChildAt(index) as? android.view.ViewGroup ?: return@repeat
-            val indicator = item.findViewById<View>(com.google.android.material.R.id.navigation_bar_item_active_indicator_view) ?: return@repeat
-            val inner = item.findViewById<View>(com.google.android.material.R.id.navigation_bar_item_inner_content_container) ?: return@repeat
-            fun visibleLabel(view: View): android.widget.TextView? {
-                if (view is android.widget.TextView && view.isShown && view.text.isNotEmpty()) return view
-                if (view is android.view.ViewGroup) repeat(view.childCount) { visibleLabel(view.getChildAt(it))?.let { label -> return label } }
-                return null
-            }
-            val label = visibleLabel(inner) ?: return@repeat
-            // Active and inactive text use the same 12 sp style. Material's cached
-            // scale factors can outlive a font-scale change and clip inactive text.
-            label.scaleX = 1f
-            label.scaleY = 1f
-            val layout = label.layout ?: return@repeat
-            label.getLocationInWindow(textPosition)
-            indicator.getLocationInWindow(pillPosition)
-            val textCentre = textPosition[0] + label.compoundPaddingLeft + layout.getLineLeft(0) + layout.getLineWidth(0) / 2
-            // Inactive indicators are scaled by Material. Their window position includes
-            // that transform, so use their displayed width to keep the centre stable.
-            val delta = pillPosition[0] + indicator.width * indicator.scaleX / 2f - textCentre
-            // Material's minimum indicator width adds space after a short iconless label.
-            // Centre the actual text in that space without changing its size or hit target.
-            if (abs(delta) > .5f) inner.translationX += delta
-        }
-    }
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val visible = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != View.GONE }
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -164,17 +117,6 @@ private class PillMenuView(context: Context) : BottomNavigationMenuView(context)
             else MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec), MeasureSpec.AT_MOST)
         var height = 0
         visible.forEachIndexed { index, child ->
-            fun centreLabels(view: View) {
-                if (view is android.widget.TextView) {
-                    if (view.gravity != android.view.Gravity.CENTER) view.gravity = android.view.Gravity.CENTER
-                    view.scaleX = 1f
-                    view.scaleY = 1f
-                    val size = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
-                    if (abs(view.textSize - size) > .1f) view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
-                }
-                if (view is android.view.ViewGroup) repeat(view.childCount) { centreLabels(view.getChildAt(it)) }
-            }
-            centreLabels(child)
             val childWidth = width / visible.size + if (index < width % visible.size) 1 else 0
             child.measure(MeasureSpec.makeMeasureSpec(childWidth, MeasureSpec.EXACTLY), heightSpec)
             child.layoutParams.width = childWidth

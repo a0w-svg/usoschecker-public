@@ -622,6 +622,70 @@ class UsosClient @JvmOverloads constructor(
             parseLanguages(s) { variant -> variant.serviceErrors["news"] = SharedRepository.message(e) }
         }
 
+        loadGrades(s, editions, terms, points)
+        reportProgress("Pobieranie planu · tt/student")
+        applyTimetable(s, timetableAhead.await())
+        enrichGradeUnits(s)
+        for (translation in s.localized.values) {
+            for (record in translation.records.values) {
+                val canonical = s.records[record.id]
+                if (canonical != null) {
+                    record.metadata.put(
+                        "classTypeCanonical",
+                        if (canonical.kind == "ocena") GradeBrowser.classType(canonical, s) else canonical.optMeta("classType")
+                    )
+                }
+            }
+        }
+        return s
+    }
+
+    /** Refresh only protocols. A timetable or payment outage must not block this path. */
+    fun gradesOnly(): Snapshot = try {
+        check(!lecturerOnly && StudentServices.hasScope(scopes, "grades")) {
+            "Brak zgody na oceny. Połącz konto ponownie z zakresem grades."
+        }
+        reportProgress("Pobieranie semestrów · courses/user")
+        val editions = JSONObject(get("services/courses/user", mapOf(
+            "active_terms_only" to "false", "fields" to "course_editions[course_id|course_name]"
+        ))).getJSONObject("course_editions")
+        val terms = UsosParser.sortedKeys(editions)
+        val today = LocalDate.now(ZONE).toString()
+        val snapshot = previousSnapshot?.let { Snapshot.from(it.json()) } ?: Snapshot(today, today)
+        for (lang in listOf("en", "uk")) {
+            if (lang !in snapshot.localized) snapshot.localized[lang] = Snapshot.from(snapshot.json().apply { remove("localized") })
+        }
+        val points = snapshot.courses.filter { it.ects.isFinite() }.associate {
+            (it.term + "\u0000" + it.optMeta("courseId")) to it.ects
+        }
+        for (term in terms) editions.getJSONArray(term)
+        if (snapshot.records.values.any { it.kind == "ocena" && it.term !in terms }) {
+            throw IOException("USOS zwrócił niepełny zestaw semestrów.")
+        }
+        parseLanguages(snapshot) { variant ->
+            variant.records.entries.removeAll { it.value.kind == "ocena" }
+            variant.courses.clear()
+            variant.courses.addAll(UsosParser.courseEditions(editions, points))
+        }
+        loadGrades(snapshot, editions, terms, points)
+        // Keep previously resolved labels for unchanged course units.
+        for ((language, variant) in snapshot.localized + ("pl" to snapshot)) {
+            val old = previousSnapshot?.forLanguage(language) ?: continue
+            for (record in variant.records.values) {
+                if (record.kind != "ocena") continue
+                val prior = old.records[record.id] ?: continue
+                if (prior.optMeta("unitId") != record.optMeta("unitId")) continue
+                for (key in listOf("classType", "classTypeSource", "classTypeCanonical")) {
+                    if (!record.metadata.has(key) && prior.metadata.has(key)) record.metadata.put(key, prior.metadata.get(key))
+                }
+            }
+        }
+        snapshot
+    } catch (e: Exception) {
+        throw SyncException(stage, e)
+    }
+
+    private fun loadGrades(s: Snapshot, editions: JSONObject, terms: List<String>, points: Map<String, Double>) {
         // Batch term IDs to avoid URL limits; every batch must succeed before commit.
         var i = 0
         while (i < terms.size) {
@@ -644,21 +708,6 @@ class UsosClient @JvmOverloads constructor(
             parseLanguages(s) { variant -> UsosParser.grades(variant, grades, UsosParser.courseNames(editions), points) }
             i += 8
         }
-        reportProgress("Pobieranie planu · tt/student")
-        applyTimetable(s, timetableAhead.await())
-        enrichGradeUnits(s)
-        for (translation in s.localized.values) {
-            for (record in translation.records.values) {
-                val canonical = s.records[record.id]
-                if (canonical != null) {
-                    record.metadata.put(
-                        "classTypeCanonical",
-                        if (canonical.kind == "ocena") GradeBrowser.classType(canonical, s) else canonical.optMeta("classType")
-                    )
-                }
-            }
-        }
-        return s
     }
 
     // Keep the existing snapshot field for offline data. The current API separates

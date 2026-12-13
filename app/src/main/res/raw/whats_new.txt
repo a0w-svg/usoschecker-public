@@ -1,3 +1,4 @@
+• Nowa nawigacja z ikonami i wyraźnie zaznaczonym dniem w planie. W Ocenach można pobrać oceny z protokołów niezależnie od planu i płatności.
 • Katalog USOS zawiera 592 metody. Filtr odczytu ułatwia wyszukiwanie danych. Wyniki można czytać jako listę lub JSON. Poprawiono eksport na komputerze. Zaktualizowano odczyt widoczności wyników sprawdzianów.
 • W planie możesz teraz jednym dotknięciem zobaczyć wyniki wyszukiwania ze wszystkich zapisanych dni. Strzałki zachowują widok tygodnia, a zakres dat na przełomie miesięcy pokazuje oba miesiące.
 • Aktualizacje pomijają wydania bez daty publikacji. Pusty opis pozostaje pusty, a długie opisy zachowują całe emoji na końcu tekstu.

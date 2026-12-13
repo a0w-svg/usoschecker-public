@@ -43,10 +43,6 @@
         <item name="android:textColor">@color/app_ink</item>
     </style>
     <style name="AppTheme" parent="AppThemeBase" />
-    <style name="PrototypeNavigationText" parent="TextAppearance.Material3.LabelMedium">
-        <item name="android:textSize">12sp</item>
-        <item name="android:textStyle">bold</item>
-    </style>
     <style name="PrototypeNavigationIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:color">@color/app_accent_container</item>
         <item name="android:width">56dp</item>

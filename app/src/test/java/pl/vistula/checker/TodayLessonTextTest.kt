@@ -1,6 +1,7 @@
 package pl.vistula.checker
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import pl.vistula.checker.core.LessonTime
 import pl.vistula.checker.core.Record
@@ -40,5 +41,40 @@ class TodayLessonTextTest {
         assertEquals("remaining 2", status(end.minusSeconds(60).minusNanos(1)))
         assertEquals("remaining 1", status(end.minusSeconds(60)))
         assertEquals("remaining 1", status(end.minusNanos(1)))
+    }
+
+    @Test fun progressPermilleTracksOnlyActiveTimedClasses() {
+        val start = lesson.start.toInstant()
+        val end = lesson.end.toInstant()
+        assertNull(text.progressPermille(lesson, start.minusSeconds(1)))
+        assertNull(text.progressPermille(lesson, end))
+        assertEquals(0, text.progressPermille(lesson, start))
+        assertEquals(500, text.progressPermille(lesson, start.plusSeconds(45 * 60L)))
+        assertEquals(999, text.progressPermille(lesson, end.minusMillis(1)))
+
+        val tentative = LessonTime.of(
+            Record("t", "plan", "Course", "09:00 – 10:30", "", "2026-10-18", "", "", "", Double.NaN, org.json.JSONObject().put("frequency", "other"))
+        )
+        assertNull(text.progressPermille(tentative, start.plusSeconds(10 * 60L)))
+    }
+
+    @Test fun secondaryMetaJoinsClassTypeAndLecturersCleanly() {
+        val full = LessonTime.of(
+            Record(
+                "m1", "plan", "Course", "09:00 – 10:30", "", "2026-10-18", "", "", "", Double.NaN,
+                org.json.JSONObject().put("classType", " Laboratorium ").put("lecturers", "dr Jan Nowak")
+            )
+        )
+        assertEquals("Laboratorium · dr Jan Nowak", text.secondaryMeta(full))
+
+        val single = LessonTime.of(
+            Record("m2", "plan", "Course", "09:00 – 10:30", "", "2026-10-18", "", "", "", Double.NaN, org.json.JSONObject().put("classType", "Wykład"))
+        )
+        assertEquals("Wykład", text.secondaryMeta(single))
+
+        val blank = LessonTime.of(
+            Record("m3", "plan", "Course", "09:00 – 10:30", "", "2026-10-18", "", "", "", Double.NaN, org.json.JSONObject().put("classType", "  "))
+        )
+        assertEquals("", text.secondaryMeta(blank))
     }
 }

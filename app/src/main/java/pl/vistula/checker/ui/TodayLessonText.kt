@@ -32,6 +32,19 @@ internal class TodayLessonText(private val tentative: String, private val roomLa
         }
     }
 
+    fun progressPermille(lesson: LessonTime, now: Instant): Int? {
+        if (lesson.tentative() || !lesson.current(now)) return null
+        val totalMs = Duration.between(lesson.start.toInstant(), lesson.end.toInstant()).toMillis()
+        if (totalMs <= 0L) return null
+        val elapsedMs = Duration.between(lesson.start.toInstant(), now).toMillis()
+        return ((elapsedMs * 1000L) / totalMs).toInt().coerceIn(0, 1000)
+    }
+
+    fun secondaryMeta(lesson: LessonTime): String = listOf(
+        lesson.record.optMeta("classType").trim(),
+        lesson.record.optMeta("lecturers").trim()
+    ).filter { it.isNotEmpty() }.joinToString(" · ")
+
     private fun minutes(now: Instant, target: Instant): Long =
         // Positive durations: count each started minute, including a fractional second.
         Duration.between(now, target).minusNanos(1).toMinutes() + 1

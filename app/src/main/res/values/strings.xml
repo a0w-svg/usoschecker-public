@@ -135,16 +135,11 @@
     <string name="home_conflicts_heading">Wykryto nakładające się zajęcia!</string>
     <string name="home_conflicts_more">Pozostałe kolizje w pobranym planie: %1$d</string>
     <string name="home_conflicts_btn">Pokaż kolizję w planie zajęć</string>
-    <string name="home_news_title">KOMUNIKATY I AKTUALNOŚCI UCZELNI</string>
-    <string name="home_news_all_btn">Wszystkie komunikaty (%1$d)</string>
     <string name="home_term_remaining">Dni do końca semestru: %1$d · koniec: %2$s</string>
     <string name="home_term_ended">Zakończony: %1$s</string>
     <string name="home_payments_attention">PŁATNOŚCI · WYMAGANA UWAGA</string>
-    <string name="home_payments_regular">PŁATNOŚCI I CZESNE</string>
     <string name="home_payments_due">Do zapłaty: %1$s</string>
-    <string name="home_payments_subaccount">Subkonto: %1$s</string>
     <string name="home_payments_btn">Zobacz harmonogram opłat</string>
-    <string name="home_recent_changes">Ostatnie zmiany</string>
 <string name="home_classes_remaining_min">Do końca: %1$d min</string>
 
     <!-- History Screen -->

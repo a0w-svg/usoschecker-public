@@ -34,6 +34,8 @@ class AppReleaseTest {
         assertNull(AppRelease.parse(release().put("draft", true)))
         assertNull(AppRelease.parse(release().put("prerelease", true)))
         assertNull(AppRelease.parse(release().put("published_at", "")))
+        assertNull(AppRelease.parse(release().put("published_at", JSONObject.NULL)))
+        assertNull(AppRelease.parse(release().put("published_at", "  ")))
         assertNull(AppRelease.parse(JSONObject()))
     }
 
@@ -66,6 +68,13 @@ class AppReleaseTest {
             "http://github.com/a0w-svg/usoschecker-public/releases/download/v1.10.2/VistulaChecker-1.10.2.apk"
         )
         assertNull(AppRelease.parse(json))
+    }
+
+    @Test
+    fun absentNotesAreEmptyAndLongNotesKeepEmojiIntact() {
+        assertEquals("", AppRelease.parse(release().put("body", JSONObject.NULL))!!.notes)
+        val prefix = "x".repeat(11999)
+        assertEquals(prefix, AppRelease.parse(release().put("body", prefix + "\uD83D\uDE80"))!!.notes)
     }
 
     @Test

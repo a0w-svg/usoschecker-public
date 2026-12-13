@@ -1,7 +1,7 @@
 {
   "name": "services/crstests/lecturer",
   "short_name": "lecturer",
-  "description": "\t\n\tThis methods returns tests for which the lecturer has at least read access permission.\n",
+  "description": "\t\n\tThis method returns tests for which the lecturer has at least read access permission.\n",
   "brief_description": "Get lecturer's tests.",
   "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#lecturer",
   "auth_options": {
@@ -37,7 +37,7 @@
   "result_fields": [
     {
       "name": "tests",
-      "description": "\t\n\tA dictionary mapping from term IDs to a list of dictionaries representing roots of tests, each of the following structure:\n\tThe dictionary will contain primary fields from <a href=\"https://usosapps.vistula.edu.pl/developers/api/services/crstests/#root_node\">root_node</a> method.\n\n<b>Please note:</b> templates to which the token issuer has read access will not be listed, they will be\nin in the <b>templates</b> field of the result.\n",
+      "description": "\t\n\tA dictionary mapping from term IDs to a list of dictionaries representing roots of tests, each of the following structure:\n\tThe dictionary will contain primary fields from <a href=\"https://usosapps.vistula.edu.pl/developers/api/services/crstests/#root_node\">root_node</a> method.\n\n<b>Please note:</b> templates to which the token issuer has read access will not be listed, they will be\nin the <b>templates</b> field of the result.\n",
       "is_primary": false,
       "is_secondary": false
     },

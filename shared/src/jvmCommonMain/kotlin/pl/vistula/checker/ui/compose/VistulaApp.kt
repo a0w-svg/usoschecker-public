@@ -150,6 +150,7 @@ fun VistulaApp(
     syncScheduler: SyncScheduler? = null,
     onOpenUrl: (String) -> Unit = {},
     onExportText: (filename: String, mimeType: String, content: String) -> Boolean = { _, _, _ -> false },
+    onExportBytes: (String, ByteArray) -> Boolean = { _, _ -> false },
     externalTabTrigger: VistulaTab? = null,
     externalSyncTrigger: Int = 0,
     externalDemoTrigger: Int = 0,
@@ -365,6 +366,7 @@ fun VistulaApp(
                                     onNavigateTab = selectTab,
                                     onEnableDemo = toggleDemo,
                                     onOpenUrl = openUrl,
+                                    onExportBytes = onExportBytes,
                                     onExportText = onExportText,
                                     onReloadState = reloadState,
                                     onStatusMessage = setStatus,
@@ -488,6 +490,7 @@ private fun TabContent(
     onNavigateTab: (VistulaTab) -> Unit,
     onEnableDemo: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onExportBytes: (String, ByteArray) -> Boolean,
     onExportText: (String, String, String) -> Boolean,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
@@ -547,7 +550,7 @@ private fun TabContent(
             onReloadState = onReloadState,
             onStatusMessage = onStatusMessage,
             runAsync = runAsync,
-            onExportText = onExportText
+            onExportBytes = onExportBytes
         )
     }
 }
@@ -1554,7 +1557,7 @@ fun MoreScreen(
     runAsync: (() -> Unit) -> Unit,
     initialSection: String = "",
     onNavigateTab: (VistulaTab) -> Unit = {},
-    onExportText: (String, String, String) -> Boolean = { _, _, _ -> false }
+    onExportBytes: (String, ByteArray) -> Boolean = { _, _ -> false }
 ) {
     val t = VistulaDesign.tokens
     val tr = Translator(language)
@@ -1665,7 +1668,7 @@ fun MoreScreen(
                 preferences = preferences,
                 language = language,
                 onOpenUrl = onOpenUrl,
-                onExportText = onExportText,
+                onExportBytes = onExportBytes,
                 onReloadState = onReloadState,
                 onStatusMessage = onStatusMessage,
                 runAsync = runAsync

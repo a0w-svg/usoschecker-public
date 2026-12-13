@@ -43,6 +43,10 @@
   "errors": "",
   "result_fields": [],
   "beta": true,
-  "deprecated": null,
+  "deprecated": {
+    "deprecated_by": "services/attendance/user2",
+    "present_until": null,
+    "reason": "\n    This method does not support general lists (lists with no group number)\n    and still manages lists' 'owner' field despite it was removed from the model.\n"
+  },
   "is_internal": false
 }

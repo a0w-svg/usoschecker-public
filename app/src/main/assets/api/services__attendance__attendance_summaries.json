@@ -1,0 +1,113 @@
+{
+  "name": "services/attendance/attendance_summaries",
+  "short_name": "attendance_summaries",
+  "description": "<p>\nGet attendance summaries.</p>",
+  "brief_description": "\nGet attendance summaries.",
+  "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/attendance/#attendance_summaries",
+  "auth_options": {
+    "administrative_only": false,
+    "token": "required",
+    "consumer": "required",
+    "ssl_required": true,
+    "scopes": [
+      "staff_perspective"
+    ]
+  },
+  "arguments": [
+    {
+      "name": "course_unit_id",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nID of course unit"
+    },
+    {
+      "name": "student_ids",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nPipe-separated list of student IDs"
+    },
+    {
+      "name": "fields",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "student",
+      "description": "\n\n            <p><a href='https://usosapps.vistula.edu.pl/developers/api/definitions/datatypes/#fields'>\n            Selector</a> of result fields you are interested in. \n    \n    The selector  may contain any subset of fields, which are\n    described in the <b>returns</b> section.\n</p>\n        "
+    },
+    {
+      "name": "format",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "json",
+      "description": "\n<p>Format in which to return values. See <a\n            href='https://usosapps.vistula.edu.pl/developers/api/definitions/datatypes/'>\n            supported output formats</a>.</p>"
+    },
+    {
+      "name": "callback",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "",
+      "description": "\n<p>Required only if you've chosen <b>jsonp</b> as a return format.</p>"
+    }
+  ],
+  "returns": "\n\n        <p>A list of students' attendance summaries for specified course unit. Each summary will be a dictionary of selected fields\n            and their values.</p>\n        <p>If <b>student_ids</b> was set, then the list will be filtered to specified students.</p>\n        <p>Available fields:</p>\n    \n    \n    <ul>\n        \n        <li >\n            \n                <p><b>student</b> - student who the entry concerns.</p>\n\n                \n\n                \n                    <p>This field references objects returned by\n                    <a href='https://usosapps.vistula.edu.pl/developers/api/services/users/#user'>services/users/user</a> method. See its <b>returns</b> section\n                    for possible subfields.</p>\n                \n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>attendances</b> -\n                    number of attendances;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>absences</b> -\n                    number of absences;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>justified_absences</b> -\n                    number of justified absences;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>unknown</b> -\n                    number of unknown statuses;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>total_attendance</b> -\n                    Total attendance percentage;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>lists_number</b> -\n                    Total number of lists for a student;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>has_unresolved_entries</b> -\n                    Information whether the student has any entries on lits of other groups.</p>\n            \n            \n        </li>\n        \n    </ul>\n\n    ",
+  "errors": "\n\n    \n    \n    <ul>\n        \n        <li>\n            \n                <p><b>object_not_found</b> - some of the referenced objects do not exist.</p>\n\n                \n\n                \n                    <p>Possible reasons:</p>\n                    <ul>\n                        \n                        <li>\n                            \n                                <p><b>course_unit_not_found</b> -\n                                specified course unit does not exist or user is not its lecturer nor coordinator.</p>\n                            \n                        </li>\n                        \n                    </ul>\n                \n            \n        </li>\n        \n    </ul>\n",
+  "result_fields": [
+    {
+      "name": "student",
+      "description": "\nstudent who the entry concerns",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "attendances",
+      "description": "\nnumber of attendances",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "absences",
+      "description": "\nnumber of absences",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "justified_absences",
+      "description": "\nnumber of justified absences",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "unknown",
+      "description": "\nnumber of unknown statuses",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "total_attendance",
+      "description": "\nTotal attendance percentage",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "lists_number",
+      "description": "\nTotal number of lists for a student",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "has_unresolved_entries",
+      "description": "\nInformation whether the student has any entries on lits of other groups",
+      "is_primary": true,
+      "is_secondary": false
+    }
+  ],
+  "beta": true,
+  "deprecated": null,
+  "is_internal": false
+}

@@ -357,7 +357,9 @@
     <string name="schedule_building">Корпус</string>
     <string name="schedule_group">Група</string>
     <string name="grades_simulator_title">Калькулятор середнього та симулятор оцінок</string>
-<string name="api_search_hint">Шукати метод API…</string>
+<string name="api_reads_only">Лише методи читання</string>
+    <string name="api_raw_json">Показати JSON</string>
+    <string name="api_search_hint">Шукати метод API…</string>
 <string name="api_fav_filter">Лише обрані</string>
     <string name="api_execute_btn">Виконати запит</string>
     <string name="api_response_title">Відповідь сервера USOS</string>

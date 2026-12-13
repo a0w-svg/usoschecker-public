@@ -132,6 +132,16 @@ class DesktopRegressionTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun apiExportPreservesBinaryBytesAndFullResponse() {
+        val directory = java.nio.file.Files.createTempDirectory("api-export").toFile()
+        try {
+            val file = directory.resolve("report.pdf")
+            val payload = ByteArray(150_000) { it.toByte() }
+            DesktopPlatform.writeExport(file, payload)
+            assertTrue(file.readBytes().contentEquals(payload))
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun desktopBrowserCannotLaunchLocalFilesOrExecutableSchemes() {
         for (url in listOf("file:///etc/passwd", "javascript:alert(1)", "data:text/html,payload", "mailto:target@example.org", "https://user@host.test/", "https://example.org/\nrun")) {
             assertFailsWith<IllegalArgumentException>(url) { DesktopPlatform.browserUri(url) }

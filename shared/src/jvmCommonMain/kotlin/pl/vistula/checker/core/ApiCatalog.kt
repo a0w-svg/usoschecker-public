@@ -100,6 +100,16 @@ object ApiCatalog {
     }
 
     @JvmStatic
+    fun formArguments(metadata: JSONObject): List<JSONObject> = buildList {
+        val args = metadata.optJSONArray("arguments") ?: return@buildList
+        for (i in 0 until args.length()) {
+            val arg = args.optJSONObject(i) ?: continue
+            val key = arg.optString("name")
+            if (key.isNotBlank() && !key.startsWith("oauth_")) add(arg)
+        }
+    }
+
+    @JvmStatic
     fun matches(entry: JSONObject, selectedModule: String, query: String): Boolean {
         val name = entry.optString("name")
         val mod = module(name)

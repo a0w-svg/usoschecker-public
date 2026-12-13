@@ -498,7 +498,7 @@ class UsosClient @JvmOverloads constructor(
                         "services/crstests/participant2",
                         mapOf(
                             "active_terms_only" to "false",
-                            "fields" to "course_edition[course[id|name]|term[id]]|root[id|type|visible_for_students|subnodes_deep[id|parent_id|name|type|visible_for_students]]"
+                            "fields" to "course_edition[course[id|name]|term[id]]|root[id|type|results_visible_to_students|subnodes_deep[id|parent_id|name|type|results_visible_to_students]]"
                         )
                     ) } else null
         val newsAhead = ahead(executor, "Pobieranie komunikatów uczelni · news/search") { get(
@@ -661,6 +661,15 @@ class UsosClient @JvmOverloads constructor(
         return s
     }
 
+    // Keep the existing snapshot field for offline data. The current API separates
+    // result visibility from rules visibility. Only the former permits reading grades.
+    private fun normalizeResultVisibility(node: JSONObject) {
+        if (node.has("results_visible_to_students")) {
+            node.put("visible_for_students", node.get("results_visible_to_students"))
+        }
+        if (node.opt("visible_for_students") !is Boolean) throw JSONException("Missing course-test visibility")
+    }
+
     /** The nested selector exposes only primary fields; retrieve visible result details separately. */
     private fun enrichCourseTestNodes(tests: JSONArray) {
         val budget = RequestBudget(durationMs = 20_000L)
@@ -671,7 +680,7 @@ class UsosClient @JvmOverloads constructor(
             val rootId = StudentServices.text(root, "id")
             if (rootId.isBlank()) throw JSONException("Missing course-test root ID")
             if (root.has("type") && StudentServices.text(root, "type") != "root") throw JSONException("Invalid course-test root type")
-            if (root.opt("visible_for_students") !is Boolean) throw JSONException("Missing course-test visibility")
+            normalizeResultVisibility(root)
             if (!root.optBoolean("visible_for_students", true)) continue
             root.remove("task_node_details")
             root.remove("grade_node_details")
@@ -686,7 +695,7 @@ class UsosClient @JvmOverloads constructor(
                 val node = children.getJSONObject(j)
                 val id = StudentServices.text(node, "id")
                 if (id.isBlank() || nodes.put(id, node) != null) throw JSONException("Invalid course-test node ID")
-                if (node.opt("visible_for_students") !is Boolean) throw JSONException("Missing course-test visibility")
+                normalizeResultVisibility(node)
                 node.remove("task_node_details")
                 node.remove("grade_node_details")
                 node.remove("students_points")
@@ -717,7 +726,7 @@ class UsosClient @JvmOverloads constructor(
             }
         }
         if (wanted.size > 50) throw JSONException("Too many course-test nodes to load safely")
-        val detailFields = "id|parent_id|type|visible_for_students|task_node_details[points_max|students_points[points|last_changed]]|grade_node_details[students_grade[grade_value[symbol]|last_changed]]"
+        val detailFields = "id|parent_id|type|results_visible_to_students|task_node_details[points_max|students_points[points|last_changed]]|grade_node_details[students_grade[grade_value[symbol]|last_changed]]"
         fun fetchNodeDetail(id: String): JSONObject {
             if (budget.expired()) throw JSONException("Course-test detail time limit exceeded")
             halted?.let { throw it }
@@ -759,7 +768,7 @@ class UsosClient @JvmOverloads constructor(
         for ((id, nodes) in wanted) {
             val detail = detailsById.getValue(id)
             if (StudentServices.text(detail, "id") != id) throw JSONException("Course-test node changed")
-            if (detail.opt("visible_for_students") !is Boolean) throw JSONException("Missing course-test visibility")
+            normalizeResultVisibility(detail)
             if (!detail.optBoolean("visible_for_students", true)) {
                 nodes.forEach { it.put("visible_for_students", false) }
                 continue

@@ -1,0 +1,85 @@
+{
+  "name": "services/crstests/test_algorithm",
+  "short_name": "test_algorithm",
+  "description": "\n\n        Runs the given algorithm in the context of the node specified by the\n        <b>node_id</b> parameter, without changing the node's stored algorithm.\n        <b>node_id</b> must reference a task node (used for checking that the\n        result is a number within points_min and points_max) or a grade node\n        (used for checking that the result is a valid grade of the node's grade\n        type).\n\n        The response always has HTTP status 200. On success the returned object\n        contains a <b>result</b> field holding the value produced by the\n        algorithm (rounded to the given tasks precision). On failure it\n        contains an <b>error</b> field holding an object with the same shape as\n        a standard API error object (fields: error, reason, message and reason\n        specific extras).\n\n        Reason codes of the error object are:\n        <ul>\n        <li><b>algorithm_parse_error</b> - the algorithm source is not valid,\n        extras: position, line, col, details</li>\n        <li><b>algorithm_runtime_error</b> - the algorithm failed while\n        running, extras: details</li>\n        <li><b>algorithm_invalid_result</b> - the algorithm returned a value\n        that is not a number (task nodes), extras: value</li>\n        <li><b>algorithm_invalid_value</b> - the number returned by the\n        algorithm is outside the [points_min, points_max] range (task nodes),\n        extras: value, min, max</li>\n        <li><b>algorithm_invalid_grade</b> - the algorithm returned a grade\n        that is not valid for the node's grade type (grade nodes), extras:\n        symbol, grade_type</li>\n        </ul>\n\n        The <b>variables</b> parameter plays the same role as the node's\n        <i>variables</i> property - it is prepended to the algorithm source.\n\n        The <b>parameters</b> parameter is a semicolon separated list of\n        name=value pairs (e.g. <i>x=5;y=ZAL;comment=\"note\"</i>). Names are\n        used as algorithm variables. Values are normalized: empty values and\n        <i>null</i> become null, <i>true</i>/<i>false</i> become booleans,\n        numbers become numbers, grade values written as <i>[XYZ]</i> become the\n        (upper-cased) grade and values wrapped in double quotes are passed as\n        raw strings.\n    ",
+  "brief_description": "\nTest an algorithm for a task or grade node without saving it",
+  "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#test_algorithm",
+  "auth_options": {
+    "administrative_only": false,
+    "token": "required",
+    "consumer": "required",
+    "ssl_required": true,
+    "scopes": [
+      "crstests"
+    ]
+  },
+  "arguments": [
+    {
+      "name": "node_id",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nID of the node."
+    },
+    {
+      "name": "algorithm",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nAlgorithm source to test"
+    },
+    {
+      "name": "variables",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "(empty string)",
+      "description": "\nVariable definitions used in the algorithm (see algorithm note)"
+    },
+    {
+      "name": "parameters",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "(empty string)",
+      "description": "\nSemicolon separated name=value pairs defining algorithm variables"
+    },
+    {
+      "name": "format",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "json",
+      "description": "\n<p>Format in which to return values. See <a\n            href='https://usosapps.vistula.edu.pl/developers/api/definitions/datatypes/'>\n            supported output formats</a>.</p>"
+    },
+    {
+      "name": "callback",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "",
+      "description": "\n<p>Required only if you've chosen <b>jsonp</b> as a return format.</p>"
+    }
+  ],
+  "returns": "\n\n                    <p>A dictionary of following fields and their values:\n                    \n    \n    \n    <ul>\n        \n        <li >\n            \n                <p><b>result</b> -\n                    Value returned by the algorithm;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>error</b> -\n                    Object describing the error, if the algorithm failed or returned an invalid value.</p>\n            \n            \n        </li>\n        \n    </ul>\n</p>",
+  "errors": "",
+  "result_fields": [
+    {
+      "name": "result",
+      "description": "\nValue returned by the algorithm",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "error",
+      "description": "\nObject describing the error, if the algorithm failed or returned an invalid value",
+      "is_primary": true,
+      "is_secondary": false
+    }
+  ],
+  "beta": false,
+  "deprecated": null,
+  "is_internal": false
+}

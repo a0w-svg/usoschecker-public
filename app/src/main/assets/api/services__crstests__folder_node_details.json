@@ -6,10 +6,12 @@
   "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#folder_node_details",
   "auth_options": {
     "administrative_only": false,
-    "token": "optional",
-    "consumer": "optional",
-    "ssl_required": false,
-    "scopes": []
+    "token": "required",
+    "consumer": "required",
+    "ssl_required": true,
+    "scopes": [
+      "crstests"
+    ]
   },
   "arguments": [
     {
@@ -45,7 +47,7 @@
       "description": "\n<p>Required only if you've chosen <b>jsonp</b> as a return format.</p>"
     }
   ],
-  "returns": "\n\n                    <p>A dictionary of selected fields and their values.</p>\n                    <p>Available fields:\n                \n    \n    \n    <ul>\n        \n        <li >\n            \n                <p><b>points_min</b> -\n                    Sum of points_min of subnodes;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>points_max</b> -\n                    Sum of points_max of subnodes.</p>\n            \n            \n        </li>\n        \n    </ul>\n</p>",
+  "returns": "\n\n                    <p>A dictionary of selected fields and their values.</p>\n                    <p>Available fields:\n                \n    \n    \n    <ul>\n        \n        <li >\n            \n                <p><b>points_min</b> -\n                    Sum of points_min of subnodes;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>points_max</b> -\n                    Sum of points_max of subnodes;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>students_points</b> - Sum of access token issuer points of subnodes.</p>\n\n                \n\n                \n                    <p>This field references objects returned by\n                    <a href='https://usosapps.vistula.edu.pl/developers/api/services/crstests/#student_point'>student_point</a> method. See its <b>returns</b> section\n                    for possible subfields.</p>\n                \n            \n            \n        </li>\n        \n    </ul>\n</p>",
   "errors": "",
   "result_fields": [
     {
@@ -57,6 +59,12 @@
     {
       "name": "points_max",
       "description": "\nSum of points_max of subnodes",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "students_points",
+      "description": "\nSum of access token issuer points of subnodes",
       "is_primary": true,
       "is_secondary": false
     }

@@ -156,13 +156,14 @@ class UsosClientTest {
             when {
                 address.contains("crstests/participant2") -> Connection().apply {
                     val decoded = java.net.URLDecoder.decode(address, "UTF-8")
-                    assertFalse(decoded.contains("subnodes_deep[id|parent_id|name|type|visible_for_students|task_node_details"))
-                    body = """[{"course_edition":{"course":{"id":"C"},"term":{"id":"T"}},"root":{"id":"r","type":"root","visible_for_students":true,"subnodes":[{"id":"injected","task_node_details":{"students_points":{"points":99}}}],"subnodes_deep":[{"id":"f","parent_id":"r","type":"folder","visible_for_students":false},{"id":"hidden","parent_id":"f","type":"task","visible_for_students":true},{"id":"shown","parent_id":"r","type":"task","visible_for_students":true,"name":{"en":"Quiz"}}]}}]"""
+                    assertTrue(decoded.contains("results_visible_to_students"))
+                    assertFalse(decoded.contains("subnodes_deep[id|parent_id|name|type|results_visible_to_students|task_node_details"))
+                    body = """[{"course_edition":{"course":{"id":"C"},"term":{"id":"T"}},"root":{"id":"r","type":"root","results_visible_to_students":true,"subnodes":[{"id":"injected","task_node_details":{"students_points":{"points":99}}}],"subnodes_deep":[{"id":"f","parent_id":"r","type":"folder","results_visible_to_students":false,"rules_visible_to_students":true},{"id":"hidden","parent_id":"f","type":"task","results_visible_to_students":true},{"id":"shown","parent_id":"r","type":"task","results_visible_to_students":true,"name":{"en":"Quiz"}}]}}]"""
                 }
                 address.contains("crstests/node2") -> Connection().apply {
                     details.add(address)
                     assertTrue(address.contains("node_id=shown"))
-                    body = """{"id":"shown","parent_id":"r","type":"task","visible_for_students":true,"task_node_details":{"points_max":10,"students_points":{"points":7}},"grade_node_details":{"students_grade":{"grade_value":{"symbol":"5"}}}}"""
+                    body = """{"id":"shown","parent_id":"r","type":"task","results_visible_to_students":true,"task_node_details":{"points_max":10,"students_points":{"points":7}},"grade_node_details":{"students_grade":{"grade_value":{"symbol":"5"}}}}"""
                 }
                 else -> snapshotConnection(address)
             }

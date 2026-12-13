@@ -1,7 +1,7 @@
 {
   "name": "services/crstests/all_user_points",
   "short_name": "all_user_points",
-  "description": "\t\n\tGet all points which a token issuer got in nodes specified by node_ids parameter.\n\tNote that method returns points even that are invisible for students.\n\tThis method should be used when all points are needed (e.g. for automatic\n\tgrading (<a href=\"https://usosapps.vistula.edu.pl/developers/api/services/crstests/#algorithm_note\">algorithm note</a>).\n",
+  "description": "\t\n\tGet all points which a token issuer got in nodes specified by node_ids parameter.\n\tNote that method returns points even that are invisible to students.\n\tThis method should be used when all points are needed (e.g. for automatic\n\tgrading (<a href=\"https://usosapps.vistula.edu.pl/developers/api/services/crstests/#algorithm_note\">algorithm note</a>).\n",
   "brief_description": "Get points of a student.",
   "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#all_user_points",
   "auth_options": {

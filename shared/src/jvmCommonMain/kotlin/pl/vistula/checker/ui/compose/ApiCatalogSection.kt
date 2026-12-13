@@ -49,22 +49,14 @@ import pl.vistula.checker.KeyValueStore
 import pl.vistula.checker.SharedRepository
 import pl.vistula.checker.UsosClient
 import pl.vistula.checker.core.ApiCatalog
+import pl.vistula.checker.core.ApiReadMethods
+import pl.vistula.checker.core.ApiResultText
 import pl.vistula.checker.core.ApiStatusSummary
 import pl.vistula.checker.core.SyncProgress
 import pl.vistula.checker.core.WebLinks
 
 private const val API_FAVORITES_KEY = "api_catalog_favorites"
 private const val CATALOG_PAGE_SIZE = 40
-private val OAUTH_RESERVED_KEYS = setOf(
-    "oauth_consumer_key",
-    "oauth_nonce",
-    "oauth_timestamp",
-    "oauth_signature",
-    "oauth_signature_method",
-    "oauth_version",
-    "oauth_token"
-)
-
 private fun trCat(language: String, pl: String, en: String, uk: String): String = when (language) {
     "en" -> en
     "uk" -> uk
@@ -128,7 +120,7 @@ internal fun ApiCatalogSection(
     preferences: KeyValueStore,
     language: String,
     onOpenUrl: (String) -> Unit,
-    onExportText: (String, String, String) -> Boolean,
+    onExportBytes: (String, ByteArray) -> Boolean,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
     runAsync: (() -> Unit) -> Unit
@@ -165,6 +157,7 @@ internal fun ApiCatalogSection(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedModule by remember { mutableStateOf("") }
+    var readsOnly by remember { mutableStateOf(false) }
     var favoritesOnly by remember { mutableStateOf(false) }
     var favorites by remember(preferences) { mutableStateOf(readFavoriteMethods(preferences)) }
     var limit by remember { mutableIntStateOf(CATALOG_PAGE_SIZE) }
@@ -191,7 +184,7 @@ internal fun ApiCatalogSection(
             onToggleFavorite = { toggleFavorite(activeMethod) },
             onBack = { selectedMethod = null },
             onOpenUrl = onOpenUrl,
-            onExportText = onExportText,
+            onExportBytes = onExportBytes,
             onReloadState = onReloadState,
             onStatusMessage = onStatusMessage,
             runAsync = runAsync
@@ -199,11 +192,12 @@ internal fun ApiCatalogSection(
         return
     }
 
-    val modules = remember(catalog) { ApiCatalog.modules(catalog) }
-    val matched = remember(catalog, state, selectedModule, searchQuery, favoritesOnly, favorites) {
+    val methods = remember(catalog, readsOnly) { if (readsOnly) ApiReadMethods.filter(catalog) else catalog }
+    val modules = remember(methods) { ApiCatalog.modules(methods) }
+    val matched = remember(methods, state, selectedModule, searchQuery, favoritesOnly, favorites) {
         buildList {
-            for (i in 0 until catalog.length()) {
-                val entry = catalog.optJSONObject(i) ?: continue
+            for (i in 0 until methods.length()) {
+                val entry = methods.optJSONObject(i) ?: continue
                 val name = entry.optString("name")
                 if (!ApiCatalog.visibleForAccount(name, state)) continue
                 if (favoritesOnly && !favorites.contains(name)) continue
@@ -216,9 +210,9 @@ internal fun ApiCatalogSection(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             tr(
-                "Moduły: ${modules.size} · metody w katalogu: ${catalog.length()}",
-                "Modules: ${modules.size} · methods in catalog: ${catalog.length()}",
-                "Модулі: ${modules.size} · методів у каталозі: ${catalog.length()}"
+                "Moduły: ${modules.size} · metody w katalogu: ${methods.length()}",
+                "Modules: ${modules.size} · methods in catalog: ${methods.length()}",
+                "Модулі: ${modules.size} · методів у каталозі: ${methods.length()}"
             ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -239,6 +233,15 @@ internal fun ApiCatalogSection(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            FilterChip(
+                selected = readsOnly,
+                onClick = {
+                    readsOnly = !readsOnly
+                    selectedModule = ""
+                    limit = CATALOG_PAGE_SIZE
+                },
+                label = { Text(tr("Tylko metody odczytu", "Read methods only", "Лише методи читання")) }
+            )
             FilterChip(
                 selected = favoritesOnly,
                 onClick = {
@@ -319,7 +322,7 @@ private fun ApiMethodDetailView(
     onToggleFavorite: () -> Unit,
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onExportText: (String, String, String) -> Boolean,
+    onExportBytes: (String, ByteArray) -> Boolean,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
     runAsync: (() -> Unit) -> Unit
@@ -356,21 +359,15 @@ private fun ApiMethodDetailView(
     val grantedScopes = state.optString("scopes")
     val missingScopes = remember(metadata, grantedScopes) { ApiCatalog.missingScopes(metadata, grantedScopes) }
     val scopesArray = auth.optJSONArray("scopes") ?: JSONArray()
-    val requiredKeys = remember(metadata) { mutableSetOf<String>() }
-    val defaultValues = remember(metadata) { LinkedHashMap<String, String>() }
-    val arguments = remember(metadata) {
-        val arr = metadata.optJSONArray("arguments") ?: JSONArray()
-        buildList {
-            for (i in 0 until arr.length()) {
-                val arg = arr.optJSONObject(i) ?: continue
-                val key = arg.optString("name")
-                if (key.isEmpty() || OAUTH_RESERVED_KEYS.contains(key)) continue
-                if (arg.optBoolean("is_required")) requiredKeys.add(key)
-                val def = if (arg.isNull("default_value")) "" else arg.optString("default_value")
-                if (def.isNotEmpty() && !def.startsWith("(")) defaultValues[key] = def
-                add(arg)
-            }
-        }
+    val arguments = remember(metadata) { ApiCatalog.formArguments(metadata) }
+    val requiredKeys = remember(arguments) {
+        arguments.filter { it.optBoolean("is_required") }.map { it.getString("name") }
+    }
+    val defaultValues = remember(arguments) {
+        arguments.mapNotNull { arg ->
+            val value = if (arg.isNull("default_value")) "" else arg.optString("default_value")
+            if (value.isBlank() || value.startsWith("(")) null else arg.getString("name") to value
+        }.toMap()
     }
 
     val paramInputs = remember(methodName) { mutableStateMapOf<String, String>() }
@@ -383,6 +380,8 @@ private fun ApiMethodDetailView(
     var responseText by remember(methodName) { mutableStateOf("") }
     var responseMime by remember(methodName) { mutableStateOf("application/json") }
     var isBinary by remember(methodName) { mutableStateOf(false) }
+    var payload by remember(methodName) { mutableStateOf<ByteArray?>(null) }
+    var rawJson by remember(methodName) { mutableStateOf(false) }
     var responseError by remember(methodName) { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -396,8 +395,8 @@ private fun ApiMethodDetailView(
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val authLabel = when {
-                    auth.optString("consumer") == "none" -> tr("Publiczne", "Public", "Публічний")
-                    auth.optString("token") == "none" -> tr("Klucz klienta", "Consumer key", "Ключ клієнта")
+                    auth.optString("consumer") == "ignored" -> tr("Publiczne", "Public", "Публічний")
+                    auth.optString("token") == "ignored" -> tr("Klucz klienta", "Consumer key", "Ключ клієнта")
                     else -> "OAuth"
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -515,30 +514,45 @@ private fun ApiMethodDetailView(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val readable = remember(responseText, language, isBinary) {
+                        if (isBinary) null else ApiResultText.readable(responseText, language)
+                    }
+                    if (readable != null) {
+                        FilterChip(
+                            selected = rawJson,
+                            onClick = { rawJson = !rawJson },
+                            label = { Text(tr("Pokaż JSON", "Show JSON", "Показати JSON")) }
+                        )
+                    }
+                    val displayed = if (rawJson) responseText else readable ?: responseText
                     SelectionContainer {
                         Text(
-                            text = responseText,
+                            text = displayed,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!isBinary) {
                             OutlinedButton(onClick = {
-                                clipboard.setText(AnnotatedString(responseText))
+                                clipboard.setText(AnnotatedString(displayed))
                                 onStatusMessage(tr("Skopiowano do schowka", "Copied to clipboard", "Скопійовано в буфер обміну"))
                             }) {
                                 Text(tr("Kopiuj", "Copy", "Копіювати"))
                             }
                         }
-                        OutlinedButton(onClick = {
+                        if (payload != null) OutlinedButton(onClick = {
                             val ext = when {
+                                responseMime.contains("pdf") -> "pdf"
+                                responseMime.contains("png") -> "png"
+                                responseMime.contains("jpeg") -> "jpg"
+                                isBinary -> "bin"
                                 responseMime.contains("json") -> "json"
                                 responseMime.contains("xml") -> "xml"
                                 responseMime.contains("csv") -> "csv"
                                 else -> "txt"
                             }
                             val fileName = "usos-${endpoint.replace('/', '_')}.$ext"
-                            onExportText(fileName, responseText, responseMime.ifEmpty { "text/plain" })
+                            payload?.let { onExportBytes(fileName, it) }
                         }) {
                             Text(tr("Eksportuj", "Export", "Експорт"))
                         }
@@ -566,6 +580,9 @@ private fun ApiMethodDetailView(
                     showConfirm = false
                     sending = true
                     responseError = ""
+                    payload = null
+                    rawJson = false
+                    responseText = ""
                     telemetry = ""
                     val values = LinkedHashMap<String, String>()
                     paramInputs.forEach { (k, v) -> if (v.trim().isNotEmpty()) values[k] = v }
@@ -620,6 +637,7 @@ private fun ApiMethodDetailView(
                                     formatted = formatted.substring(0, min(100000, formatted.length)) + "\n…"
                                 }
                                 responseMime = response.mime.ifEmpty { "text/plain" }
+                                payload = response.bytes
                                 isBinary = response.binary()
                                 telemetry = "HTTP ${response.status} · ${response.mime.ifEmpty { "—" }} · ${ApiStatusSummary.formatByteSize(response.bytes.size)} · ${response.durationMs} ms"
                                 responseText = formatted

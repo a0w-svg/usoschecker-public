@@ -831,6 +831,13 @@ class MainActivity : AppCompatActivity() {
                 catalog,
                 api.query,
                 api.limit,
+                api.readsOnly,
+                { enabled ->
+                    api.readsOnly = enabled
+                    api.module = ""
+                    api.limit = pl.vistula.checker.ui.ApiExplorerState.DEFAULT_LIMIT
+                    render()
+                },
                 api.favoritesOnly,
                 api.favorites,
                 { q -> api.query = q },

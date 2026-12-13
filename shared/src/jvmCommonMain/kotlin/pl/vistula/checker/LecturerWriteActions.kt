@@ -75,7 +75,7 @@ object LecturerWriteActions {
         require(ID_PATTERN.matches(nodeId)) { "Invalid node_id" }
         val current = JSONObject(client.get("services/crstests/node2", mapOf(
             "node_id" to nodeId,
-            "fields" to "id|type|visible_for_students|my_permissions|task_node_details|grade_node_details"
+            "fields" to "id|type|results_visible_to_students|my_permissions|task_node_details|grade_node_details"
         )))
         check(StudentServices.text(current, "id") == nodeId) { "Node verification failed" }
         if (expectedType != null) {
@@ -101,7 +101,7 @@ object LecturerWriteActions {
         try {
             val updated = JSONObject(client.get("services/crstests/node2", mapOf(
                 "node_id" to nodeId,
-                "fields" to "id|parent_id|order|name|description|visible_for_students|type|my_permissions|stats|grade_node_details|task_node_details"
+                "fields" to "id|parent_id|order|name|description|results_visible_to_students|type|my_permissions|stats|grade_node_details|task_node_details"
             )))
             check(StudentServices.text(updated, "id") == nodeId) { "Authoritative re-read id mismatch" }
             return LecturerServices.safeNodeDetail(updated)

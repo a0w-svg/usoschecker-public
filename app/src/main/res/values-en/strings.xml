@@ -355,7 +355,9 @@ Saturday – Sunday (sessions): 08:30 – 15:30</string>
     <string name="schedule_building">Building</string>
     <string name="schedule_group">Group</string>
     <string name="grades_simulator_title">GPA calculator &amp; grade simulator</string>
-<string name="api_search_hint">Search API method…</string>
+<string name="api_reads_only">Read methods only</string>
+    <string name="api_raw_json">Show JSON</string>
+    <string name="api_search_hint">Search API method…</string>
 <string name="api_fav_filter">Favorites only</string>
     <string name="api_execute_btn">Execute request</string>
     <string name="api_response_title">USOS server response</string>

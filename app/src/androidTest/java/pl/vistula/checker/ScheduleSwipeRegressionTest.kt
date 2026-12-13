@@ -133,6 +133,42 @@ class ScheduleSwipeRegressionTest {
     }
 
     @Test
+    fun weekArrowsKeepWeekModeAndUseExactlySevenDays() {
+        main {
+            val a = rule.activity
+            val start = LocalDate.of(2026, 10, 30)
+            a.setCalendarMode("week")
+            a.openScheduleDate(start.toString())
+            a.findViewById<View>(R.id.schedule_next).performClick()
+            assertEquals("week", a.getCalendarMode())
+            assertEquals(start.plusWeeks(1).toString(), a.getCalendarDate())
+            a.findViewById<View>(R.id.schedule_previous).performClick()
+            assertEquals(start.toString(), a.getCalendarDate())
+        }
+    }
+
+    @Test
+    fun searchCanReachEarlierMatchesFromAnEmptyDay() {
+        val query = "Kowalska"
+        val afterLast = days(query).last().plusDays(1)
+        main {
+            val a = rule.activity
+            a.setCalendarQuery(query)
+            a.selectScheduleDay(afterLast.toString())
+            val results = a.findViewById<ViewGroup>(R.id.schedule_swipe_content)
+            val button = results.getChildAt(0) as android.widget.Button
+            val rows = Snapshot.from(Demo.state(false).getJSONObject("snapshot")).records.values.filter { it.kind == "plan" }
+            val count = PlanBrowser.select(LessonTime.sorted(rows), afterLast, "agenda", query).size
+            assertEquals(a.getString(R.string.schedule_show_all_matches, count), button.text.toString())
+            button.performClick()
+            assertEquals("agenda", a.getCalendarMode())
+            assertEquals(query, a.getCalendarQuery())
+            assertEquals(View.GONE, a.findViewById<View>(R.id.schedule_next).visibility)
+            assertNotNull(a.findViewById<View>(R.id.lesson_item_title))
+        }
+    }
+
+    @Test
     fun minimalHeaderKeepsSecondaryActionsInMenu() {
         main {
             rule.activity.setCalendarDate(LocalDate.now(UsosClient.ZONE).toString())

@@ -156,13 +156,14 @@ class UsosClientTest {
             when {
                 address.contains("crstests/participant2") -> Connection().apply {
                     val decoded = java.net.URLDecoder.decode(address, "UTF-8")
-                    assertFalse(decoded.contains("subnodes_deep[id|parent_id|name|type|visible_for_students|task_node_details"))
-                    body = """[{"course_edition":{"course":{"id":"C"},"term":{"id":"T"}},"root":{"id":"r","type":"root","visible_for_students":true,"subnodes":[{"id":"injected","task_node_details":{"students_points":{"points":99}}}],"subnodes_deep":[{"id":"f","parent_id":"r","type":"folder","visible_for_students":false},{"id":"hidden","parent_id":"f","type":"task","visible_for_students":true},{"id":"shown","parent_id":"r","type":"task","visible_for_students":true,"name":{"en":"Quiz"}}]}}]"""
+                    assertTrue(decoded.contains("results_visible_to_students"))
+                    assertFalse(decoded.contains("subnodes_deep[id|parent_id|name|type|results_visible_to_students|task_node_details"))
+                    body = """[{"course_edition":{"course":{"id":"C"},"term":{"id":"T"}},"root":{"id":"r","type":"root","results_visible_to_students":true,"subnodes":[{"id":"injected","task_node_details":{"students_points":{"points":99}}}],"subnodes_deep":[{"id":"f","parent_id":"r","type":"folder","results_visible_to_students":false,"rules_visible_to_students":true},{"id":"hidden","parent_id":"f","type":"task","results_visible_to_students":true},{"id":"shown","parent_id":"r","type":"task","results_visible_to_students":true,"name":{"en":"Quiz"}}]}}]"""
                 }
                 address.contains("crstests/node2") -> Connection().apply {
                     details.add(address)
                     assertTrue(address.contains("node_id=shown"))
-                    body = """{"id":"shown","parent_id":"r","type":"task","visible_for_students":true,"task_node_details":{"points_max":10,"students_points":{"points":7}},"grade_node_details":{"students_grade":{"grade_value":{"symbol":"5"}}}}"""
+                    body = """{"id":"shown","parent_id":"r","type":"task","results_visible_to_students":true,"task_node_details":{"points_max":10,"students_points":{"points":7}},"grade_node_details":{"students_grade":{"grade_value":{"symbol":"5"}}}}"""
                 }
                 else -> snapshotConnection(address)
             }
@@ -699,6 +700,38 @@ class UsosClientTest {
             connection
         }
         assertTrue(client.snapshot().records.isEmpty())
+    }
+
+    @Test fun gradeRefreshSkipsUnrelatedServicesAndKeepsTheTimetable() {
+        val old = pl.vistula.checker.core.Snapshot("2026-10-01", "2026-10-31")
+        old.add(pl.vistula.checker.core.Record("meeting", "plan", "Class", "", "", "2026-10-02"))
+        val state = credentials().put("scopes", "grades").put("snapshot", old.json())
+        val client = UsosClient(state, {}) { address ->
+            Connection().apply {
+                body = when {
+                    address.contains("courses/user?") -> """{"course_editions":{"2026Z":[{"course_id":"C","course_name":{"en":"Analysis","pl":"Analiza"}}]}}"""
+                    address.contains("grades/terms2") -> """{"2026Z":{"C":{"course_grades":[{"1":{"exam_id":7,"exam_session_number":1,"value_symbol":"5"}}],"course_units_grades":{}}}}"""
+                    else -> throw AssertionError("Unexpected module in grades-only refresh")
+                }
+            }
+        }
+        val fresh = client.gradesOnly()
+        assertEquals("Class", fresh.records["meeting"]!!.title)
+        assertEquals("Analiza", fresh.records["grade:7:1"]!!.title)
+        assertEquals("Analysis", fresh.forLanguage("en").records["grade:7:1"]!!.title)
+        assertEquals("5", fresh.records["grade:7:1"]!!.optMeta("valueSymbol"))
+        assertEquals(1, old.records.size)
+    }
+
+    @Test fun incompleteGradeResponseCannotWipeSavedGrades() {
+        val old = pl.vistula.checker.core.Snapshot("2026-10-01", "2026-10-31")
+        old.add(pl.vistula.checker.core.Record("grade:7:1", "ocena", "Analysis", "5", "", "", "2026Z"))
+        val state = credentials().put("snapshot", old.json())
+        val client = UsosClient(state, {}) { address ->
+            snapshotConnection(address).apply { if (address.contains("grades/terms2")) body = "{}" }
+        }
+        assertThrows(UsosClient.SyncException::class.java) { client.gradesOnly() }
+        assertEquals(1, state.getJSONObject("snapshot").getJSONArray("records").length())
     }
 
     private fun snapshotConnection(address: String): Connection {

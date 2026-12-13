@@ -158,7 +158,7 @@ object LecturerServices {
                         .put("order", node.optInt("order", j))
                         .put("name", ApiLanguage.safe(node.opt("name")))
                         .put("type", StudentServices.text(node, "type"))
-                        .put("visible_for_students", node.optBoolean("visible_for_students", false))
+                        .put("visible_for_students", node.optBoolean("results_visible_to_students", node.optBoolean("visible_for_students", false)))
                 )
             }
             result.put(
@@ -207,7 +207,7 @@ object LecturerServices {
             .put("name", ApiLanguage.safe(source.opt("name")))
             .put("description", ApiLanguage.safe(source.opt("description")))
             .put("type", StudentServices.text(source, "type"))
-            .put("visible_for_students", source.optBoolean("visible_for_students", false))
+            .put("visible_for_students", source.optBoolean("results_visible_to_students", source.optBoolean("visible_for_students", false)))
             .put("points_min", taskDetails?.optDouble("points_min", 0.0) ?: 0.0)
             .put("points_max", taskDetails?.optDouble("points_max", 0.0) ?: 0.0)
             .put("points_precision", taskDetails?.optInt("points_precision", 0) ?: 0)

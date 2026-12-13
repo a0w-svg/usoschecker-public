@@ -1,15 +1,17 @@
 {
   "name": "services/crstests/course_test",
   "short_name": "course_test",
-  "description": "<p>\nGet informations about course test</p>",
-  "brief_description": "\nGet informations about course test",
+  "description": "<p>\nGet information about course test</p>",
+  "brief_description": "\nGet information about course test",
   "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#course_test",
   "auth_options": {
     "administrative_only": false,
-    "token": "optional",
-    "consumer": "optional",
-    "ssl_required": false,
-    "scopes": []
+    "token": "required",
+    "consumer": "required",
+    "ssl_required": true,
+    "scopes": [
+      "crstests"
+    ]
   },
   "arguments": [
     {
@@ -25,7 +27,7 @@
       "is_required": false,
       "is_deprecated": false,
       "type": "",
-      "default_value": "course_edition|is_limited_to_groups|class_groups|root",
+      "default_value": "course_edition|is_limited_to_groups|class_groups|is_public_template|root",
       "description": "\n\n            <p><a href='https://usosapps.vistula.edu.pl/developers/api/definitions/datatypes/#fields'>\n            Selector</a> of result fields you are interested in. \n    \n    The selector  may contain any subset of fields, which are\n    described in the <b>returns</b> section.\n</p>\n        "
     },
     {
@@ -45,7 +47,7 @@
       "description": "\n<p>Required only if you've chosen <b>jsonp</b> as a return format.</p>"
     }
   ],
-  "returns": "\n\n                    <p>A dictionary of selected fields and their values.</p>\n                    <p>Available fields:\n                \n    \n    <ul>\n        \n            <li>\n                <p>Primary:</p>\n                \n    \n    \n    <ul>\n        \n        <li >\n            \n                <p><b>course_edition</b> - Course edition that test is defined for.</p>\n\n                \n\n                \n                    <p>This field references objects returned by\n                    <a href='https://usosapps.vistula.edu.pl/developers/api/services/courses/#course_edition2'>services/courses/course_edition2</a> method. See its <b>returns</b> section\n                    for possible subfields\n                    (only <b>primary</b> are allowed).</p>\n                \n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>is_limited_to_groups</b> -\n                    boolean - true if test is for some selected groups only;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>class_groups</b> - If is_limited_to_groups is true this field contains list of groups.</p>\n\n                \n\n                \n                    <p>This field references objects returned by\n                    <a href='https://usosapps.vistula.edu.pl/developers/api/services/groups/#class_group'>services/groups/class_group</a> method. See its <b>returns</b> section\n                    for possible subfields\n                    (only <b>primary</b> are allowed).</p>\n                \n            \n            \n        </li>\n        \n    </ul>\n\n            </li>\n        \n            <li>\n                <p>Secondary:</p>\n                \n    \n    \n    <ul>\n        \n        <li >\n            \n                <p><b>root</b> - Root node of a test.</p>\n\n                \n\n                \n                    <p>This field references objects returned by\n                    <a href='https://usosapps.vistula.edu.pl/developers/api/services/crstests/#node2'>node2</a> method. See its <b>returns</b> section\n                    for possible subfields.</p>\n                \n            \n            \n        </li>\n        \n    </ul>\n\n            </li>\n        \n    </ul>\n</p>",
+  "returns": "\n\n                    <p>A dictionary of selected fields and their values.</p>\n                    <p>Available fields:\n                \n    \n    <ul>\n        \n            <li>\n                <p>Primary:</p>\n                \n    \n    \n    <ul>\n        \n        <li >\n            \n                <p><b>course_edition</b> - Course edition that test is defined for.</p>\n\n                \n\n                \n                    <p>This field references objects returned by\n                    <a href='https://usosapps.vistula.edu.pl/developers/api/services/courses/#course_edition2'>services/courses/course_edition2</a> method. See its <b>returns</b> section\n                    for possible subfields\n                    (only <b>primary</b> are allowed).</p>\n                \n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>is_limited_to_groups</b> -\n                    boolean - true if test is for some selected groups only;</p>\n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>class_groups</b> - If is_limited_to_groups is true this field contains list of groups.</p>\n\n                \n\n                \n                    <p>This field references objects returned by\n                    <a href='https://usosapps.vistula.edu.pl/developers/api/services/groups/#class_group'>services/groups/class_group</a> method. See its <b>returns</b> section\n                    for possible subfields\n                    (only <b>primary</b> are allowed).</p>\n                \n            \n            \n        </li>\n        \n        <li >\n            \n                <p><b>is_public_template</b> -\n                    boolean true - if other users are allowed to read this template; null if this is not a template.</p>\n            \n            \n        </li>\n        \n    </ul>\n\n            </li>\n        \n            <li>\n                <p>Secondary:</p>\n                \n    \n    \n    <ul>\n        \n        <li >\n            \n                <p><b>root</b> - Root node of a test.</p>\n\n                \n\n                \n                    <p>This field references objects returned by\n                    <a href='https://usosapps.vistula.edu.pl/developers/api/services/crstests/#node2'>node2</a> method. See its <b>returns</b> section\n                    for possible subfields.</p>\n                \n            \n            \n        </li>\n        \n    </ul>\n\n            </li>\n        \n    </ul>\n</p>",
   "errors": "",
   "result_fields": [
     {
@@ -63,6 +65,12 @@
     {
       "name": "class_groups",
       "description": "\nIf is_limited_to_groups is true this field contains list of groups",
+      "is_primary": true,
+      "is_secondary": false
+    },
+    {
+      "name": "is_public_template",
+      "description": "\nboolean true - if other users are allowed to read this template; null if this is not a template",
       "is_primary": true,
       "is_secondary": false
     },

@@ -34,7 +34,7 @@
       "is_deprecated": false,
       "type": "",
       "default_value": "(Parameter is used only if copy_from is not used)",
-      "description": "\nType of component<p>Possible values: <b>points</b>, <b>internal_course</b>, <b>external_course</b>.</p>"
+      "description": "\nType of component<p>Possible values: <b>points</b>, <b>internal_course</b>, <b>external_course</b>, <b>mobility_window</b>.</p>"
     },
     {
       "name": "la_table",

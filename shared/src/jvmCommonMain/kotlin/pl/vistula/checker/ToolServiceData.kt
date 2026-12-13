@@ -92,7 +92,7 @@ object ToolServiceData {
             "lecturerTests" -> {
                 check(AccountRole.lecturer(state)) { "Lecturer account required" }
                 val raw = JSONArray(client.get("services/crstests/lecturer2", mapOf(
-                    "fields" to "course_edition[course[id|name]|term[id|name]]|is_limited_to_groups|root[id|name|description|visible_for_students|type|subnodes_deep[id|parent_id|order|name|type|visible_for_students]]"
+                    "fields" to "course_edition[course[id|name]|term[id|name]]|is_limited_to_groups|root[id|name|description|results_visible_to_students|type|subnodes_deep[id|parent_id|order|name|type|results_visible_to_students]]"
                 )))
                 return JSONObject().put("trees", LecturerServices.safeLecturerTests(raw))
             }
@@ -489,7 +489,7 @@ object ToolServiceData {
         require(ID_PATTERN.matches(nodeId)) { "Invalid node_id" }
         val node = JSONObject(client.get("services/crstests/node2", mapOf(
             "node_id" to nodeId,
-            "fields" to "id|parent_id|order|name|description|visible_for_students|type|my_permissions|stats|grade_node_details|task_node_details"
+            "fields" to "id|parent_id|order|name|description|results_visible_to_students|type|my_permissions|stats|grade_node_details|task_node_details"
         )))
         val stats = try {
             JSONObject(client.get("services/crstests/node_stats", mapOf("node_id" to nodeId)))

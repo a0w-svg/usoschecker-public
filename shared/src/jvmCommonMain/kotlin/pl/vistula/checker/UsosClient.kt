@@ -498,7 +498,7 @@ class UsosClient @JvmOverloads constructor(
                         "services/crstests/participant2",
                         mapOf(
                             "active_terms_only" to "false",
-                            "fields" to "course_edition[course[id|name]|term[id]]|root[id|type|visible_for_students|subnodes_deep[id|parent_id|name|type|visible_for_students]]"
+                            "fields" to "course_edition[course[id|name]|term[id]]|root[id|type|results_visible_to_students|subnodes_deep[id|parent_id|name|type|results_visible_to_students]]"
                         )
                     ) } else null
         val newsAhead = ahead(executor, "Pobieranie komunikatów uczelni · news/search") { get(
@@ -622,6 +622,70 @@ class UsosClient @JvmOverloads constructor(
             parseLanguages(s) { variant -> variant.serviceErrors["news"] = SharedRepository.message(e) }
         }
 
+        loadGrades(s, editions, terms, points)
+        reportProgress("Pobieranie planu · tt/student")
+        applyTimetable(s, timetableAhead.await())
+        enrichGradeUnits(s)
+        for (translation in s.localized.values) {
+            for (record in translation.records.values) {
+                val canonical = s.records[record.id]
+                if (canonical != null) {
+                    record.metadata.put(
+                        "classTypeCanonical",
+                        if (canonical.kind == "ocena") GradeBrowser.classType(canonical, s) else canonical.optMeta("classType")
+                    )
+                }
+            }
+        }
+        return s
+    }
+
+    /** Refresh only protocols. A timetable or payment outage must not block this path. */
+    fun gradesOnly(): Snapshot = try {
+        check(!lecturerOnly && StudentServices.hasScope(scopes, "grades")) {
+            "Brak zgody na oceny. Połącz konto ponownie z zakresem grades."
+        }
+        reportProgress("Pobieranie semestrów · courses/user")
+        val editions = JSONObject(get("services/courses/user", mapOf(
+            "active_terms_only" to "false", "fields" to "course_editions[course_id|course_name]"
+        ))).getJSONObject("course_editions")
+        val terms = UsosParser.sortedKeys(editions)
+        val today = LocalDate.now(ZONE).toString()
+        val snapshot = previousSnapshot?.let { Snapshot.from(it.json()) } ?: Snapshot(today, today)
+        for (lang in listOf("en", "uk")) {
+            if (lang !in snapshot.localized) snapshot.localized[lang] = Snapshot.from(snapshot.json().apply { remove("localized") })
+        }
+        val points = snapshot.courses.filter { it.ects.isFinite() }.associate {
+            (it.term + "\u0000" + it.optMeta("courseId")) to it.ects
+        }
+        for (term in terms) editions.getJSONArray(term)
+        if (snapshot.records.values.any { it.kind == "ocena" && it.term !in terms }) {
+            throw IOException("USOS zwrócił niepełny zestaw semestrów.")
+        }
+        parseLanguages(snapshot) { variant ->
+            variant.records.entries.removeAll { it.value.kind == "ocena" }
+            variant.courses.clear()
+            variant.courses.addAll(UsosParser.courseEditions(editions, points))
+        }
+        loadGrades(snapshot, editions, terms, points)
+        // Keep previously resolved labels for unchanged course units.
+        for ((language, variant) in snapshot.localized + ("pl" to snapshot)) {
+            val old = previousSnapshot?.forLanguage(language) ?: continue
+            for (record in variant.records.values) {
+                if (record.kind != "ocena") continue
+                val prior = old.records[record.id] ?: continue
+                if (prior.optMeta("unitId") != record.optMeta("unitId")) continue
+                for (key in listOf("classType", "classTypeSource", "classTypeCanonical")) {
+                    if (!record.metadata.has(key) && prior.metadata.has(key)) record.metadata.put(key, prior.metadata.get(key))
+                }
+            }
+        }
+        snapshot
+    } catch (e: Exception) {
+        throw SyncException(stage, e)
+    }
+
+    private fun loadGrades(s: Snapshot, editions: JSONObject, terms: List<String>, points: Map<String, Double>) {
         // Batch term IDs to avoid URL limits; every batch must succeed before commit.
         var i = 0
         while (i < terms.size) {
@@ -644,21 +708,15 @@ class UsosClient @JvmOverloads constructor(
             parseLanguages(s) { variant -> UsosParser.grades(variant, grades, UsosParser.courseNames(editions), points) }
             i += 8
         }
-        reportProgress("Pobieranie planu · tt/student")
-        applyTimetable(s, timetableAhead.await())
-        enrichGradeUnits(s)
-        for (translation in s.localized.values) {
-            for (record in translation.records.values) {
-                val canonical = s.records[record.id]
-                if (canonical != null) {
-                    record.metadata.put(
-                        "classTypeCanonical",
-                        if (canonical.kind == "ocena") GradeBrowser.classType(canonical, s) else canonical.optMeta("classType")
-                    )
-                }
-            }
+    }
+
+    // Keep the existing snapshot field for offline data. The current API separates
+    // result visibility from rules visibility. Only the former permits reading grades.
+    private fun normalizeResultVisibility(node: JSONObject) {
+        if (node.has("results_visible_to_students")) {
+            node.put("visible_for_students", node.get("results_visible_to_students"))
         }
-        return s
+        if (node.opt("visible_for_students") !is Boolean) throw JSONException("Missing course-test visibility")
     }
 
     /** The nested selector exposes only primary fields; retrieve visible result details separately. */
@@ -671,7 +729,7 @@ class UsosClient @JvmOverloads constructor(
             val rootId = StudentServices.text(root, "id")
             if (rootId.isBlank()) throw JSONException("Missing course-test root ID")
             if (root.has("type") && StudentServices.text(root, "type") != "root") throw JSONException("Invalid course-test root type")
-            if (root.opt("visible_for_students") !is Boolean) throw JSONException("Missing course-test visibility")
+            normalizeResultVisibility(root)
             if (!root.optBoolean("visible_for_students", true)) continue
             root.remove("task_node_details")
             root.remove("grade_node_details")
@@ -686,7 +744,7 @@ class UsosClient @JvmOverloads constructor(
                 val node = children.getJSONObject(j)
                 val id = StudentServices.text(node, "id")
                 if (id.isBlank() || nodes.put(id, node) != null) throw JSONException("Invalid course-test node ID")
-                if (node.opt("visible_for_students") !is Boolean) throw JSONException("Missing course-test visibility")
+                normalizeResultVisibility(node)
                 node.remove("task_node_details")
                 node.remove("grade_node_details")
                 node.remove("students_points")
@@ -717,7 +775,7 @@ class UsosClient @JvmOverloads constructor(
             }
         }
         if (wanted.size > 50) throw JSONException("Too many course-test nodes to load safely")
-        val detailFields = "id|parent_id|type|visible_for_students|task_node_details[points_max|students_points[points|last_changed]]|grade_node_details[students_grade[grade_value[symbol]|last_changed]]"
+        val detailFields = "id|parent_id|type|results_visible_to_students|task_node_details[points_max|students_points[points|last_changed]]|grade_node_details[students_grade[grade_value[symbol]|last_changed]]"
         fun fetchNodeDetail(id: String): JSONObject {
             if (budget.expired()) throw JSONException("Course-test detail time limit exceeded")
             halted?.let { throw it }
@@ -759,7 +817,7 @@ class UsosClient @JvmOverloads constructor(
         for ((id, nodes) in wanted) {
             val detail = detailsById.getValue(id)
             if (StudentServices.text(detail, "id") != id) throw JSONException("Course-test node changed")
-            if (detail.opt("visible_for_students") !is Boolean) throw JSONException("Missing course-test visibility")
+            normalizeResultVisibility(detail)
             if (!detail.optBoolean("visible_for_students", true)) {
                 nodes.forEach { it.put("visible_for_students", false) }
                 continue

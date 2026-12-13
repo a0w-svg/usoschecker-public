@@ -6,10 +6,12 @@
   "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#task_node_details",
   "auth_options": {
     "administrative_only": false,
-    "token": "optional",
-    "consumer": "optional",
-    "ssl_required": false,
-    "scopes": []
+    "token": "required",
+    "consumer": "required",
+    "ssl_required": true,
+    "scopes": [
+      "crstests"
+    ]
   },
   "arguments": [
     {

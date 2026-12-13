@@ -1,20 +1,20 @@
 <resources>
-    <color name="app_accent">#25C6EE</color>
-    <color name="app_link">#4CCFF0</color>
-    <color name="app_ink">#EEF1F3</color>
-    <color name="app_muted">#9AA2A9</color>
+    <color name="app_accent">#9ABEFF</color>
+    <color name="app_link">#A9C9FF</color>
+    <color name="app_ink">#EDF3FF</color>
+    <color name="app_muted">#AFBED8</color>
     <color name="app_faint">#8B939B</color>
     <color name="app_error">#FFB4AB</color>
     <color name="app_outline_widget">#363B42</color>
-    <color name="app_accent_container">#102830</color>
+    <color name="app_accent_container">#192F55</color>
     <color name="app_outline_soft">#25292E</color>
     <color name="app_secondary_container">#24282D</color>
     <color name="app_outline_inner">#22262B</color>
-    <color name="app_button_surface">#202428</color>
+    <color name="app_button_surface">#192439</color>
     <color name="app_surface_high">#1A1D20</color>
-    <color name="app_inner_surface">#202428</color>
+    <color name="app_inner_surface">#192439</color>
     <color name="app_background">#000000</color>
-    <color name="app_card">#141618</color>
+    <color name="app_card">#101722</color>
     <color name="app_brand_surface">#1A1D20</color>
     <color name="app_warning">#F6C453</color>
     <color name="app_disabled_content">#8B939B</color>
@@ -22,5 +22,5 @@
     <color name="app_badge_success_bg">#112822</color>
     <color name="app_badge_warning_bg">#2A2212</color>
     <color name="app_badge_error_bg">#2D1619</color>
-    <color name="app_nav_bar">#F0141618</color>
+    <color name="app_nav_bar">#F0101722</color>
 </resources>

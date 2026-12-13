@@ -94,6 +94,8 @@ class Repository(c: Context, clients: SharedRepository.ClientFactory) : StateRep
         publish: Consumer<List<Change>>
     ): List<Change> = delegate.sync(manual, source, publish, false)
 
+    fun refreshGrades(progress: Consumer<String>): List<Change> = delegate.refreshGrades(progress)
+
     fun disconnect() {
         delegate.disconnect()
     }

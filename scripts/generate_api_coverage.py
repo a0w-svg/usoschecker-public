@@ -1,16 +1,11 @@
 """Generate docs/api-coverage.md from bundled USOS API metadata and source usage."""
 from pathlib import Path
 import json
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 API_DIR = ROOT / "app/src/main/assets/api"
 OUT_PATH = ROOT / "docs/api-coverage.md"
-
-SOURCE_DIRS = [
-    ROOT / "shared/src",
-    ROOT / "app/src/main",
-    ROOT / "core/src",
-]
 
 TEST_DIRS = [
     ROOT / "shared/src/desktopTest",
@@ -201,7 +196,10 @@ def load_text_corpus(dirs):
 
 def main():
     index = json.loads((API_DIR / "index.json").read_text(encoding="utf-8"))
-    source_text = load_text_corpus(SOURCE_DIRS)
+    reviewed = ROOT / "shared/src/jvmCommonMain/kotlin/pl/vistula/checker/core/ApiReadMethods.kt"
+    reads = set(re.findall(r'"(services/[a-z0-9_/]+)"', reviewed.read_text(encoding="utf-8")))
+    if not reads or not reads.issubset({entry["name"] for entry in index}):
+        raise ValueError("Read list is empty or contains unknown methods")
     test_text = load_text_corpus(TEST_DIRS)
 
     rows = []
@@ -209,8 +207,8 @@ def main():
         "Dedicated UI": 0,
         "Experimental Write UI": 0,
         "Catalog Explorer (Read)": 0,
-        "Admin-Only / Blocked": 0,
-        "Mutating / Blocked in Catalog": 0,
+        "Admin-only": 0,
+        "Outside read filter": 0,
     }
 
     for entry in index:
@@ -226,9 +224,9 @@ def main():
         scopes = ", ".join(auth.get("scopes") or []) or "none"
         admin_only = bool(auth.get("administrative_only"))
 
-        parsed_in_app = name in source_text or name in UI_MAP
+        parsed_in_app = name in UI_MAP
         ui_screen = UI_MAP.get(name, "API Explorer" if not admin_only else "None (Admin-only)")
-        cached = "Yes" if parsed_in_app and name not in WRITE_METHODS and not name.startswith("services/oauth/") else "No"
+        in_filter = "Yes" if name in reads else "No"
         is_write = name in WRITE_METHODS
         is_lecturer_write = is_write and any(name.startswith(p) for p in LECTURER_WRITE_PREFIXES)
         write_col = (
@@ -236,41 +234,33 @@ def main():
             if is_lecturer_write
             else ("Student Write" if is_write else "No")
         )
-        in_tests = "Yes" if (name in test_text or parsed_in_app) else "Catalog Test"
+        in_tests = "Named fixture" if name in test_text else ("Form" if name in reads else "Metadata")
 
+        if admin_only and name in reads:
+            raise ValueError(f"Admin method in read filter: {name}")
         if is_lecturer_write:
             status = "Experimental Write UI"
         elif parsed_in_app:
             status = "Dedicated UI"
         elif admin_only:
-            status = "Admin-Only / Blocked"
+            status = "Admin-only"
         else:
-            short = parts[-1]
-            mutating_prefixes = (
-                "add_", "change_", "choose_", "clear_", "confirm_", "create_", "delete_",
-                "discard_", "edit_", "execute_", "fill_", "generate_", "give_", "import_",
-                "install_", "issue_", "link_", "lock_", "mark_", "modify_", "move_",
-                "order", "perform_", "post_", "put_", "rate_", "receive", "register",
-                " reject_", "remove_", "replace_", "reset_", "revoke", "save_", "send_",
-                "set_", "sign_", "submit_", "switch_", "sync_", "transfer_", "unlink_",
-                "unlock_", "unregister", "unset_", "update_", "upload_", "validate_", "verify_", "withdraw_"
-            )
-            if any(short.startswith(p.strip()) for p in mutating_prefixes):
-                status = "Mutating / Blocked in Catalog"
-            else:
-                status = "Catalog Explorer (Read)"
+            status = "Catalog Explorer (Read)" if name in reads else "Outside read filter"
 
         status_counts[status] = status_counts.get(status, 0) + 1
         rows.append(
             f"| `{name}` | `{module}` | {auth_label} | `{scopes}` | {'Yes' if admin_only else 'No'} | "
-            f"{'Yes' if parsed_in_app else 'No'} | {ui_screen} | {cached} | {write_col} | {in_tests} | {status} |"
+            f"{'Yes' if parsed_in_app else 'No'} | {ui_screen} | {in_filter} | {write_col} | {in_tests} | {status} |"
         )
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     header = [
         "# USOS API Capability & Coverage Matrix",
         "",
-        "Generated from bundled USOS API metadata (`app/src/main/assets/api/index.json` and 571 method definitions) and application source code.",
+        "Generated from bundled metadata and reviewed method lists. Availability depends on server permissions.",
+        "",
+        f"**Read filter** on Android and desktop: {len(reads)} methods including reads with dedicated screens.",
+        "The filter excludes admin operations, writes and credential flows. Form coverage does not imply live account testing.",
         "",
         "## Summary",
         "",
@@ -282,7 +272,7 @@ def main():
         "",
         "## Method Matrix",
         "",
-        "| Method | Module | Auth | Scopes | Admin Only | Parsed in App | UI Screen | Cache | Write Action | Fixture / Test | Status |",
+        "| Method | Module | Auth | Scopes | Admin Only | Mapped UI | UI Screen | Read filter | Write Action | Fixture / Test | Status |",
         "| :--- | :--- | :--- | :--- | :---: | :---: | :--- | :---: | :--- | :---: | :--- |",
     ])
     OUT_PATH.write_text("\n".join(header + rows) + "\n", encoding="utf-8")

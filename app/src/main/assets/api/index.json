@@ -72,12 +72,28 @@
     "brief_description": "\nGet information of a single attendance list."
   },
   {
+    "name": "services/attendance/attendance_list2",
+    "brief_description": "\nGet information of a single attendance list."
+  },
+  {
     "name": "services/attendance/attendance_lists",
     "brief_description": "\nGet information of multiple attendance lists."
   },
   {
+    "name": "services/attendance/attendance_lists2",
+    "brief_description": "\nGet information of multiple attendance lists."
+  },
+  {
+    "name": "services/attendance/attendance_summaries",
+    "brief_description": "\nGet attendance summaries."
+  },
+  {
     "name": "services/attendance/change_list_mode",
     "brief_description": "\nChange mode of attendance list. This requires no set attendance for that list."
+  },
+  {
+    "name": "services/attendance/course_unit",
+    "brief_description": "\nGet information of attendance lists for selected course unit."
   },
   {
     "name": "services/attendance/create_attendance_list",
@@ -88,6 +104,14 @@
     "brief_description": "\nCreate new attendance lists from group meetings."
   },
   {
+    "name": "services/attendance/create_from_tt2",
+    "brief_description": "\nCreate new attendance lists from multiple groups meetings."
+  },
+  {
+    "name": "services/attendance/delete_attendance",
+    "brief_description": "\nDelete attendance entry."
+  },
+  {
     "name": "services/attendance/delete_list",
     "brief_description": "\nDelete attendance list. This requires no set attendance for that list."
   },
@@ -96,11 +120,31 @@
     "brief_description": "\nGet information of attendance lists for selected group."
   },
   {
+    "name": "services/attendance/group2",
+    "brief_description": "\nGet information of attendance lists for selected group."
+  },
+  {
+    "name": "services/attendance/student_attendances",
+    "brief_description": "\nGet summary of student's attendance on a course unit."
+  },
+  {
     "name": "services/attendance/update_attendance",
     "brief_description": "\nUpdate attendance entry."
   },
   {
+    "name": "services/attendance/update_attendances",
+    "brief_description": "\nUpdate mode of all attendance entries on a list for specified group of students. This method does not support comments changing."
+  },
+  {
+    "name": "services/attendance/update_student_attendances",
+    "brief_description": "\nUpdate student's attendances for all general and current group's lists."
+  },
+  {
     "name": "services/attendance/user",
+    "brief_description": "\nGet all attendance lists for user."
+  },
+  {
+    "name": "services/attendance/user2",
     "brief_description": "\nGet all attendance lists for user."
   },
   {
@@ -220,6 +264,26 @@
     "brief_description": "\nGet all student's cards data"
   },
   {
+    "name": "services/committees/committee",
+    "brief_description": "\nGet information on given term committee"
+  },
+  {
+    "name": "services/committees/committees_index",
+    "brief_description": "\nGet IDs of all term committees"
+  },
+  {
+    "name": "services/committees/function",
+    "brief_description": "\nGet information on given committee function"
+  },
+  {
+    "name": "services/committees/member",
+    "brief_description": "\nGet members of a given term committee"
+  },
+  {
+    "name": "services/courses/classtype",
+    "brief_description": "\nGet information on a given classtype."
+  },
+  {
     "name": "services/courses/classtypes_index",
     "brief_description": "Get a list of all possible class types."
   },
@@ -337,7 +401,7 @@
   },
   {
     "name": "services/crstests/course_test",
-    "brief_description": "\nGet informations about course test"
+    "brief_description": "\nGet information about course test"
   },
   {
     "name": "services/crstests/create_folder_node",
@@ -369,7 +433,7 @@
   },
   {
     "name": "services/crstests/examinee",
-    "brief_description": "\ncommon tests"
+    "brief_description": "\nGet examinee's tests for a given student"
   },
   {
     "name": "services/crstests/folder_node",
@@ -397,7 +461,7 @@
   },
   {
     "name": "services/crstests/lecturer2",
-    "brief_description": "\nGet student's tests"
+    "brief_description": "\nGet lecturer's tests"
   },
   {
     "name": "services/crstests/move_node",
@@ -462,6 +526,10 @@
   {
     "name": "services/crstests/task_node_details",
     "brief_description": "\nDetails of a task node"
+  },
+  {
+    "name": "services/crstests/test_algorithm",
+    "brief_description": "\nTest an algorithm for a task or grade node without saving it"
   },
   {
     "name": "services/crstests/unsubscribe",
@@ -882,14 +950,6 @@
   {
     "name": "services/facperms/select",
     "brief_description": "\nPerform a SELECT on the user-faculty-permission rows."
-  },
-  {
-    "name": "services/feedback/report_db",
-    "brief_description": "\nReport invalid data in USOS database."
-  },
-  {
-    "name": "services/feedback/status",
-    "brief_description": "\nGet the module status."
   },
   {
     "name": "services/fileshare/create_link",
@@ -1496,6 +1556,10 @@
     "brief_description": "\nDelete external course"
   },
   {
+    "name": "services/mobility/delete_external_unit",
+    "brief_description": "\nDelete external course unit"
+  },
+  {
     "name": "services/mobility/delete_la",
     "brief_description": "\nUpdate LA"
   },
@@ -1508,8 +1572,16 @@
     "brief_description": "\nExternal course"
   },
   {
+    "name": "services/mobility/external_course_unit",
+    "brief_description": "\nExternal course unit"
+  },
+  {
     "name": "services/mobility/external_user",
     "brief_description": "\nExternal user description"
+  },
+  {
+    "name": "services/mobility/fetch_pdf",
+    "brief_description": "\nDownload EWP LA report"
   },
   {
     "name": "services/mobility/institution",
@@ -1526,6 +1598,14 @@
   {
     "name": "services/mobility/la_version",
     "brief_description": "\nVersion of LA"
+  },
+  {
+    "name": "services/mobility/language",
+    "brief_description": "\nLanguage"
+  },
+  {
+    "name": "services/mobility/languages_index",
+    "brief_description": "\nLanguages index"
   },
   {
     "name": "services/mobility/mobility",
@@ -1566,6 +1646,10 @@
   {
     "name": "services/mobility/update_external_course",
     "brief_description": "\nExternal course"
+  },
+  {
+    "name": "services/mobility/update_external_unit",
+    "brief_description": "\nExternal course unit"
   },
   {
     "name": "services/mobility/update_external_user",

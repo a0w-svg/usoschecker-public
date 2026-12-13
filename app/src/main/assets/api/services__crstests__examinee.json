@@ -1,8 +1,8 @@
 {
   "name": "services/crstests/examinee",
   "short_name": "examinee",
-  "description": "<p>\ncommon tests</p>",
-  "brief_description": "\ncommon tests",
+  "description": "<p>\nGet examinee's tests for a given student</p>",
+  "brief_description": "\nGet examinee's tests for a given student",
   "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/crstests/#examinee",
   "auth_options": {
     "administrative_only": false,
@@ -21,14 +21,14 @@
       "is_deprecated": false,
       "type": "",
       "default_value": null,
-      "description": "\nID of student whoose tests will be returned"
+      "description": "\nID of student whose tests will be returned"
     },
     {
       "name": "fields",
       "is_required": false,
       "is_deprecated": false,
       "type": "",
-      "default_value": "course_edition|is_limited_to_groups|class_groups|root",
+      "default_value": "course_edition|is_limited_to_groups|class_groups|is_public_template|root",
       "description": "\n\n            <p><a href='https://usosapps.vistula.edu.pl/developers/api/definitions/datatypes/#fields'>\n            Selector</a> of result fields you are interested in. \n    \n    The selector  may contain any subset of fields, which are\n    described in the <b>returns</b> section\n    of <a href='https://usosapps.vistula.edu.pl/developers/api/services/crstests/#course_test'>course_test</a> method.\n</p>\n        "
     },
     {

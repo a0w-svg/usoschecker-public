@@ -150,6 +150,7 @@ fun VistulaApp(
     syncScheduler: SyncScheduler? = null,
     onOpenUrl: (String) -> Unit = {},
     onExportText: (filename: String, mimeType: String, content: String) -> Boolean = { _, _, _ -> false },
+    onExportBytes: (String, ByteArray) -> Boolean = { _, _ -> false },
     externalTabTrigger: VistulaTab? = null,
     externalSyncTrigger: Int = 0,
     externalDemoTrigger: Int = 0,
@@ -351,6 +352,7 @@ fun VistulaApp(
                                     strings = strings,
                                     repository = activeRepository,
                                     preferences = activePreferences,
+                                    notifier = notifier,
                                     syncScheduler = syncScheduler,
                                     themeMode = themeMode,
                                     language = language,
@@ -365,6 +367,7 @@ fun VistulaApp(
                                     onNavigateTab = selectTab,
                                     onEnableDemo = toggleDemo,
                                     onOpenUrl = openUrl,
+                                    onExportBytes = onExportBytes,
                                     onExportText = onExportText,
                                     onReloadState = reloadState,
                                     onStatusMessage = setStatus,
@@ -480,6 +483,7 @@ private fun TabContent(
     strings: UiStrings,
     repository: SharedRepository,
     preferences: KeyValueStore,
+    notifier: ChangeNotifier?,
     syncScheduler: SyncScheduler?,
     themeMode: String,
     language: String,
@@ -488,6 +492,7 @@ private fun TabContent(
     onNavigateTab: (VistulaTab) -> Unit,
     onEnableDemo: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onExportBytes: (String, ByteArray) -> Boolean,
     onExportText: (String, String, String) -> Boolean,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
@@ -521,6 +526,19 @@ private fun TabContent(
                 LecturerWorkspaceSection(state, repository, preferences, language, "teaching", onOpenUrl, onReloadState, onStatusMessage, runAsync)
             }
         } else GradesScreen(
+            refreshGrades = if (state.optString("token") in listOf("", "demo")) null else ({
+                runAsync {
+                    try {
+                        repository.refreshGrades({ msg -> onStatusMessage(pl.vistula.checker.core.SyncProgress.localized(msg, language)) }) { changes ->
+                            if (changes.isNotEmpty() && state.optBoolean("notifications", true)) notifier?.notifyChanges(changes)
+                        }
+                        onReloadState()
+                        onStatusMessage(toolText(language, "Oceny zaktualizowane", "Grades updated", "Оцінки оновлено"))
+                    } catch (e: Exception) {
+                        onStatusMessage(pl.vistula.checker.core.SyncProgress.error(e, language))
+                    }
+                }
+            }),
             snapshot = snapshot,
             strings = strings,
             isWide = isWide
@@ -547,7 +565,7 @@ private fun TabContent(
             onReloadState = onReloadState,
             onStatusMessage = onStatusMessage,
             runAsync = runAsync,
-            onExportText = onExportText
+            onExportBytes = onExportBytes
         )
     }
 }
@@ -1159,7 +1177,8 @@ private fun ScheduleLessonCard(
 fun GradesScreen(
     snapshot: Snapshot?,
     strings: UiStrings,
-    isWide: Boolean
+    isWide: Boolean,
+    refreshGrades: (() -> Unit)? = null
 ) {
     val allRecords = snapshot?.records?.values ?: emptyList()
     val termOrder = remember(snapshot) {
@@ -1199,6 +1218,9 @@ fun GradesScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (refreshGrades != null) OutlinedButton(onClick = refreshGrades) {
+            Text(toolText(strings.languageCode, "Odśwież tylko oceny", "Refresh grades only", "Оновити лише оцінки"))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 TextButton(onClick = { termMenu = true }) {
@@ -1554,7 +1576,7 @@ fun MoreScreen(
     runAsync: (() -> Unit) -> Unit,
     initialSection: String = "",
     onNavigateTab: (VistulaTab) -> Unit = {},
-    onExportText: (String, String, String) -> Boolean = { _, _, _ -> false }
+    onExportBytes: (String, ByteArray) -> Boolean = { _, _ -> false }
 ) {
     val t = VistulaDesign.tokens
     val tr = Translator(language)
@@ -1665,7 +1687,7 @@ fun MoreScreen(
                 preferences = preferences,
                 language = language,
                 onOpenUrl = onOpenUrl,
-                onExportText = onExportText,
+                onExportBytes = onExportBytes,
                 onReloadState = onReloadState,
                 onStatusMessage = onStatusMessage,
                 runAsync = runAsync

@@ -268,11 +268,12 @@ class MainActivity : AppCompatActivity() {
         content = findViewById(R.id.main_content)
         navigation = findViewById(R.id.bottom_navigation)
         navigation?.let { nav ->
-            val indicatorHeight = max(48, (40 * resources.configuration.fontScale).toInt())
-            nav.itemActiveIndicatorExpandedHeight = UiHelper.dp(this, indicatorHeight)
-            nav.minimumHeight = UiHelper.dp(this, indicatorHeight + 16)
+            for (i in 0 until nav.menu.size) {
+                val item = nav.menu[i]
+                item.contentDescription = item.title
+                item.tooltipText = item.title
+            }
             run {
-                // Measure translated labels, rather than assuming a font-scale threshold fits every phone.
                 val parent = nav.parent as LinearLayout
                 val position = parent.indexOfChild(nav)
                 val outerParams = nav.layoutParams
@@ -287,15 +288,9 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 nav.background = null
-                nav.setLabelMaxLines(1)
                 viewport.addView(nav, android.widget.FrameLayout.LayoutParams(-1, -2))
                 parent.addView(viewport, position, outerParams)
                 root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                    val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                        textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
-                    }
-                    val required = (nav as? SwipeNavigationView)?.requiredItemWidth()
-                        ?: ((0 until nav.menu.size).maxOf { paint.measureText(nav.menu[it].title.toString()) }.toInt() + UiHelper.dp(this, 24))
                     val available = (root.width - root.paddingLeft - root.paddingRight - UiHelper.dp(this, 24)).coerceAtLeast(0)
                     val viewportWidth = minOf(available, UiHelper.dp(this, 560))
                     val params = viewport.layoutParams as LinearLayout.LayoutParams
@@ -303,7 +298,7 @@ class MainActivity : AppCompatActivity() {
                         params.width = viewportWidth; params.gravity = android.view.Gravity.CENTER_HORIZONTAL
                         viewport.layoutParams = params
                     }
-                    val width = max(viewportWidth, max(UiHelper.dp(this, 48), required) * nav.menu.size)
+                    val width = max(viewportWidth, UiHelper.dp(this, 48) * nav.menu.size)
                     if (nav.layoutParams.width != width) {
                         nav.minimumWidth = width
                         nav.layoutParams = nav.layoutParams.apply { this.width = width }
@@ -324,7 +319,7 @@ class MainActivity : AppCompatActivity() {
         swipeRefresh?.setColorSchemeColors(getColor(R.color.app_accent))
         swipeRefresh?.setOnRefreshListener {
             if (connected()) {
-                sync()
+                if (tab == Tabs.GRADES && !demo) refreshGrades() else sync()
             } else {
                 swipeRefresh?.isRefreshing = false
                 Toast.makeText(this, R.string.refresh_offline, Toast.LENGTH_SHORT).show()
@@ -358,7 +353,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         navigation?.setOnItemReselectedListener { item ->
-            if (!busy && item.itemId == R.id.nav_item_more && tab != Tabs.MORE) navigate(Tabs.MORE)
+            if (busy) return@setOnItemReselectedListener
+            if (item.itemId == R.id.nav_item_more && tab != Tabs.MORE) navigate(Tabs.MORE)
+            else scroll.smoothScrollTo(0, 0)
         }
 
         task(
@@ -831,6 +828,13 @@ class MainActivity : AppCompatActivity() {
                 catalog,
                 api.query,
                 api.limit,
+                api.readsOnly,
+                { enabled ->
+                    api.readsOnly = enabled
+                    api.module = ""
+                    api.limit = pl.vistula.checker.ui.ApiExplorerState.DEFAULT_LIMIT
+                    render()
+                },
                 api.favoritesOnly,
                 api.favorites,
                 { q -> api.query = q },
@@ -1476,6 +1480,25 @@ class MainActivity : AppCompatActivity() {
                 override fun onAbsenceRecorded() {
                     render()
                 }
+            }
+        )
+    }
+
+    fun refreshGrades() {
+        if (demo || !connected()) return
+        task(
+            {
+                repository.refreshGrades { message ->
+                    runOnUiThread {
+                        if (!isDestroyed) progress.text = pl.vistula.checker.core.SyncProgress.localized(message, Language.currentLocale(this).language)
+                    }
+                }
+                repository.read()
+            },
+            { latest ->
+                state = latest
+                render()
+                Toast.makeText(this, R.string.grades_updated, Toast.LENGTH_SHORT).show()
             }
         )
     }

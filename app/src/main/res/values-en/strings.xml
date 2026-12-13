@@ -71,6 +71,8 @@ Parameters preserved. Fix them or retry the request.</string>
 <string name="grades_no_data">No data downloaded</string>
     <string name="grades_no_match">No matching data</string>
     <string name="grades_tests_heading">Tests &amp; quizzes</string>
+    <string name="refresh_grades_only">Refresh grades only</string>
+    <string name="grades_updated">Grades updated</string>
     <string name="grades_refresh">Refresh grades</string>
 <string name="schedule_warsaw_zone">Times in Warsaw timezone</string>
     <string name="schedule_btn_today">Today</string>
@@ -355,7 +357,9 @@ Saturday – Sunday (sessions): 08:30 – 15:30</string>
     <string name="schedule_building">Building</string>
     <string name="schedule_group">Group</string>
     <string name="grades_simulator_title">GPA calculator &amp; grade simulator</string>
-<string name="api_search_hint">Search API method…</string>
+<string name="api_reads_only">Read methods only</string>
+    <string name="api_raw_json">Show JSON</string>
+    <string name="api_search_hint">Search API method…</string>
 <string name="api_fav_filter">Favorites only</string>
     <string name="api_execute_btn">Execute request</string>
     <string name="api_response_title">USOS server response</string>

@@ -73,6 +73,8 @@
 <string name="grades_no_data">Немає завантажених даних</string>
     <string name="grades_no_match">Немає відповідних даних</string>
     <string name="grades_tests_heading">Тести та контрольні</string>
+    <string name="refresh_grades_only">Оновити лише оцінки</string>
+    <string name="grades_updated">Оцінки оновлено</string>
     <string name="grades_refresh">Оновити оцінки</string>
 <string name="schedule_warsaw_zone">Час за Варшавським поясом</string>
     <string name="schedule_btn_today">Сьогодні</string>
@@ -357,7 +359,9 @@
     <string name="schedule_building">Корпус</string>
     <string name="schedule_group">Група</string>
     <string name="grades_simulator_title">Калькулятор середнього та симулятор оцінок</string>
-<string name="api_search_hint">Шукати метод API…</string>
+<string name="api_reads_only">Лише методи читання</string>
+    <string name="api_raw_json">Показати JSON</string>
+    <string name="api_search_hint">Шукати метод API…</string>
 <string name="api_fav_filter">Лише обрані</string>
     <string name="api_execute_btn">Виконати запит</string>
     <string name="api_response_title">Відповідь сервера USOS</string>

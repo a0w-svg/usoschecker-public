@@ -1,0 +1,72 @@
+{
+  "name": "services/attendance/update_student_attendances",
+  "short_name": "update_student_attendances",
+  "description": "<p>\nUpdate student's attendances for all general and current group's lists.</p>",
+  "brief_description": "\nUpdate student's attendances for all general and current group's lists.",
+  "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/attendance/#update_student_attendances",
+  "auth_options": {
+    "administrative_only": false,
+    "token": "required",
+    "consumer": "required",
+    "ssl_required": true,
+    "scopes": [
+      "staff_perspective"
+    ]
+  },
+  "arguments": [
+    {
+      "name": "course_unit_id",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nID of course unit"
+    },
+    {
+      "name": "attendance_mode",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\n\n            Mode of attendance in the meeting.\n            <p>Possible values: <b>presence</b>, <b>absence</b>, <b>justified_absence</b>.</p>"
+    },
+    {
+      "name": "student_id",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nID of student"
+    },
+    {
+      "name": "target_lists",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "unknown_status",
+      "description": "\nGroup of lists to update entries for<p>Possible values: <b>all</b>, <b>unknown_status</b>.</p>"
+    },
+    {
+      "name": "format",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "json",
+      "description": "\n<p>Format in which to return values. See <a\n            href='https://usosapps.vistula.edu.pl/developers/api/definitions/datatypes/'>\n            supported output formats</a>.</p>"
+    },
+    {
+      "name": "callback",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "",
+      "description": "\n<p>Required only if you've chosen <b>jsonp</b> as a return format.</p>"
+    }
+  ],
+  "returns": "\nAn empty dictionary on success.\n    ",
+  "errors": "\n\n    \n    \n    <ul>\n        \n        <li>\n            \n                <p><b>object_not_found</b> - some of the referenced objects do not exist.</p>\n\n                \n\n                \n                    <p>Possible reasons:</p>\n                    <ul>\n                        \n                        <li>\n                            \n                                <p><b>attendance_list_entry_not_found</b> -\n                                Entry for this list and student does not exist;</p>\n                            \n                        </li>\n                        \n                        <li>\n                            \n                                <p><b>course_unit_not_found</b> -\n                                specified course unit does not exist or user is not its lecturer nor coordinator;</p>\n                            \n                        </li>\n                        \n                        <li>\n                            \n                                <p><b>student_not_found</b> -\n                                student does not exist, is not allowed to attend course or is not in a specified group.</p>\n                            \n                        </li>\n                        \n                    </ul>\n                \n            \n        </li>\n        \n    </ul>\n",
+  "result_fields": [],
+  "beta": true,
+  "deprecated": null,
+  "is_internal": false
+}

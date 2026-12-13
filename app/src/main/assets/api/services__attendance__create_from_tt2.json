@@ -1,0 +1,72 @@
+{
+  "name": "services/attendance/create_from_tt2",
+  "short_name": "create_from_tt2",
+  "description": "<p>\nCreate new attendance lists from multiple groups meetings.</p>",
+  "brief_description": "\nCreate new attendance lists from multiple groups meetings.",
+  "ref_url": "https://usosapps.vistula.edu.pl/developers/api/services/attendance/#create_from_tt2",
+  "auth_options": {
+    "administrative_only": false,
+    "token": "required",
+    "consumer": "required",
+    "ssl_required": true,
+    "scopes": [
+      "staff_perspective"
+    ]
+  },
+  "arguments": [
+    {
+      "name": "course_unit_id",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nID of course unit"
+    },
+    {
+      "name": "group_numbers",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\nGroup numbers"
+    },
+    {
+      "name": "default_mode",
+      "is_required": true,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": null,
+      "description": "\n\n            Mode of meetings in the classgroup, as described in <a href='https://usosapps.vistula.edu.pl/developers/api/services/attendance/#attendance_list'>attendance_list</a>\n            <p>Possible values: <b>intramural</b>, <b>remote</b>, <b>hybrid</b>.</p>"
+    },
+    {
+      "name": "dry_run",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "false",
+      "description": "\n\n            Disable saving created lists. Useful to calculate the number of new attendance lists that would be created by this method.\n            "
+    },
+    {
+      "name": "format",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "json",
+      "description": "\n<p>Format in which to return values. See <a\n            href='https://usosapps.vistula.edu.pl/developers/api/definitions/datatypes/'>\n            supported output formats</a>.</p>"
+    },
+    {
+      "name": "callback",
+      "is_required": false,
+      "is_deprecated": false,
+      "type": "",
+      "default_value": "",
+      "description": "\n<p>Required only if you've chosen <b>jsonp</b> as a return format.</p>"
+    }
+  ],
+  "returns": "\n\n        <p>If the <b>dry_run</b> param is set to <b>True</b>, a dictionary of the following structure:</p>\n\n        <ul>\n            <li><b>lists_number</b> - int, number of list objects that would be created.</li>\n        </ul>\n\n        <p>Otherwise, an empty dictionary on success</p>\n    ",
+  "errors": "\n\n    \n    \n    <ul>\n        \n        <li>\n            \n                <p><b>object_invalid</b> - object is in invalid state.</p>\n\n                \n\n                \n                    <p>Possible reasons:</p>\n                    <ul>\n                        \n                        <li>\n                            \n                                <p><b>no_students</b> -\n                                the group does not have any participants.</p>\n                            \n                        </li>\n                        \n                    </ul>\n                \n            \n        </li>\n        \n        <li>\n            \n                <p><b>object_not_found</b> - some of the referenced objects do not exist.</p>\n\n                \n\n                \n                    <p>Possible reasons:</p>\n                    <ul>\n                        \n                        <li>\n                            \n                                <p><b>course_unit_group_not_found</b> -\n                                specified combination of course and group does not exist or user is not its lecturer nor coordinator;</p>\n                            \n                        </li>\n                        \n                        <li>\n                            \n                                <p><b>meeting_not_found</b> -\n                                specified course group has no meetings.</p>\n                            \n                        </li>\n                        \n                    </ul>\n                \n            \n        </li>\n        \n    </ul>\n",
+  "result_fields": [],
+  "beta": true,
+  "deprecated": null,
+  "is_internal": false
+}

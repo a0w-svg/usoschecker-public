@@ -578,7 +578,7 @@ fun HomeScreen(
     onNavigateTab: (VistulaTab) -> Unit, onEnableDemo: () -> Unit,
     onOpenUrl: (String) -> Unit, onNavigateTool: (String) -> Unit, onOpenScheduleDate: (LocalDate) -> Unit,
     onRefresh: () -> Unit = {}
-) = StudentDashboard(state, snapshot, strings, isWide, onNavigateTab, onNavigateTool, onOpenScheduleDate, onEnableDemo, onOpenUrl, onRefresh)
+) = StudentDashboard(state, snapshot, strings, isWide, onNavigateTool, onOpenScheduleDate, onEnableDemo, onRefresh, onNavigateTab)
 
 @Composable
 internal fun OnboardingWelcomeCard(
@@ -588,10 +588,11 @@ internal fun OnboardingWelcomeCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = strings.onboardingTitle,
                 style = MaterialTheme.typography.titleLarge,

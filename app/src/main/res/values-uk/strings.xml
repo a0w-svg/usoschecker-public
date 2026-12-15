@@ -130,16 +130,11 @@
     <string name="home_conflicts_heading">Виявлено накладання занять!</string>
     <string name="home_conflicts_more">Інші колізії в завантаженому розкладі: %1$d</string>
     <string name="home_conflicts_btn">Показати колізію в розкладі</string>
-    <string name="home_news_title">ОГОЛОШЕННЯ ТА НОВИНИ УНІВЕРСИТЕТУ</string>
-    <string name="home_news_all_btn">Усі оголошення (%1$d)</string>
     <string name="home_term_remaining">Дні до кінця семестру: %1$d · кінець: %2$s</string>
     <string name="home_term_ended">Завершено: %1$s</string>
     <string name="home_payments_attention">ОПЛАТИ · ПОТРІБНА УВАГА</string>
-    <string name="home_payments_regular">ОПЛАТИ ТА НАВЧАННЯ</string>
     <string name="home_payments_due">До сплати: %1$s</string>
-    <string name="home_payments_subaccount">Субрахунок: %1$s</string>
     <string name="home_payments_btn">Переглянути графік оплат</string>
-    <string name="home_recent_changes">Останні зміни</string>
 <string name="home_classes_remaining_min">До кінця: %1$d хв</string>
     <string name="history_title">Історія змін</string>
 <string name="history_search_hint">Шукати предмет або зміну…</string>

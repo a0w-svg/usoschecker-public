@@ -1,19 +1,23 @@
 package pl.vistula.checker.ui.compose
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,21 +44,16 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlinx.coroutines.delay
-import org.json.JSONArray
 import org.json.JSONObject
 import pl.vistula.checker.UsosClient
 import pl.vistula.checker.core.*
 
-/**
- * Today, as in the design prototype: one hero (the next class), what is left of that day, the
- * latest changes and the week as a quiet strip. Phone = one column; wide = hero in the middle,
- * the two lists as wings either side and the week under the hero.
- */
+/** Keep the schedule together. The history tab owns all change details. */
 @Composable
 internal fun StudentDashboard(
     state: JSONObject, snapshot: Snapshot?, strings: UiStrings, isWide: Boolean,
-    onNavigateTab: (VistulaTab) -> Unit, onNavigateTool: (String) -> Unit, onOpenScheduleDate: (LocalDate) -> Unit,
-    onEnableDemo: () -> Unit, onOpenUrl: (String) -> Unit, onRefresh: () -> Unit = {}
+    onNavigateTool: (String) -> Unit, onOpenScheduleDate: (LocalDate) -> Unit,
+    onEnableDemo: () -> Unit, onRefresh: () -> Unit = {}, onNavigateTab: (VistulaTab) -> Unit = {}
 ) {
     val t = VistulaDesign.tokens
     val language = strings.languageCode
@@ -66,49 +65,54 @@ internal fun StudentDashboard(
     val lessons = remember(snapshot) { LessonTime.sorted(snapshot?.records?.values ?: emptyList()) }
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val dayShort = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
+    val dueFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     val limit = if (isWide) 5 else 3
 
     val current = lessons.firstOrNull { !it.tentative() && it.current(now) }
     val next = current ?: lessons.firstOrNull { it.start.toInstant().isAfter(now) }
     val heroDate = next?.start?.toLocalDate() ?: today
+    val todayCount = lessons.count { it.intersects(today) && !it.tentative() }
     val laterThatDay = if (next == null) emptyList() else lessons.filter {
-        it.intersects(heroDate) && it.start.toInstant().isAfter(next.start.toInstant())
+        it !== next && it.intersects(heroDate) && it.end.toInstant().isAfter(now)
     }
-    val recent = remember(state) {
-        val history = state.optJSONArray("history") ?: JSONArray()
-        (0 until history.length()).mapNotNull { runCatching { Change.from(history.getJSONObject(it)) }.getOrNull() }
-            .sortedByDescending { it.effectiveTimestamp() }
-    }
-
     fun roomOf(l: LessonTime) = l.record.optMeta("room").let { if (it.isEmpty()) "" else tr("Sala ", "Room ", "Аудиторія ") + it }
     fun facts(l: LessonTime, withDate: Boolean): String = listOfNotNull(
         if (withDate) l.start.format(dayShort) else null,
         l.start.format(clock) + "–" + l.end.format(clock),
         roomOf(l).ifEmpty { null }
     ).joinToString(" · ")
+    fun secondaryMeta(l: LessonTime): String = listOf(
+        l.record.optMeta("classType").trim(),
+        l.record.optMeta("lecturers").trim()
+    ).filter { it.isNotEmpty() }.joinToString(" · ")
 
     val hero: @Composable () -> Unit = {
         val label = if (current != null) strings.heroOngoingClass else tr("Najbliższe zajęcia", "Next class", "Наступне заняття")
+        val heroShape = RoundedCornerShape(20.dp)
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { onOpenScheduleDate(heroDate) }
-                .padding(top = 32.dp, bottom = if (isWide) 32.dp else 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            Modifier.fillMaxWidth().clip(heroShape).background(t.accentSoft)
+                .border(BorderStroke(1.dp, t.accent.copy(alpha = 0.24f)), heroShape)
+                .clickable(role = Role.Button) { onOpenScheduleDate(heroDate) }.padding(24.dp),
+            horizontalAlignment = Alignment.Start
         ) {
-            Box(Modifier.width(28.dp).height(2.dp).background(t.accentMark))
-            Text(label.uppercase(locale), Modifier.padding(top = 14.dp), style = MaterialTheme.typography.labelMedium, color = t.muted)
+            Text(label.uppercase(locale), style = MaterialTheme.typography.labelLarge, color = t.accent)
             if (next == null) {
                 Text(tr("Brak zaplanowanych zajęć", "None planned yet", "Поки нічого не заплановано"),
                     Modifier.padding(top = 10.dp).semantics { heading() }, fontSize = if (isWide) 30.sp else 26.sp,
-                    fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center, color = t.text)
+                    fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp, textAlign = TextAlign.Start, color = t.text)
                 Text(if (snapshot == null) tr("Odśwież dane konta lub uruchom demo.", "Refresh your account or try demo.", "Оновіть дані або спробуйте демо.")
                     else tr("Sprawdzono zapisany plan", "Checked the saved plan", "Перевірено збережений план"),
-                    Modifier.padding(top = 12.dp), fontSize = 15.sp, color = t.muted, textAlign = TextAlign.Center)
+                    Modifier.padding(top = 12.dp), fontSize = 15.sp, color = t.muted, textAlign = TextAlign.Start)
             } else {
-                Text(next.record.title, Modifier.padding(top = 10.dp).padding(horizontal = 8.dp).semantics { heading() },
-                    fontSize = if (isWide) 40.sp else 34.sp, lineHeight = if (isWide) 44.sp else 37.sp,
-                    fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp, textAlign = TextAlign.Center, color = t.text)
+                Text(next.record.title, Modifier.padding(top = 10.dp).semantics { heading() },
+                    fontSize = if (isWide) 32.sp else 26.sp, lineHeight = if (isWide) 38.sp else 32.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp, textAlign = TextAlign.Start, color = t.text)
                 Text(facts(next, next.start.toLocalDate() != today), Modifier.padding(top = 12.dp), fontSize = 15.sp,
-                    letterSpacing = 0.3.sp, textAlign = TextAlign.Center, color = t.text)
+                    letterSpacing = 0.3.sp, textAlign = TextAlign.Start, color = t.text)
+                val meta = secondaryMeta(next)
+                if (meta.isNotEmpty()) {
+                    Text(meta, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = t.muted, textAlign = TextAlign.Start)
+                }
                 val minutes = maxOf(1L, (Duration.between(now, if (current != null) next.end.toInstant() else next.start.toInstant()).seconds + 59) / 60)
                 fun span(m: Long) = if (m < 60) "$m min" else "${m / 60} h" + if (m % 60 != 0L) " ${m % 60} min" else ""
                 val days = ChronoUnit.DAYS.between(today, next.start.toLocalDate())
@@ -119,8 +123,36 @@ internal fun StudentDashboard(
                     days == 1L -> tr("Jutro", "Tomorrow", "Завтра")
                     else -> tr("Za $days dni", "In $days days", "Через $days дн.")
                 }
-                Text(eta, Modifier.padding(top = 16.dp).clip(RoundedCornerShape(percent = 50)).background(t.accentSoft)
-                    .padding(horizontal = 12.dp, vertical = 5.dp), fontSize = 12.sp, color = t.accent)
+                Surface(
+                    modifier = Modifier.padding(top = 12.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    color = t.surface,
+                    border = BorderStroke(1.dp, t.line)
+                ) {
+                    Text(
+                        text = eta,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = t.accent
+                    )
+                }
+                if (current != null) {
+                    val totalMs = Duration.between(next.start.toInstant(), next.end.toInstant()).toMillis()
+                    if (totalMs > 0L) {
+                        val elapsedMs = Duration.between(next.start.toInstant(), now).toMillis()
+                        val fraction = (elapsedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+                        Spacer(Modifier.height(12.dp))
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)),
+                            color = t.accent,
+                            trackColor = t.surface,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {}
+                        )
+                    }
+                }
             }
         }
     }
@@ -144,83 +176,236 @@ internal fun StudentDashboard(
                         fontSize = 13.sp, color = t.muted)
                 }
             }
-        } else if (isWide) {
-            SectionHead(if (next == null) tr("Dzisiaj", "Today", "Сьогодні") else title, { onOpenScheduleDate(heroDate) })
-            QuietLine(if (next == null) tr("Brak zajęć dzisiaj", "No classes today", "Сьогодні немає занять")
-                else tr("Nic więcej tego dnia", "Nothing else that day", "Більше нічого цього дня"))
-        }
-    }
-
-    val changes: @Composable () -> Unit = {
-        SectionHead(tr("Zmiany", "Changes", "Зміни"), { onNavigateTab(VistulaTab.HISTORY) })
-        if (recent.isEmpty()) QuietLine(tr("Brak zapisanych zmian", "No saved changes", "Немає збережених змін"))
-        else {
-            val shown = if (recent.size <= limit + 1) recent else recent.take(limit)
-            val rest = recent.size - shown.size
-            Tray {
-                shown.forEachIndexed { i, c ->
-                    if (i > 0) TrayDivider()
-                    ChangeRow(c, language) { onNavigateTab(VistulaTab.HISTORY) }
-                }
-                if (rest > 0) {
-                    TrayDivider()
-                    Text(tr("+$rest więcej zmian", "+$rest more changes", "+$rest змін ще"),
-                        Modifier.fillMaxWidth().clickable { onNavigateTab(VistulaTab.HISTORY) }.padding(horizontal = 16.dp, vertical = 13.dp),
-                        fontSize = 13.sp, color = t.muted)
-                }
-            }
         }
     }
 
     val week: @Composable () -> Unit = {
         val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val sunday = monday.plusDays(6)
-        val month = DateTimeFormatter.ofPattern("MMM", locale)
-        val range = if (monday.month == sunday.month) "${monday.dayOfMonth}–${sunday.dayOfMonth} ${sunday.format(month)}"
-        else "${monday.dayOfMonth} ${monday.format(month)} – ${sunday.dayOfMonth} ${sunday.format(month)}"
-        SectionHead(tr("Ten tydzień", "This week", "Цей тиждень") + " · " + range, { onOpenScheduleDate(today) })
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            repeat(7) { index ->
-                val date = monday.plusDays(index.toLong())
-                val count = lessons.count { it.intersects(date) && !it.tentative() }
-                DayCell(
-                    dow = date.format(DateTimeFormatter.ofPattern("EEE", locale)).trimEnd('.'), date = date.dayOfMonth, count = count,
-                    today = date == today, selected = false, onClick = { onOpenScheduleDate(date) },
-                    modifier = Modifier.weight(1f)
-                )
+        val title = tr("Dzisiaj", "Today", "Сьогодні") + "  ·  " + today.format(dayShort)
+        val countLabel = if (snapshot != null && todayCount == 0) {
+            tr("Wolny dzień", "Free day", "Вільний день")
+        } else {
+            tr("Zajęcia: $todayCount", "Classes: $todayCount", "Заняття: $todayCount")
+        }
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenScheduleDate(today) }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                title,
+                Modifier.weight(1f, fill = false).padding(end = 8.dp).semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = t.text
+            )
+            if (snapshot != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = t.surface,
+                    border = BorderStroke(1.dp, t.line)
+                ) {
+                    Text(
+                        text = countLabel,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (todayCount > 0) t.accent else t.muted
+                    )
+                }
+            }
+        }
+        Tray {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 4.dp)) {
+                repeat(7) { index ->
+                    val date = monday.plusDays(index.toLong())
+                    val count = lessons.count { it.intersects(date) && !it.tentative() }
+                    DayCell(
+                        dow = date.format(DateTimeFormatter.ofPattern("EEE", locale)).trimEnd('.'), date = date.dayOfMonth, count = count,
+                        today = date == today, selected = false, onClick = { onOpenScheduleDate(date) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 
+    val deadlines = remember(state, snapshot, today, language) {
+        data class DashDeadline(val title: String, val due: LocalDate?, val target: String)
+        val all = ArrayList<DashDeadline>()
+        val rows = state.optJSONArray("tasks")
+        if (rows != null) {
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                if (!row.optBoolean("done")) {
+                    val title = row.optString("title").trim()
+                    if (title.isNotEmpty()) all.add(DashDeadline(title, TaskTools.dueDate(row), "tasks"))
+                }
+            }
+        }
+        val exams = state.optJSONObject("studentServices")?.optJSONObject("exams")?.optJSONObject("data")?.optJSONArray("exams")
+        if (exams != null) {
+            for (i in 0 until exams.length()) {
+                val exam = exams.optJSONObject(i) ?: continue
+                val due = runCatching { LocalDate.parse(exam.optString("registration_end").take(10)) }.getOrNull() ?: continue
+                if (due.isBefore(today)) continue
+                val course = ApiLanguage.text(exam.opt("course_name")).ifEmpty { exam.optString("code") }
+                if (course.isNotEmpty()) {
+                    all.add(DashDeadline(tr("Zapisy: $course", "Exam signup: $course", "Запис на іспит: $course"), due, "exams"))
+                }
+            }
+        }
+        all.sortedWith(compareBy<DashDeadline> { it.due == null }.thenBy { it.due }).take(3)
+    }
+
+    val shortcuts: @Composable () -> Unit = {
+        val tiles = listOf(
+            Triple(tr("Plan", "Timetable", "Розклад"), { onOpenScheduleDate(today) }, null),
+            Triple(strings.tabGrades, { onNavigateTab(VistulaTab.GRADES) }, null),
+            Triple(strings.sectionTasks, { onNavigateTool("tasks") }, null),
+            Triple(tr("Aktualności", "News", "Новини"), { onNavigateTool("news") }, null)
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            tiles.forEach { (label, action, _) ->
+                Surface(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = action),
+                    shape = RoundedCornerShape(14.dp),
+                    color = t.surface,
+                    border = BorderStroke(1.dp, t.line)
+                ) {
+                    Text(
+                        text = label,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = t.text,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+
+    val conflicts = remember(snapshot) {
+        snapshot?.let { ScheduleConflictDetector.findConflicts(it.records.values) } ?: emptyList()
+    }
+    val payments = snapshot?.payments
+
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 0.dp else 16.dp)
             .padding(top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isWide) 8.dp else 32.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isWide) 8.dp else 20.dp)
     ) {
-        if (state.optString("token").isEmpty()) {
-            OnboardingWelcomeCard(strings, onEnableDemo) { onNavigateTool("account") }
-        }
-        SyncHealthBanner(
-            state = state,
-            language = language,
-            isDemo = state.optString("token") == "demo",
-            onRetry = onRefresh,
-            onOpenAccount = { onNavigateTool("account") }
-        )
-        if (isWide) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
-                Column(Modifier.width(300.dp).padding(top = 38.dp)) { later() }
-                Column(Modifier.width(400.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    hero()
-                    Column(Modifier.width(360.dp)) { week() }
-                }
-                Column(Modifier.width(300.dp).padding(top = 38.dp)) { changes() }
+        Column(
+            Modifier.widthIn(max = if (isWide) 960.dp else 600.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (state.optString("token").isEmpty()) {
+                OnboardingWelcomeCard(strings, onEnableDemo) { onNavigateTool("account") }
             }
-        } else {
-            Column { hero() }
-            Column { later() }
-            Column { changes() }
+            SyncHealthBanner(
+                state = state,
+                language = language,
+                isDemo = state.optString("token") == "demo",
+                onRetry = onRefresh,
+                onOpenAccount = { onNavigateTool("account") }
+            )
             Column { week() }
+            if (isWide && laterThatDay.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(1.2f)) { hero() }
+                    Column(Modifier.weight(1f)) { later() }
+                }
+            } else {
+                hero()
+                if (laterThatDay.isNotEmpty()) Column { later() }
+            }
+            shortcuts()
+            if (deadlines.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHead(tr("Najbliższe terminy", "Upcoming deadlines", "Найближчі терміни"), { onNavigateTool("tasks") })
+                    Tray {
+                        deadlines.forEachIndexed { index, item ->
+                            if (index > 0) TrayDivider()
+                            val due = item.due
+                            val dueText = if (due == null) {
+                                tr("Bez terminu", "No due date", "Без терміну")
+                            } else {
+                                val days = ChronoUnit.DAYS.between(today, due).toInt()
+                                val span = when {
+                                    days < 0 -> tr("${-days} dni temu", "${-days}d overdue", "${-days} дн. тому")
+                                    days == 0 -> tr("Dzisiaj", "Today", "Сьогодні")
+                                    days == 1 -> tr("Jutro", "Tomorrow", "Завтра")
+                                    else -> tr("Za $days dni", "In $days days", "Через $days дн.")
+                                }
+                                "$span · ${due.format(dueFmt)}"
+                            }
+                            ItemRow(
+                                title = item.title,
+                                sub = dueText,
+                                onClick = { onNavigateTool(item.target) }
+                            )
+                        }
+                    }
+                }
+            }
+            if (payments != null && payments.hasOverdue()) {
+                val payTitle = if (payments.hasUnknownSettlement()) {
+                    tr("Wymagana weryfikacja płatności", "Payment check needed", "Потрібна перевірка платежів")
+                } else {
+                    tr(
+                        "Zaległe płatności: ${PaymentAmounts.unpaid(payments, language)}",
+                        "Overdue payments: ${PaymentAmounts.unpaid(payments, language)}",
+                        "Прострочені платежі: ${PaymentAmounts.unpaid(payments, language)}"
+                    )
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .clickable(role = Role.Button) { onNavigateTool("payments") },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+                ) {
+                    Text(
+                        text = payTitle,
+                        modifier = Modifier.padding(14.dp),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+            if (conflicts.isNotEmpty()) {
+                val firstConflict = conflicts[0]
+                val conflictDate = runCatching { LocalDate.parse(firstConflict.first.date) }.getOrDefault(today)
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .clickable(role = Role.Button) { onOpenScheduleDate(conflictDate) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    border = BorderStroke(1.dp, t.line)
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = tr(
+                                "Kolizje w planie (${conflicts.size})",
+                                "Timetable conflicts (${conflicts.size})",
+                                "Накладання в розкладі (${conflicts.size})"
+                            ),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = t.text
+                        )
+                        Text(
+                            text = firstConflict.description(),
+                            fontSize = 13.sp,
+                            color = t.muted
+                        )
+                    }
+                }
+            }
         }
     }
 }

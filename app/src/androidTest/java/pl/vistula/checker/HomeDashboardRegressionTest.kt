@@ -41,6 +41,21 @@ class HomeDashboardRegressionTest {
         }
         main { rule.activity.setDemo(true); rule.activity.navigate(0) }
     }
+    @Test fun changesStayBehindHistoryIconAfterSync() {
+        main {
+            val activity = rule.activity
+            activity.sync()
+            activity.navigate(0)
+            val history = activity.display().getJSONArray("history")
+            assertTrue(history.length() > 0)
+            assertNull(activity.findViewById<View>(R.id.history_chip_0))
+            val icon = activity.findViewById<View>(R.id.nav_item_history)
+            assertTrue(icon.performClick())
+            assertTrue(icon.isSelected)
+            assertEquals(activity.getString(R.string.history_chip_all, history.length()),
+                activity.findViewById<TextView>(R.id.history_chip_0).text.toString())
+        }
+    }
     @Test fun dayShortcutClearsOldFiltersAndOpensDayMode() {
         main {
             rule.activity.setCalendarQuery("missing-course")

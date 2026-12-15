@@ -128,16 +128,11 @@ Parameters preserved. Fix them or retry the request.</string>
     <string name="home_conflicts_heading">Overlapping classes detected!</string>
     <string name="home_conflicts_more">Other conflicts in the downloaded schedule: %1$d</string>
     <string name="home_conflicts_btn">Show conflict in class schedule</string>
-    <string name="home_news_title">UNIVERSITY ANNOUNCEMENTS &amp; NEWS</string>
-    <string name="home_news_all_btn">All announcements (%1$d)</string>
     <string name="home_term_remaining">Days remaining in semester: %1$d · ends: %2$s</string>
     <string name="home_term_ended">Ended: %1$s</string>
     <string name="home_payments_attention">PAYMENTS · ATTENTION REQUIRED</string>
-    <string name="home_payments_regular">PAYMENTS &amp; TUITION</string>
     <string name="home_payments_due">Amount due: %1$s</string>
-    <string name="home_payments_subaccount">Subaccount: %1$s</string>
     <string name="home_payments_btn">View payment schedule</string>
-    <string name="home_recent_changes">Recent changes</string>
 <string name="home_classes_remaining_min">Time remaining: %1$d min</string>
     <string name="history_title">Change history</string>
 <string name="history_search_hint">Search course or change…</string>

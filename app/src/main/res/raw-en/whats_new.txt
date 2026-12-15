@@ -1,3 +1,4 @@
+• Revamped Today front page (Android & Desktop): framed week strip with today’s class count pill, upgraded next-class focus card with live ongoing progress bar, time pill and class type/lecturer preview, outlined quick-action tiles, plus desktop quick shortcuts and upcoming deadlines.
 • New icon navigation and a clearer selected day in the timetable. In Grades, refresh official grades independently of payments and the timetable.
 • The USOS catalog now covers 592 methods. Filter for reads and switch between a readable list and JSON. Desktop exports now save the response itself. Course tests now use the updated result visibility field.
 • In the timetable, see matches from all saved dates with one tap. Week arrows keep you in week view, and date ranges show both months when a week spans two months.

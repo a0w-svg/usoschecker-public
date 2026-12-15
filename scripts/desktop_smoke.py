@@ -58,7 +58,7 @@ def main():
             if not any(label in schedule_text for label in ('chooseaday', 'noclassesonthisday', 'thisweek', 'backtothisweek')):
                 raise RuntimeError('Repeating the timetable shortcut did not navigate back to the timetable')
             home_text = re.sub(r'[^a-z]', '', visible_text('home-between.png'))
-            if not any(label in home_text for label in ('nextclass', 'ongoingclass', 'thisweek')):
+            if not any(label in home_text for label in ('nextclass', 'currentclass', 'ongoingclass', 'today')):
                 raise RuntimeError('The home shortcut did not leave the timetable')
             grades_text = visible_text('grades.png')
             if not all(label in grades_text for label in ('lecture', 'exercises', 'laboratory')):

@@ -147,7 +147,9 @@ internal fun StudentDashboard(
                             progress = { fraction },
                             modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)),
                             color = t.accent,
-                            trackColor = t.surface
+                            trackColor = t.surface,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {}
                         )
                     }
                 }

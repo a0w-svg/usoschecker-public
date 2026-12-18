@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pl">
+    <string name="settings_group_account">Konto</string>
+    <string name="settings_test_not_sent">Nie wysłano testu. Sprawdź w ustawieniach systemu powiadomienia aplikacji i kanał ocen.</string>
     <string name="settings_back">Wróć do ustawień</string>
     <string name="settings_connected">Konto USOS połączone</string>
     <string name="settings_disconnected">Połącz konto, aby pobrać swoje dane</string>

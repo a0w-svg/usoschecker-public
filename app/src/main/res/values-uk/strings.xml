@@ -56,11 +56,9 @@
     <string name="btn_start_demo">Запустити демо-режим</string>
     <string name="btn_clear_search">Очистити пошук</string>
     <string name="btn_add_task">Додати завдання</string>
-    <string name="btn_open_plan">Відкрити розклад</string>
     <string name="btn_class_details">Деталі заняття</string>
     <string name="btn_more_options">Більше опцій</string>
 <string name="classes_ongoing">ТРИВАЮТЬ ЗАРАЗ</string>
-<string name="classes_no_upcoming">Немає наступних занять у збереженому розкладі</string>
     <string name="academic_calendar_title">АКАДЕМІЧНИЙ КАЛЕНДАР</string>
     <string name="deadlines_upcoming">Найближчі дедлайни</string>
 <string name="monitoring_last_success">Остання успішна перевірка</string>
@@ -73,7 +71,6 @@
 <string name="grades_no_data">Немає завантажених даних</string>
     <string name="grades_no_match">Немає відповідних даних</string>
     <string name="grades_tests_heading">Тести та контрольні</string>
-    <string name="refresh_grades_only">Оновити лише оцінки</string>
     <string name="grades_updated">Оцінки оновлено</string>
     <string name="grades_refresh">Оновити оцінки</string>
 <string name="schedule_warsaw_zone">Час за Варшавським поясом</string>
@@ -372,7 +369,6 @@
     <string name="payment_status_to_pay">До сплати</string>
     <string name="payment_clipboard_label">Рахунок оплати USOS</string>
     <string name="toast_cant_open_browser">Неможливо відкрити посилання в браузері</string>
-<string name="home_schedule_empty_hint">Перевірте агенду або завантажте наступні дні.</string>
     <string name="home_open_tasks">Відкрити завдання</string>
     <string name="home_next_retry">Наступна спроба через %1$s</string>
     <string name="history_btn_details">Деталі зміни</string>

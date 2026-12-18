@@ -1,0 +1,6 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pl">
+    <string name="settings_task_deadlines">Przypomnienia o zadaniach</string>
+    <string name="settings_payment_deadlines">Przypomnienia o płatnościach</string>
+    <string name="settings_deadline_hint">Codziennie od 3 dni przed terminem do dnia terminu. Przypominamy też o zaległych zadaniach. Dane pochodzą z ostatniego odświeżenia.</string>
+    <string name="notification_payments_title">Terminy płatności</string>
+</resources>

@@ -33,6 +33,8 @@ class ClassReminderReceiver : BroadcastReceiver() {
         DELIVERY.execute {
             try {
                 deliver(application, intent)
+            } catch (e: Exception) {
+                Diagnostics.swallowed("ClassReminderReceiver", e)
             } finally {
                 pending.finish()
             }
@@ -62,11 +64,11 @@ class ClassReminderReceiver : BroadcastReceiver() {
                 cancel(context)
                 return
             }
-            val state = currentState(context)
+            val state = currentState(context) ?: return
             val snapshot = snapshot(state)
             val recordId = intent.getStringExtra("recordId")
             val record = if (snapshot == null || recordId == null) null else snapshot.records[recordId]
-            val lesson = if (record == null || record.kind != "plan") null else LessonTime.of(record)
+            val lesson = if (record == null || record.kind != "plan") null else runCatching { LessonTime.of(record) }.getOrNull()
             if (lesson == null ||
                 lesson.tentative() ||
                 lesson.start.toInstant().toString() != intent.getStringExtra("start") ||
@@ -122,13 +124,16 @@ class ClassReminderReceiver : BroadcastReceiver() {
                         if (previous != null) {
                             var i = 0
                             while (i < previous.length() && saved.length() < 200) {
-                                saved.put(previous.getString(i))
+                                val entry = previous.optString(i)
+                                if (entry.isNotEmpty()) saved.put(entry)
                                 i++
                             }
                         }
                         latest.put("reminderDeliveries", saved)
                     }
                 } catch (ignored: SecurityException) {
+                    cancel(context)
+                    return
                 } catch (ignored: Exception) {
                     cancelAlarm(context)
                     return
@@ -159,7 +164,7 @@ class ClassReminderReceiver : BroadcastReceiver() {
             }
             val minutesBefore = prefs.getInt(PREF_REMINDER_MINUTES, 15)
 
-            val state = currentState(context)
+            val state = currentState(context) ?: return
             val snapshot = snapshot(state)
             if (snapshot == null) {
                 cancel(context)
@@ -214,13 +219,13 @@ class ClassReminderReceiver : BroadcastReceiver() {
             }
         }
 
-        private fun currentState(context: Context): JSONObject {
+        private fun currentState(context: Context): JSONObject? {
             try {
                 return Repository(context).read()
             } catch (e: Exception) {
                 pl.vistula.checker.Diagnostics.swallowed("ClassReminderReceiver", e)
             }
-            return JSONObject()
+            return null
         }
 
         private fun snapshot(state: JSONObject): Snapshot? {

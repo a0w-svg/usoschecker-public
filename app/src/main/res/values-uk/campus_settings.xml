@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_group_account">Обліковий запис</string>
+    <string name="settings_test_not_sent">Тестове сповіщення не надіслано. Перевірте сповіщення застосунку та канал оцінок у системних налаштуваннях.</string>
     <string name="settings_back">Назад до налаштувань</string>
     <string name="settings_connected">Обліковий запис USOS підключено</string>
     <string name="settings_disconnected">Підключіть обліковий запис для завантаження даних</string>

@@ -190,7 +190,11 @@ class GpaSimulatorController private constructor() {
                 }
             }
 
-            val currentEcts = if (!summary.totalEcts.isNaN() && summary.totalEcts > 0) summary.totalEcts else 30.0
+            val currentEcts = when {
+                currentWeighted.isNaN() -> 0.0
+                !summary.totalEcts.isNaN() && summary.totalEcts > 0 -> summary.totalEcts
+                else -> 30.0
+            }
             val sim = ApiLanguage.`in`(Language.currentLocale(activity).language) { GpaCalculator.simulate(currentWeighted, currentEcts, targetGpa, remainingEcts) }
 
             val simResultBox = UiHelper.section(activity, simCard)

@@ -22,8 +22,11 @@ object StudentServiceLoader {
         "news", "usosNews", "affiliation", "teaching", "lecturerGroups",
         "lecturerMeetings", "lecturerAttendance", "lecturerReports",
         "staffDirectory", "academicCalendar", "mobility",
-        "placementAndSlips", "campusGuide", "communications"
+        "placementAndSlips", "campusGuide", "communications", "theses"
     )
+
+    @JvmStatic
+    fun isScopeOptional(section: String): Boolean = section in SCOPE_OPTIONAL_SECTIONS
 
     @JvmStatic
     fun requiredScope(section: String): String = when (section) {
@@ -53,7 +56,7 @@ object StudentServiceLoader {
             throw IllegalArgumentException("Nieznana usługa.")
         }
         val scope = requiredScope(section)
-        if (section !in SCOPE_OPTIONAL_SECTIONS && !StudentServices.hasScope(credentials.optString("scopes"), scope)) {
+        if (!isScopeOptional(section) && !StudentServices.hasScope(credentials.optString("scopes"), scope)) {
             throw IllegalStateException(
                 "Brak zakresu zgody „$scope”. Dodaj go w ustawieniach konta i połącz konto ponownie."
             )
@@ -108,10 +111,17 @@ object StudentServiceLoader {
         val keys = updates.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            val entry = updates.getJSONObject(key)
+            if (key == "news" && CampusAffiliation.selected(credentials) != CampusAffiliation.selected(state)) continue
+            val entry = JSONObject(updates.getJSONObject(key).toString())
             val current = services.optJSONObject(key)
             if (current != null && current.optLong("attemptAt") > entry.optLong("attemptAt")) continue
-            services.put(key, JSONObject(entry.toString()))
+            // A failed request carries a copy of the cache from when it started.
+            // A concurrent refresh may already have saved more recent data.
+            if (entry.optString("error").isNotEmpty() && current != null && current.has("data") &&
+                (!entry.has("data") || current.optLong("fetchedAt") >= entry.optLong("fetchedAt"))) {
+                entry.put("data", current.get("data")).put("fetchedAt", current.optLong("fetchedAt"))
+            }
+            services.put(key, entry)
             if (entry.optLong("retryAt") > state.optLong("retryAt")) {
                 state.put("retryAt", entry.optLong("retryAt"))
             }

@@ -77,11 +77,6 @@ class StudentPrefs(private val context: Context) {
         get() = prefs.getString(Keys.CALENDAR_MODE, "list") ?: "list"
         set(value) = prefs.edit { putString(Keys.CALENDAR_MODE, value) }
 
-    /** Day (ISO date) on which the deadline reminder was last shown. */
-    var taskReminderDay: String?
-        get() = prefs.getString(Keys.TASK_REMINDER_DAY, null)
-        set(value) = prefs.edit { putString(Keys.TASK_REMINDER_DAY, value) }
-
     /** Forgets everything about the Platon link (cached data lives in the account state, not here). */
     fun forgetPlaton() = prefs.edit {
         remove(Keys.PLATON_SOURCE)
@@ -108,7 +103,6 @@ class StudentPrefs(private val context: Context) {
         const val TASK_ORDER = "taskOrder"
         const val GRADE_ORDER = "gradeOrder"
         const val CALENDAR_MODE = "calendarMode"
-        const val TASK_REMINDER_DAY = "taskReminderDay"
     }
 
     companion object {

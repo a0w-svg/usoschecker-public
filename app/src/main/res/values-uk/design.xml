@@ -1,6 +1,5 @@
 <resources>
     <string name="design_today">Сьогодні</string>
-    <string name="design_next_class">Наступне заняття</string>
     <string name="design_later_today">Пізніше сьогодні</string>
     <string name="home_section_link">%1$s  ›</string>
     <string name="design_starts_minutes">Початок за %1$d хв</string>
@@ -9,7 +8,6 @@
     <string name="design_credit">Співавтор дизайну: Kaydjen</string>
     <string name="design_updates">Оновлення</string>
     <string name="design_history_description">Зміни оцінок і розкладу</string>
-    <string name="design_later_that_day">Пізніше цього дня</string>
     <string name="home_updated_at">Оновлено: %1$s</string>
     <string name="home_today_date">Сьогодні  ·  %1$s</string>
 </resources>

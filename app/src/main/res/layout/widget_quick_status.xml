@@ -21,7 +21,7 @@
             android:layout_height="20dp"
             android:src="@drawable/ic_notification"
             android:tint="@color/app_accent"
-            android:contentDescription="@string/background_check" />
+            android:contentDescription="@null" />
 
         <TextView
             android:layout_width="0dp"
@@ -35,12 +35,13 @@
 
         <ImageButton
             android:id="@+id/widget_status_refresh"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="12dp"
             android:background="@null"
             android:src="@drawable/ic_refresh"
             android:tint="@color/app_accent"
-            android:contentDescription="@string/loading" />
+            android:contentDescription="@string/btn_refresh" />
     </LinearLayout>
 
     <!-- Student Name and Album -->

@@ -8,6 +8,25 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 
 class StudentServiceLoaderTest {
+    @Test fun failedConcurrentRequestRetainsTheNewestSuccessfulPaymentData() {
+        val saved = entry("settled", 10).put("fetchedAt", 25)
+        val state = account().put("studentServices", JSONObject().put("payments", saved))
+        val failed = entry("unpaid", 20).put("fetchedAt", 5).put("error", "Offline")
+        StudentServiceLoader.applyUpdates(state, account(), JSONObject().put("payments", failed))
+        val result = state.getJSONObject("studentServices").getJSONObject("payments")
+        assertEquals("settled", result.getString("data"))
+        assertEquals(25L, result.getLong("fetchedAt"))
+        assertEquals("Offline", result.getString("error"))
+    }
+
+    @Test fun lateNewsResponseCannotReplaceTheNewCampusFeed() {
+        val state = account().put("campusOverride", "G0000")
+            .put("studentServices", JSONObject().put("news", entry("Gdansk", 10)))
+        StudentServiceLoader.applyUpdates(state, account().put("campusOverride", "0000"),
+            JSONObject().put("news", entry("Warsaw", 30)))
+        assertEquals("Gdansk", state.getJSONObject("studentServices").getJSONObject("news").getString("data"))
+    }
+
     @Test
     fun failedRefreshKeepsPreviouslyFetchedDataAndTime() {
         val store = JSONObject().put(

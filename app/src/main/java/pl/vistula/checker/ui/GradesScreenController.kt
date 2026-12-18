@@ -78,11 +78,6 @@ class GradesScreenController private constructor() {
         ) {
             if (!demo) ApiStatusUi.renderSyncHealth(activity, content, state, demo, onRefresh)
 
-            if (!demo && activity.connected()) {
-                content.addView(UiHelper.button(activity, activity.getString(R.string.refresh_grades_only), {
-                    activity.refreshGrades()
-                }, false))
-            }
             val raw = d.optJSONObject("snapshot")
             if (raw == null) {
                 UiHelper.empty(
@@ -400,12 +395,21 @@ class GradesScreenController private constructor() {
                     }
                 }
 
-                if (visible.isEmpty() && pendingCount == 0 && extraTestCount == 0 && (terms.isEmpty() || currentQuery.trim().isNotEmpty())) {
-                    UiHelper.empty(
+                if (visible.isEmpty() && pendingCount == 0 && extraTestCount == 0 &&
+                    (terms.isEmpty() || currentQuery.trim().isNotEmpty() || gradeType != GradesUiState.TYPE_ALL)) {
+                    val emptyBox = UiHelper.empty(
                         activity, list,
                         activity.getString(if (currentQuery.trim().isEmpty()) R.string.grades_empty_title else R.string.grades_no_match),
                         activity.getString(R.string.grades_no_match_hint)
                     )
+                    if (currentQuery.trim().isNotEmpty() || gradeType != GradesUiState.TYPE_ALL) {
+                        emptyBox.addView(
+                            UiHelper.button(activity, activity.getString(R.string.grades_filter_reset), {
+                                search.setText("")
+                                onResetFilters.run()
+                            }, false)
+                        )
+                    }
                 }
             }
 
@@ -859,6 +863,7 @@ class GradesScreenController private constructor() {
 
             val fields = dialogLayout.findViewById<LinearLayout>(R.id.sim_fields)
             val targetField = UiHelper.field(activity, fields, activity.getString(R.string.grades_sim_target_hint), "4.50", false)
+            targetField.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             val countField = UiHelper.field(activity, fields, activity.getString(R.string.grades_sim_count_hint), "2", false)
             countField.inputType = InputType.TYPE_CLASS_NUMBER
             val ectsField = UiHelper.field(activity, fields, activity.getString(R.string.grades_sim_ects_hint), "6", false)
@@ -923,7 +928,7 @@ class GradesScreenController private constructor() {
 
             MaterialAlertDialogBuilder(activity)
                 .setTitle(activity.getString(R.string.grades_simulator_title))
-                .setView(dialogLayout)
+                .setView(UiHelper.dialogScroll(activity, dialogLayout))
                 .setPositiveButton(activity.getString(R.string.btn_close), null)
                 .show()
         }

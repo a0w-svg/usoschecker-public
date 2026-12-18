@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_group_account">Account</string>
+    <string name="settings_test_not_sent">Test notification not sent. Check app notifications and the Grades channel in system settings.</string>
     <string name="settings_back">Back to Settings</string>
     <string name="settings_connected">USOS account connected</string>
     <string name="settings_disconnected">Connect your account to load your data</string>

@@ -157,12 +157,14 @@ internal object WindowsDpapiProtector : KeyProtector {
         val root = System.getenv("SystemRoot") ?: "C:\\Windows"
         val exe = File(root, "System32\\WindowsPowerShell\\v1.0\\powershell.exe")
         if (!exe.isFile) throw IOException("DPAPI helper is unavailable")
-        val process = ProcessBuilder(exe.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script).start()
+        val process = ProcessBuilder(exe.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
         try {
             process.outputStream.use { it.write(java.util.Base64.getEncoder().encode(input)); it.write('\n'.code) }
+            val out = process.inputStream.readNBytes(8192).toString(StandardCharsets.US_ASCII).trim()
             if (!process.waitFor(30, TimeUnit.SECONDS)) throw IOException("DPAPI helper timed out")
             if (process.exitValue() != 0) throw IOException("DPAPI helper failed")
-            val out = process.inputStream.readNBytes(8192).toString(StandardCharsets.US_ASCII).trim()
             return java.util.Base64.getDecoder().decode(out)
         } catch (e: IllegalArgumentException) {
             throw IOException("DPAPI helper returned invalid data")
@@ -217,12 +219,16 @@ class DesktopVault @JvmOverloads constructor(
         if (Files.exists(keyFile.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             val stored = DesktopPlatform.readPrivate(keyFile, MAX_KEY_FILE_BYTES)
             if (stored.size > 32 && stored.copyOf(WRAP_MAGIC.size).contentEquals(WRAP_MAGIC)) {
-                val p = protector ?: throw IOException("Vault key is bound to the OS account; existing data was preserved")
-                val raw = p.unprotect(stored.copyOfRange(WRAP_MAGIC.size, stored.size))
-                if (raw.size != 32) throw IOException("Invalid vault key; existing data was preserved")
+                val p = protector ?: throw VaultUnreadableException(IOException("Vault key is bound to the OS account; existing data was preserved"))
+                val raw = try {
+                    p.unprotect(stored.copyOfRange(WRAP_MAGIC.size, stored.size))
+                } catch (e: IOException) {
+                    throw VaultUnreadableException(e)
+                }
+                if (raw.size != 32) throw VaultUnreadableException(IOException("Invalid vault key; existing data was preserved"))
                 return SecretKeySpec(raw, "AES")
             }
-            if (stored.size != 32) throw IOException("Invalid vault key; existing data was preserved")
+            if (stored.size != 32) throw VaultUnreadableException(IOException("Invalid vault key; existing data was preserved"))
             // Legacy plaintext key: migrate only when the wrapped copy decrypts back to the same key.
             val blob = wrapped(stored)
             if (blob != null && runCatching { protector?.unprotect(blob.copyOfRange(WRAP_MAGIC.size, blob.size)) }.getOrNull()?.contentEquals(stored) == true) {
@@ -230,7 +236,7 @@ class DesktopVault @JvmOverloads constructor(
             }
             return SecretKeySpec(stored, "AES")
         }
-        if (Files.exists(stateFile.toPath(), LinkOption.NOFOLLOW_LINKS)) throw IOException("Missing vault key; existing data was preserved")
+        if (Files.exists(stateFile.toPath(), LinkOption.NOFOLLOW_LINKS)) throw VaultUnreadableException(IOException("Missing vault key; existing data was preserved"))
         val raw = ByteArray(32)
         SecureRandom().nextBytes(raw)
         DesktopPlatform.atomicWrite(keyFile, wrapped(raw) ?: raw)

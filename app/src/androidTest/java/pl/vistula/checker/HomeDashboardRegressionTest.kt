@@ -66,16 +66,47 @@ class HomeDashboardRegressionTest {
             assertTrue(rule.activity.findViewById<View>(R.id.nav_item_plan).isSelected)
         }
     }
-    @Test fun gradeAndTaskShortcutsReachTheirFullScreens() {
+    @Test fun bellOpensNewsWithoutPlatonMessages() {
         main {
-            assertTrue(rule.activity.findViewById<View>(R.id.home_open_grades).performClick())
-            assertTrue(rule.activity.findViewById<View>(R.id.nav_item_grades).isSelected)
-            rule.activity.navigate(0)
-            assertTrue(rule.activity.findViewById<View>(R.id.home_open_tasks).performClick())
-            assertNotNull(rule.activity.findViewById<View>(R.id.tasks_add))
+            val a = rule.activity
+            val bell = a.findViewById<TextView>(R.id.home_platon_bell)
+            assertEquals(a.getString(R.string.tool_news_title), bell.contentDescription)
+            assertTrue(bell.performClick())
+            assertNull(a.findViewById<View>(R.id.home_platon_bell))
+            assertTrue(a.findViewById<View>(R.id.nav_item_more).isSelected)
         }
     }
-    @Test fun dashboardPreviewAndShortcutsNeverWriteTheLiveAccount() {
+
+    @Test fun onlyRealUnreadMessagesShowACountOnTheNewsBell() {
+        main {
+            val a = rule.activity
+            val rows = JSONArray().put(JSONObject().put("unread", false))
+            val state = JSONObject().put("platonMessages", rows)
+            fun dashboard(demo: Boolean) = LinearLayout(a).also {
+                pl.vistula.checker.ui.HomeScreenController.render(a, it, a.display(), state, demo, null) {}
+            }
+            val read = dashboard(false).findViewById<TextView>(R.id.home_platon_bell)
+            assertTrue(read.text.isEmpty())
+            assertTrue(read.contentDescription.contains(a.getString(R.string.tasks_platon_messages_menu)))
+            repeat(2) { rows.put(JSONObject().put("unread", true)) }
+            val demoBell = dashboard(true).findViewById<TextView>(R.id.home_platon_bell)
+            assertTrue(demoBell.text.isEmpty())
+            assertEquals(a.getString(R.string.tool_news_title), demoBell.contentDescription)
+            val content = dashboard(false)
+            val bell = content.findViewById<TextView>(R.id.home_platon_bell)
+            assertSame(content.findViewById<View>(R.id.home_open_schedule).parent, bell.parent)
+            assertEquals(2, (bell.parent as ViewGroup).childCount)
+            assertTrue(content.getChildAt(1) is LinearLayout)
+            assertEquals("2", bell.text.toString())
+            assertTrue(bell.contentDescription.contains(a.getString(R.string.home_platon_unread, 2)))
+            assertTrue(bell.contentDescription.contains(a.getString(R.string.tool_news_title)))
+            assertTrue(bell.hasOnClickListeners())
+            assertNull(content.findViewById<View>(R.id.home_open_grades))
+            assertNull(content.findViewById<View>(R.id.home_open_tasks))
+            assertNull(content.findViewById<View>(R.id.home_open_news))
+        }
+    }
+    @Test fun dashboardPreviewNeverWritesTheLiveAccount() {
         val original = Repository(rule.activity).read().toString()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         main {
@@ -101,7 +132,7 @@ class HomeDashboardRegressionTest {
         instrumentation.uiAutomation.executeShellCommand("cp ${file.absolutePath} /data/local/tmp/usos-home-dashboard.png").use {
             FileInputStream(it.fileDescriptor).use { input -> while (input.read() != -1) { } }
         }
-        main { assertTrue(rule.activity.findViewById<View>(R.id.home_open_news).performClick()) }
+        main { assertTrue(rule.activity.findViewById<View>(R.id.home_open_schedule).performClick()) }
         assertEquals(original, Repository(rule.activity).read().toString())
     }
     @Test fun installmentPreviewIncludesParentCurrencyWhenPlanHasNoUnit() {
@@ -148,12 +179,13 @@ class HomeDashboardRegressionTest {
             val format = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
             val snapshot = pl.vistula.checker.core.Snapshot(now.toLocalDate().toString(), now.toLocalDate().plusDays(3).toString())
             snapshot.add(pl.vistula.checker.core.Record("tentative", "plan", "Tentative fixture", "", "", now.toLocalDate().toString(), "",
-                now.plusMinutes(30).format(format), now.plusMinutes(90).format(format), Double.NaN, JSONObject().put("frequency", "other")))
+                now.minusMinutes(5).format(format), now.plusMinutes(90).format(format), Double.NaN, JSONObject().put("frequency", "other")))
             val content = LinearLayout(rule.activity)
             pl.vistula.checker.ui.HomeScreenController.render(rule.activity, content,
                 JSONObject().put("snapshot", snapshot.json()), JSONObject(), false, null) { }
-            fun has(view: View): Boolean = (view is TextView && view.text.toString() == rule.activity.getString(R.string.design_tentative)) ||
+            fun has(view: View): Boolean = (view is TextView && view.text.contains(rule.activity.getString(R.string.design_tentative))) ||
                 (view is ViewGroup && (0 until view.childCount).any { has(view.getChildAt(it)) })
+            assertNull(content.findViewById<View>(R.id.home_hero))
             assertTrue(has(content))
         }
     }

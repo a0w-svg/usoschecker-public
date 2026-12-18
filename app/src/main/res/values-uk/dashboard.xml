@@ -1,7 +1,3 @@
 <resources>
-<string name="dashboard_plan">Розклад</string>
-    <string name="dashboard_grades">Оцінки</string>
-    <string name="dashboard_tasks">Завдання</string>
-    <string name="dashboard_news">Новини</string>
 <string name="dashboard_no_data">Немає збережених даних. Підключіть обліковий запис і оновіть або спробуйте демо.</string>
 </resources>

@@ -1,0 +1,8 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pl">
+    <string name="card_student_type">Legitymacja studencka</string>
+    <string name="card_doctoral_type">Legitymacja doktorancka</string>
+    <string name="card_staff_type">Karta pracownika</string>
+    <string name="card_expired_on">Ważność wygasła %1$s</string>
+    <string name="card_expires_soon">Wkrótce traci ważność · %1$s</string>
+    <string name="cards_manage">Szczegóły i zarządzanie</string>
+</resources>

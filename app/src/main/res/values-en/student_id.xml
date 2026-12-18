@@ -1,0 +1,8 @@
+<resources>
+    <string name="card_student_type">Student ID</string>
+    <string name="card_doctoral_type">Doctoral student ID</string>
+    <string name="card_staff_type">Staff ID</string>
+    <string name="card_expired_on">Expired on %1$s</string>
+    <string name="card_expires_soon">Expires soon · %1$s</string>
+    <string name="cards_manage">Details and management</string>
+</resources>

@@ -47,7 +47,10 @@ object MobileCardActions {
         } catch (e: UsosClient.ApiException) { if (e.status == 408 || e.status >= 500) throw Uncertain(e) else throw e
         } catch (e: Exception) { throw Uncertain(e) }
         when (response.opt("success")) {
-            true -> Unit
+            true -> {
+                checkAccount()
+                return
+            }
             false -> error("Card action rejected")
             else -> throw Uncertain(IllegalStateException("Unexpected card response"))
         }

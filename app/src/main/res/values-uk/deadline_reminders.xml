@@ -1,0 +1,6 @@
+<resources>
+    <string name="settings_task_deadlines">Нагадування про завдання</string>
+    <string name="settings_payment_deadlines">Нагадування про платежі</string>
+    <string name="settings_deadline_hint">Щодня за 3 дні до кінцевого терміну й до дня завершення включно. Також нагадуємо про прострочені завдання. Використовуються останні збережені дані.</string>
+    <string name="notification_payments_title">Терміни платежів</string>
+</resources>

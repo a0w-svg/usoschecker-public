@@ -57,13 +57,11 @@
     <string name="btn_start_demo">Uruchom tryb demonstracyjny</string>
     <string name="btn_clear_search">Wyczyść wyszukiwanie</string>
     <string name="btn_add_task">Dodaj zadanie</string>
-    <string name="btn_open_plan">Otwórz plan zajęć</string>
     <string name="btn_class_details">Szczegóły zajęć</string>
     <string name="btn_more_options">Więcej opcji</string>
 
     <!-- Home Screen -->
 <string name="classes_ongoing">TRWAJĄ TERAZ</string>
-<string name="classes_no_upcoming">Brak kolejnych zajęć w zapisanym planie</string>
     <string name="academic_calendar_title">KALENDARZ AKADEMICKI</string>
     <string name="deadlines_upcoming">Najbliższe terminy</string>
 <string name="monitoring_last_success">Ostatnie udane sprawdzenie</string>
@@ -77,7 +75,6 @@
 <string name="grades_no_data">Brak pobranych danych</string>
     <string name="grades_no_match">Brak pasujących danych</string>
     <string name="grades_tests_heading">Sprawdziany i kolokwia</string>
-    <string name="refresh_grades_only">Odśwież tylko oceny</string>
     <string name="grades_updated">Oceny zaktualizowane</string>
     <string name="grades_refresh">Odśwież oceny</string>
 
@@ -391,7 +388,6 @@
     <string name="payment_status_to_pay">Do zapłaty</string>
     <string name="payment_clipboard_label">Konto wpłaty USOS</string>
     <string name="toast_cant_open_browser">Nie można otworzyć linku w przeglądarce</string>
-<string name="home_schedule_empty_hint">Sprawdź agendę lub wczytaj dalszy zakres.</string>
     <string name="home_open_tasks">Otwórz zadania</string>
     <string name="home_next_retry">Kolejna próba po %1$s</string>
     <string name="history_btn_details">Szczegóły zmiany</string>

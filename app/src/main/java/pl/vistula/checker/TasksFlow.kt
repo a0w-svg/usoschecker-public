@@ -69,6 +69,7 @@ class TasksFlow(private val host: FlowHost, private val platon: PlatonFlow) {
             host.runTask(
                 {
                     repository.update(session) { s -> s.put("tasks", TaskTools.save(s.optJSONArray("tasks"), entry)) }
+                    DeadlineWorker.refresh(host.activity.applicationContext)
                     repository.read()
                 },
                 { result ->
@@ -111,6 +112,7 @@ class TasksFlow(private val host: FlowHost, private val platon: PlatonFlow) {
             host.runTask(
                 {
                     repository.update(session) { s -> s.put("tasks", changed(s.optJSONArray("tasks"), id, remove)) }
+                    DeadlineWorker.refresh(host.activity.applicationContext)
                     repository.read()
                 },
                 { result ->
@@ -139,6 +141,7 @@ class TasksFlow(private val host: FlowHost, private val platon: PlatonFlow) {
                         repository.update(session) { s ->
                             s.put("tasks", TaskTools.restore(s.optJSONArray("tasks"), entry))
                         }
+                        DeadlineWorker.refresh(host.activity.applicationContext)
                         repository.read()
                     },
                     { result ->

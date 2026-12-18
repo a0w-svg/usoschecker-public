@@ -142,12 +142,12 @@ class TodayScheduleWidget : AppWidgetProvider() {
 
             for (r in snapshot.records.values) {
                 if (r.kind != "plan") continue
-                val lt = LessonTime.of(r)
+                val lt = runCatching { LessonTime.of(r) }.getOrNull() ?: continue
                 if (lt.intersects(today)) {
                     todayLessons.add(lt)
-                    if (lt.contains(now)) {
+                    if (!lt.tentative() && lt.contains(now)) {
                         current = lt
-                    } else if (lt.start.toInstant().isAfter(now) && (next == null || lt.start.isBefore(next.start))) {
+                    } else if (!lt.tentative() && lt.start.toInstant().isAfter(now) && (next == null || lt.start.isBefore(next.start))) {
                         next = lt
                     }
                 }
@@ -162,8 +162,8 @@ class TodayScheduleWidget : AppWidgetProvider() {
                 var nearestFuture: LessonTime? = null
                 for (r in snapshot.records.values) {
                     if (r.kind != "plan") continue
-                    val lt = LessonTime.of(r)
-                    if (lt.start.toInstant().isAfter(now)) {
+                    val lt = runCatching { LessonTime.of(r) }.getOrNull() ?: continue
+                    if (!lt.tentative() && lt.start.toInstant().isAfter(now)) {
                         if (nearestFuture == null || lt.start.isBefore(nearestFuture.start)) {
                             nearestFuture = lt
                         }
@@ -179,7 +179,7 @@ class TodayScheduleWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_lesson_card, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_empty_text, View.GONE)
 
-                val isCurrent = highlight.contains(now)
+                val isCurrent = !highlight.tentative() && highlight.contains(now)
                 if (isFutureUpcoming) {
                     val dayStr = highlight.start.toLocalDate()
                         .format(DateTimeFormatter.ofPattern("EEE, d.MM", widgetLocale))

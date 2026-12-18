@@ -1,0 +1,8 @@
+<resources>
+    <string name="card_student_type">Студентський квиток</string>
+    <string name="card_doctoral_type">Посвідчення аспіранта</string>
+    <string name="card_staff_type">Посвідчення працівника</string>
+    <string name="card_expired_on">Термін дії минув %1$s</string>
+    <string name="card_expires_soon">Термін дії скоро закінчиться · %1$s</string>
+    <string name="cards_manage">Деталі й керування</string>
+</resources>

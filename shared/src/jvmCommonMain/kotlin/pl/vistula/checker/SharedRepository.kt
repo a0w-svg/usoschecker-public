@@ -301,7 +301,11 @@ class SharedRepository @JvmOverloads constructor(
                         )
                         val fields = profileData(user)
                         for (field in UsosParser.sortedKeys(fields)) s.put(field, fields.get(field))
-                    } catch (ignored: Exception) {}
+                    } catch (e: Exception) {
+                        if (e is UsosClient.ApiException && (e.authorization || e.retryable || e.status == 401)) {
+                            throw e
+                        }
+                    }
                 }
                 val current = source.fetch(s)
                 synchronized(LOCK) {

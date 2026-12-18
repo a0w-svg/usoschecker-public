@@ -22,14 +22,15 @@ object GpaCalculator {
     @JvmStatic
     fun simulate(currentGpa: Double, currentEcts: Double, targetGpa: Double, remainingEcts: Double): SimulationResult {
         if (remainingEcts <= 0) {
-            val achieved = currentGpa >= targetGpa
+            val finiteGpa = if (currentGpa.isFinite()) currentGpa else 0.0
+            val achieved = currentGpa.isFinite() && finiteGpa >= targetGpa
             return SimulationResult(
-                currentGpa, currentEcts, targetGpa, 0.0, currentGpa, achieved,
+                finiteGpa, currentEcts, targetGpa, 0.0, if (currentGpa.isFinite()) finiteGpa else targetGpa, achieved,
                 if (achieved) ApiLanguage.label("Cel został już osiągnięty!", "The target has already been reached!", "Ціль уже досягнуто!") else ApiLanguage.label("Brak pozostałych punktów ECTS do podniesienia średniej.", "No remaining ECTS credits to improve the average.", "Немає залишкових кредитів ECTS для підвищення середнього балу.")
             )
         }
 
-        if (currentEcts <= 0) {
+        if (currentEcts <= 0 || !currentGpa.isFinite()) {
             val achievable = targetGpa in 2.0..5.0
             return SimulationResult(
                 0.0, 0.0, targetGpa, remainingEcts, targetGpa, achievable,

@@ -344,7 +344,7 @@ fun VistulaApp(
             }
             val body: @Composable () -> Unit = {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    val maxContent = if (isWide && currentTab == VistulaTab.HOME) 1180.dp else if (isWide) 640.dp else 560.dp
+                    val maxContent = if (isWide && currentTab == VistulaTab.HOME) 1180.dp else if (isWide) 920.dp else 560.dp
                     Box(modifier = Modifier.widthIn(max = maxContent).fillMaxSize()) {
                         Crossfade(targetState = currentTab, label = "tabCrossfade") { tab ->
                             androidx.compose.runtime.key(activeRepository, state.optString("accountSession"), tabSelection) {
@@ -825,8 +825,8 @@ fun ScheduleScreen(
     val daySummary = remember(dayLessons, selectedDate) {
         DaySummary.of(dayLessons, selectedDate)
     }
-    val breaks = remember(dayLessons, selectedDate) {
-        ScheduleBreaks.inDay(dayLessons, selectedDate)
+    val breaks = remember(allLessons, selectedDate) {
+        ScheduleBreaks.inDay(allLessons, selectedDate)
     }
 
     val language = strings.languageCode
@@ -1173,7 +1173,7 @@ private fun ScheduleLessonCard(
             val meta = listOfNotNull(
                 building.takeIf { it.isNotEmpty() },
                 lecturers.takeIf { it.isNotEmpty() },
-                group.takeIf { it.isNotEmpty() }?.let { "Grupa $it" }
+                group.takeIf { it.isNotEmpty() }?.let { toolText(strings.languageCode, "Grupa $it", "Group $it", "Група $it") }
             ).joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, fontSize = 14.sp, lineHeight = 21.sp, color = t.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp))
         }
@@ -1276,7 +1276,7 @@ fun GradesScreen(
             // Extra class types get their own columns; scroll the whole table so headings stay aligned.
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                val stacked = !isWide || maxWidth < 640.dp * scale
+                val stacked = !isWide || maxWidth < 560.dp * scale
                 val tableWidth = if (stacked) maxWidth else maxOf(maxWidth, 240.dp + 112.dp * columns.size * scale)
                 Column(Modifier.horizontalScroll(rememberScrollState()).width(tableWidth)) {
                     if (!stacked) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -279,6 +279,31 @@ class ScreenRegressionTest {
     }
 
     @Test
+    fun expiredMobileCardHidesActivationAndKeepsPhysicalCardsIndependent() {
+        main {
+            val a = rule.activity
+            a.navigate(13)
+            val content = a.findViewById<android.widget.LinearLayout>(R.id.main_content)
+            val services = DemoStudentServices.data()
+            val latest = services.getJSONObject("mcard").getJSONObject("data").getJSONObject("latest_order")
+            latest.put("expiration_date", "2020-01-01")
+            content.removeAllViews()
+            pl.vistula.checker.ui.StudentCardsController.render(a, content, JSONObject(), services)
+            val date = LocalDate.of(2020, 1, 1).format(java.time.format.DateTimeFormatter.ofPattern(
+                "d MMM yyyy", pl.vistula.checker.ui.Language.currentLocale(a)))
+            assertNotNull(find(content, a.getString(R.string.card_expired_on, date)))
+            assertNull(find(content, a.getString(R.string.mcard_ready)))
+            assertNull(find(content, a.getString(R.string.cards_activation)))
+            assertNotNull(find(content, a.getString(R.string.cards_physical_title)))
+            services.remove("physicalCards")
+            latest.put("expiration_date", LocalDate.now(UsosClient.ZONE).toString())
+            content.removeAllViews()
+            pl.vistula.checker.ui.StudentCardsController.render(a, content, JSONObject(), services)
+            assertNotNull(find(content, a.getString(R.string.cards_activation)))
+        }
+    }
+
+    @Test
     fun documentSearchAndReadableDetailsUseTheSelectedDocument() {
         main { rule.activity.navigate(14) }
         has("Zaświadczenie o studiowaniu")

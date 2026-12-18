@@ -33,6 +33,25 @@ class AccountProfileScreenTest {
     private fun content() = rule.activity.findViewById<LinearLayout>(R.id.main_content)
 
     @Test
+    fun unavailablePageReturnsToGroupedOverviewAndBackExitsSettings() {
+        main {
+            val activity = rule.activity
+            activity.setDemo(true)
+            activity.navigate(Tabs.ACCOUNT)
+            activity.openAccountPage("settings.connection")
+            assertEquals("overview", activity.accountPage())
+            val headings = (0 until content().childCount).mapNotNull {
+                (content().getChildAt(it) as? TextView)?.takeIf { label -> label.isAccessibilityHeading }?.text?.toString()
+            }
+            assertEquals(listOf(activity.getString(R.string.settings_group_account),
+                activity.getString(R.string.section_app)), headings)
+            activity.onBackPressedDispatcher.onBackPressed()
+            assertNull(content().findViewById<View>(R.id.account_header_name))
+            assertNotNull(content().findViewById<View>(R.id.more_group_entries))
+        }
+    }
+
+    @Test
     fun demoProfileCardShowsTheStudentAndHidesEmptyLines() {
         assertTrue(rule.activity.packageName.endsWith(".qa"))
         main {

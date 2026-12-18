@@ -57,12 +57,22 @@ class PlatonLoginActivity : AppCompatActivity() {
                 @Suppress("DEPRECATION")
                 savePassword = false
             }
+            var mainFrameError = false
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     !allowed(request.url.scheme, request.url.host)
 
                 override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                    mainFrameError = false
                     loadBar.visibility = View.VISIBLE
+                }
+
+                override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                    if (request.isForMainFrame) mainFrameError = true
+                }
+
+                override fun onReceivedHttpError(view: WebView, request: android.webkit.WebResourceRequest, errorResponse: android.webkit.WebResourceResponse) {
+                    if (request.isForMainFrame && errorResponse.statusCode >= 400) mainFrameError = true
                 }
 
                 /** Without this the app process dies together with a crashed or reclaimed renderer. */
@@ -78,8 +88,9 @@ class PlatonLoginActivity : AppCompatActivity() {
                 override fun onPageFinished(view: WebView, url: String?) {
                     loadBar.visibility = View.GONE
                     CookieManager.getInstance().flush()
-                    if (signedIn(url)) done()
-                    else if (!casTried && isPlatonLoginForm(url)) {
+                    val hasCookies = !url.isNullOrEmpty() && !CookieManager.getInstance().getCookie(url).isNullOrEmpty()
+                    if (!mainFrameError && signedIn(url) && hasCookies) done()
+                    else if (!mainFrameError && !casTried && isPlatonLoginForm(url)) {
                         // Not signed in: go straight to the university (CAS / Microsoft) sign-in, once.
                         casTried = true
                         view.loadUrl(CAS_LOGIN)

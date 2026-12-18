@@ -3,6 +3,7 @@ package pl.vistula.checker
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -20,16 +21,17 @@ import pl.vistula.checker.widget.TodayScheduleWidget
 class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val context = applicationContext
+        val manual = inputData.getBoolean(KEY_MANUAL, false)
         var failure: Exception? = null
         try {
-            Repository(context).syncAndNotify(false, Consumer {})
+            Repository(context).syncAndNotify(manual, Consumer {})
         } catch (e: Exception) {
             failure = e
         }
         // The steps below do not need a fresh USOS snapshot: Platon is another server, and reminders and widgets
         // work from saved data. A failed USOS sync must not silence them.
-        step("tasks") { TaskDeadlineReminder.notifyIfDue(context, Repository(context).read().optJSONArray("tasks")) }
         step("platon") { PlatonRunner.runInBackground(context) }
+        step("deadlines") { DeadlineReminders.check(context) }
         step("reminders") { ClassReminderReceiver.scheduleNext(context) }
         step("widgets") {
             TodayScheduleWidget.updateAll(context)
@@ -49,6 +51,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
     companion object {
         const val NAME: String = "usos_periodic_sync"
+        private const val KEY_MANUAL: String = "manual"
 
         /**
          * Retry only what can heal within minutes: network failures and API answers marked retryable. A cooldown,
@@ -85,6 +88,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         fun refreshFromWidget(context: Context) {
             val work = OneTimeWorkRequest.Builder(SyncWorker::class.java)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setInputData(Data.Builder().putBoolean(KEY_MANUAL, true).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork("usos_widget_sync", ExistingWorkPolicy.KEEP, work)

@@ -21,7 +21,7 @@
             android:layout_height="20dp"
             android:src="@drawable/ic_notification"
             android:tint="@color/app_accent"
-            android:contentDescription="@string/background_check" />
+            android:contentDescription="@null" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -50,12 +50,13 @@
 
         <ImageButton
             android:id="@+id/widget_refresh_button"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="12dp"
             android:background="@null"
             android:src="@drawable/ic_refresh"
             android:tint="@color/app_accent"
-            android:contentDescription="@string/loading" />
+            android:contentDescription="@string/btn_refresh" />
     </LinearLayout>
 
     <!-- Subtitle / Active Term -->
@@ -103,8 +104,10 @@
 
             <TextView
                 android:id="@+id/widget_lesson_time"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
                 android:gravity="end"
                 android:text="@string/widget_placeholder"
                 tools:text="09:00 – 10:30"

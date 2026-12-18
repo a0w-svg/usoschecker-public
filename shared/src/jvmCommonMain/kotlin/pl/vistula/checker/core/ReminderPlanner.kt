@@ -10,7 +10,17 @@ object ReminderPlanner {
 
     @JvmStatic
     fun next(snapshot: Snapshot, delivered: Set<String>, now: Instant): LessonTime? {
-        for (lesson in LessonTime.sorted(snapshot.records.values)) {
+        val valid = ArrayList<LessonTime>()
+        for (r in snapshot.records.values) {
+            if (r.kind != "plan") continue
+            try {
+                valid.add(LessonTime.of(r))
+            } catch (_: Exception) {
+                // Skip malformed plan rows so one bad entry cannot disable reminders.
+            }
+        }
+        valid.sortWith(Comparator.comparing<LessonTime, Instant> { it.start.toInstant() }.thenComparing { it.record.id })
+        for (lesson in valid) {
             if (!lesson.tentative() && lesson.start.toInstant().isAfter(now) && !delivered.contains(key(lesson))) {
                 return lesson
             }

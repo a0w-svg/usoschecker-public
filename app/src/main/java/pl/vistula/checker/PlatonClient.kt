@@ -41,18 +41,21 @@ object PlatonClient {
     @Throws(Exception::class)
     fun fetch(address: String, form: Map<String, String>? = null): Page {
         var current = PlatonLinks.normalize(address)
-        repeat(MAX_REDIRECTS + 1) {
-            val cookie = CookieManager.getInstance().getCookie(current)
+        val cookieManager = CookieManager.getInstance()
+        repeat(MAX_REDIRECTS + 1) { hopIndex ->
+            val cookie = cookieManager.getCookie(current)
             if (cookie.isNullOrEmpty()) throw SessionExpiredException()
-            val connection = URL(current).openConnection() as HttpURLConnection
+            val connection = URI.create(current).toURL().openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
+                connection.useCaches = false
+                connection.setRequestProperty("Cache-Control", "no-store")
                 connection.connectTimeout = 8_000
                 connection.readTimeout = 12_000
                 connection.setRequestProperty("Cookie", cookie)
                 connection.setRequestProperty("Accept", "text/html")
                 connection.setRequestProperty("User-Agent", "VistulaChecker/" + BuildConfig.VERSION_NAME)
-                if (form != null && current == PlatonLinks.normalize(address)) {
+                if (form != null && hopIndex == 0) {
                     // Platon list pages are loaded with a form POST; the body is never logged.
                     val body = OAuth.query(form).toByteArray(Charsets.UTF_8)
                     connection.requestMethod = "POST"
@@ -63,6 +66,16 @@ object PlatonClient {
                     connection.outputStream.use { it.write(body) }
                 }
                 val code = connection.responseCode
+                val setCookies = connection.headerFields?.entries
+                    ?.filter { it.key.equals("Set-Cookie", ignoreCase = true) }
+                    ?.flatMap { it.value.orEmpty() }
+                    .orEmpty()
+                if (setCookies.isNotEmpty()) {
+                    for (header in setCookies) {
+                        cookieManager.setCookie(current, header)
+                    }
+                    cookieManager.flush()
+                }
                 if (code in 300..399) {
                     current = nextHop(current, connection.getHeaderField("Location"))
                     return@repeat

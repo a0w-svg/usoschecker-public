@@ -1,7 +1,3 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pl">
-<string name="dashboard_plan">Plan</string>
-    <string name="dashboard_grades">Oceny</string>
-    <string name="dashboard_tasks">Zadania</string>
-    <string name="dashboard_news">Aktualności</string>
 <string name="dashboard_no_data">Brak zapisanych danych. Połącz konto i odśwież lub uruchom demo.</string>
 </resources>

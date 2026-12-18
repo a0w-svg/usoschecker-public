@@ -18,23 +18,36 @@ public final class BootReceiver extends BroadcastReceiver {
         if (context == null || intent == null || intent.getData() != null) return;
         // Neither system broadcast in the manifest carries a data URI.
         final String action = intent.getAction();
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action)
-                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
-            rearm(context);
+        final boolean replaced = Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action) || replaced) {
+            rearm(context, replaced);
         }
     }
 
-    private void rearm(Context context) {
+    private void rearm(Context context, boolean replaced) {
         final Context app = context.getApplicationContext();
         final PendingResult pending = goAsync();
+        if (pending == null) {
+            rearmWork(app, replaced);
+            return;
+        }
         EXECUTOR.execute(() -> {
             try {
-                ClassReminderReceiver.scheduleNext(app);
-            } catch (Exception e) {
-                Diagnostics.swallowed("BootReceiver", e);
+                rearmWork(app, replaced);
             } finally {
                 pending.finish();
             }
         });
+    }
+
+    private static void rearmWork(Context app, boolean replaced) {
+        try {
+            ClassReminderReceiver.scheduleNext(app);
+            if (replaced) {
+                ReleaseUpdates.notifyAvailable(app, ReleaseUpdates.cached(app));
+            }
+        } catch (Exception e) {
+            Diagnostics.swallowed("BootReceiver", e);
+        }
     }
 }

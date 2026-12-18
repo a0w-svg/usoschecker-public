@@ -24,6 +24,8 @@ import org.json.JSONObject
 import pl.vistula.checker.BuildConfig
 import pl.vistula.checker.ClassReminderReceiver
 import pl.vistula.checker.MainActivity
+import pl.vistula.checker.DeadlineReminders
+import pl.vistula.checker.DeadlineWorker
 import pl.vistula.checker.NotificationHelper
 import pl.vistula.checker.R
 import pl.vistula.checker.UsosClient
@@ -70,20 +72,15 @@ class AccountScreenController private constructor() {
         ) {
             ToolScreenUi.header(activity, content, R.string.nav_account, null)
             val pages = SettingsPages(activity, content)
-            if (!demo) UiHelper.note(activity, content, activity.getString(when {
-                state.optBoolean("authorizationError") -> R.string.account_session_expired
-                state.optString("token").isNotEmpty() -> R.string.settings_connected
-                else -> R.string.settings_disconnected
-            }), Tone.MUTED)
-            val campus = pages.page("settings.campus", R.string.campus_affiliation_title)
-            CampusSettingsController.render(activity, campus, if (demo) activity.serviceAccountState() else state)
-            val appearance = pages.page("settings.appearance", R.string.settings_personalization)
-            if (demo) {
-                content.addView(UiHelper.button(activity, activity.getString(R.string.btn_end_demo), { listener.onEndDemo() }, true))
-                content.addView(UiHelper.button(activity, activity.getString(R.string.btn_simulate_changes), { activity.sync() }, false))
+            val connected = !demo && state.optString("token").isNotEmpty()
+            if (!demo && !(connected && state.optBoolean("authorizationError"))) {
+                val status = if (connected) R.string.settings_connected else R.string.settings_disconnected
+                UiHelper.note(activity, content, activity.getString(status), Tone.MUTED)
             }
-
-            val connected = state.optString("token").isNotEmpty()
+            val accountState = if (demo) activity.serviceAccountState() else state
+            val campus = pages.page("settings.campus", R.string.campus_affiliation_title)
+            CampusSettingsController.render(activity, campus, accountState)
+            val appearance = pages.page("settings.appearance", R.string.settings_personalization)
             appearance.addView(
                 UiHelper.actionRow(
                     activity,
@@ -123,14 +120,14 @@ class AccountScreenController private constructor() {
                 head.findViewById<TextView>(R.id.account_header_name).text = userName
                 head.findViewById<TextView>(R.id.account_header_detail).apply {
                     val detail = listOf(
-                        activity.getString(if (pl.vistula.checker.core.AccountRole.lecturer(state)) R.string.lecturer_title else R.string.student_card_badge),
+                        activity.getString(if (pl.vistula.checker.core.AccountRole.lecturer(accountState)) R.string.lecturer_title else R.string.student_card_badge),
                         if (studentNr.isEmpty()) "" else activity.getString(R.string.cards_student_number, studentNr)
                     ).filter { it.isNotEmpty() }.joinToString(" · ")
                     text = detail
                 }
                 head.contentDescription = userName
-                pages.header(head)
-                bindProfile(activity, profile, state, snapshot, demo, userName, studentNr, email, program, stage, admission)
+                content.addView(head)
+                bindProfile(activity, profile, accountState, snapshot, demo, userName, studentNr, email, program, stage, admission)
             }
 
             profileBody?.let { profile ->
@@ -276,9 +273,8 @@ class AccountScreenController private constructor() {
                     )
                 )
             } else if (!demo) {
-                val box = pages.page("settings.connection", R.string.connect_usos_title, true)
+                val box = pages.page("settings.connection", R.string.connect_usos_title)
                 renderConnection(activity, box, state, detectedPin, listener)
-                content.addView(UiHelper.button(activity, activity.getString(R.string.btn_start_demo), { listener.onStartDemo() }, false))
             }
 
             if (!demo) renderPermissions(activity, pages.page("settings.access", R.string.settings_access), state, listener)
@@ -295,7 +291,15 @@ class AccountScreenController private constructor() {
                 )
             )
             AppInfo.render(activity, about)
-            pages.finish(if (!connected && state.optString("requestToken").isNotEmpty()) "settings.connection" else null)
+            val pendingLogin = !demo && !connected && state.optString("requestToken").isNotEmpty()
+            pages.finish(if (pendingLogin) "settings.connection" else null) {
+                if (demo) {
+                    content.addView(UiHelper.button(activity, activity.getString(R.string.btn_simulate_changes), { activity.sync() }, false))
+                    content.addView(UiHelper.button(activity, activity.getString(R.string.btn_end_demo), { listener.onEndDemo() }, true))
+                } else if (!connected) {
+                    content.addView(UiHelper.button(activity, activity.getString(R.string.btn_start_demo), { listener.onStartDemo() }, false))
+                }
+            }
         }
 
         /** Notification status, test button and class reminders (`view_account_notifications`). */
@@ -308,8 +312,12 @@ class AccountScreenController private constructor() {
             }
             view.findViewById<View>(R.id.notif_settings).setOnClickListener { listener.onRequestNotifications() }
             view.findViewById<View>(R.id.notif_test).setOnClickListener {
-                NotificationHelper.sendTestNotification(activity)
-                Toast.makeText(activity, R.string.account_toast_test_notif_sent, Toast.LENGTH_SHORT).show()
+                val message = if (NotificationHelper.sendTestNotification(activity)) {
+                    R.string.account_toast_test_notif_sent
+                } else {
+                    R.string.settings_test_not_sent
+                }
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
             }
 
             val prefs = activity.getSharedPreferences("student_tools", Context.MODE_PRIVATE)
@@ -336,8 +344,11 @@ class AccountScreenController private constructor() {
                 prefs.edit { putBoolean(ClassReminderReceiver.PREF_REMINDERS_ENABLED, checked) }
                 if (checked) {
                     ClassReminderReceiver.scheduleNext(activity)
-                    if (!ClassReminderReceiver.canNotify(activity)) listener.onRequestNotifications()
-                    Toast.makeText(activity, R.string.account_toast_reminders_enabled, Toast.LENGTH_SHORT).show()
+                    if (ClassReminderReceiver.canNotify(activity)) {
+                        Toast.makeText(activity, R.string.account_toast_reminders_enabled, Toast.LENGTH_SHORT).show()
+                    } else {
+                        listener.onRequestNotifications()
+                    }
                 } else {
                     ClassReminderReceiver.cancel(activity)
                     Toast.makeText(activity, R.string.account_toast_reminders_disabled, Toast.LENGTH_SHORT).show()
@@ -345,6 +356,20 @@ class AccountScreenController private constructor() {
                 showDetail(checked)
             }
             page.addView(view)
+            for (kind in DeadlineReminders.Kind.entries) {
+                val label = when (kind) {
+                    DeadlineReminders.Kind.TASKS -> R.string.settings_task_deadlines
+                    DeadlineReminders.Kind.PAYMENTS -> R.string.settings_payment_deadlines
+                }
+                val toggle = UiHelper.switchRow(activity, page, activity.getString(label), prefs.getBoolean(kind.key, true))
+                toggle.setOnCheckedChangeListener { _, enabled ->
+                    prefs.edit { putBoolean(kind.key, enabled) }
+                    if (enabled && !ClassReminderReceiver.canNotify(activity)) listener.onRequestNotifications()
+                    if (!enabled) NotificationManagerCompat.from(activity).cancel(kind.id)
+                    DeadlineWorker.refresh(activity)
+                }
+            }
+            UiHelper.note(activity, page, activity.getString(R.string.settings_deadline_hint), Tone.MUTED)
         }
 
         private fun renderWidgets(activity: MainActivity, page: LinearLayout) {

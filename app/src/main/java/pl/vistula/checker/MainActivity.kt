@@ -192,6 +192,7 @@ class MainActivity : AppCompatActivity() {
         Appearance.apply(this)
         super.onCreate(bundle)
         ReleaseUpdateWorker.schedule(applicationContext)
+        DeadlineWorker.schedule(applicationContext)
         pendingFiles = ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -501,7 +502,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 10) io.execute { ClassReminderReceiver.scheduleNext(applicationContext) }
+        if (requestCode == 10) {
+            io.execute { ClassReminderReceiver.scheduleNext(applicationContext) }
+            DeadlineWorker.refresh(applicationContext)
+        }
         if (requestCode == 11) ReleaseUpdateWorker.schedule(applicationContext)
     }
 
@@ -558,18 +562,15 @@ class MainActivity : AppCompatActivity() {
             val section = targetSections.firstOrNull()
             if (target == Tabs.NEWS && !connected() && CampusAffiliation.selected(state).isEmpty()) return
             val services = studentServices()
-            val mobile = services.optJSONObject("mcard")
-            // An upgraded installation may have a recent mobile-card cache but no physical-card entry yet.
-            val physicalCardsMissing = section == "cards" && services.optJSONObject("physicalCards") == null &&
-                mobile != null && mobile.optLong("fetchedAt") > 0 && mobile.optString("error").isEmpty() &&
-                StudentServices.hasScope(state.optString("scopes"), "cards") && state.optLong("retryAt") <= System.currentTimeMillis()
-            val optionalScopes = setOf("news", "teaching", "lecturerGroups", "lecturerMeetings", "lecturerAttendance", "lecturerReports", "staffDirectory", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications", "theses")
             val staleSections = targetSections.filter { candidate ->
-                val allowed = candidate in optionalScopes ||
+                val allowed = StudentServiceLoader.isScopeOptional(candidate) ||
                     StudentServices.hasScope(state.optString("scopes"), StudentServiceLoader.requiredScope(candidate))
-                val cacheKey = if (candidate == "cards") "mcard" else candidate
-                allowed && (physicalCardsMissing && candidate == "cards" ||
-                    System.currentTimeMillis() - (services.optJSONObject(cacheKey)?.optLong("attemptAt") ?: 0L) > 15 * 60_000L)
+                if (candidate == "cards" && (state.optBoolean("authorizationError") ||
+                        state.optLong("retryAt") > System.currentTimeMillis())) return@filter false
+                val keys = if (candidate == "cards") listOf("mcard", "physicalCards") else listOf(candidate)
+                allowed && keys.any { key ->
+                    System.currentTimeMillis() - (services.optJSONObject(key)?.optLong("attemptAt") ?: 0L) > 15 * 60_000L
+                }
             }
             if (section != null && (section == "news" || connected()) && staleSections.isNotEmpty()) {
                 refreshStudentServices(*staleSections.toTypedArray())
@@ -1149,8 +1150,7 @@ class MainActivity : AppCompatActivity() {
             }
             // Mapped scope for optional student and lecturer services
             val scope = StudentServiceLoader.requiredScope(section)
-            val scopeOptional = setOf("news", "usosNews", "affiliation", "teaching", "lecturerGroups", "lecturerMeetings", "lecturerAttendance", "lecturerReports", "staffDirectory", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications")
-            if (sections.size == 1 && section !in scopeOptional && !StudentServices.hasScope(state.optString("scopes"), scope)) {
+            if (sections.size == 1 && !StudentServiceLoader.isScopeOptional(section) && !StudentServices.hasScope(state.optString("scopes"), scope)) {
                 error(getString(R.string.services_scope_required, scope))
                 return
             }
@@ -1161,14 +1161,16 @@ class MainActivity : AppCompatActivity() {
                     repository.read().optJSONObject("studentServices")?.optJSONObject("affiliation") == null) {
                     StudentServiceLoader.refresh(repository, "affiliation")
                 }
-                val scopeOptional = setOf("news", "usosNews", "affiliation", "teaching", "lecturerGroups", "lecturerMeetings", "lecturerAttendance", "lecturerReports", "staffDirectory", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications")
                 for (sec in sections) {
                     val secScope = StudentServiceLoader.requiredScope(sec)
-                    if (sec in scopeOptional || StudentServices.hasScope(state.optString("scopes"), secScope)) {
+                    if (StudentServiceLoader.isScopeOptional(sec) || StudentServices.hasScope(state.optString("scopes"), secScope)) {
                         try {
                             StudentServiceLoader.refresh(repository, sec)
-                        } catch (_: Exception) {
-                            // Ensure remaining sections in batch are loaded so all tables receive data
+                        } catch (e: VaultUnreadableException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Diagnostics.swallowed("MainActivity/services", e)
+                            if (sections.size == 1) throw e
                         }
                     }
                 }
@@ -1177,6 +1179,7 @@ class MainActivity : AppCompatActivity() {
             { result ->
                 state = result
                 render()
+                if ("payments" in sections) DeadlineWorker.refresh(applicationContext)
                 if (section == "affiliation" && tab == Tabs.NEWS && CampusAffiliation.selected(state).isNotEmpty()) refreshStudentServices("news")
             }
         )
@@ -1574,6 +1577,7 @@ class MainActivity : AppCompatActivity() {
                 },
                 { result ->
                     state = result.state
+                    DeadlineWorker.refresh(applicationContext)
                     render()
                     scroll.post { scroll.scrollTo(0, position) }
                     val message = when {

@@ -1,7 +1,3 @@
 <resources>
-<string name="dashboard_plan">Plan</string>
-    <string name="dashboard_grades">Grades</string>
-    <string name="dashboard_tasks">Tasks</string>
-    <string name="dashboard_news">News</string>
 <string name="dashboard_no_data">No saved data. Connect your account and refresh, or try demo.</string>
 </resources>

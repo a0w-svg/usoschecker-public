@@ -684,12 +684,18 @@ class UsosClient @JvmOverloads constructor(
         loadGrades(snapshot, editions, terms, points)
         // Keep previously resolved labels for unchanged course units.
         for ((language, variant) in snapshot.localized + ("pl" to snapshot)) {
-            val old = previousSnapshot?.forLanguage(language) ?: continue
+            val old = previousSnapshot?.forLanguage(language)
             for (record in variant.records.values) {
                 if (record.kind != "ocena") continue
-                val prior = old.records[record.id] ?: continue
-                if (prior.optMeta("unitId") != record.optMeta("unitId")) continue
-                for (key in listOf("classType", "classTypeSource", "classTypeCanonical")) {
+                val prior = old?.records?.get(record.id)
+                val author = record.optMeta("modificationAuthor")
+                if (author.isNotBlank()) {
+                    val authorName = knownLecturers[author]
+                        ?: prior?.takeIf { it.optMeta("modificationAuthor") == author }?.optMeta("modificationAuthorName")
+                    if (!authorName.isNullOrBlank()) record.metadata.put("modificationAuthorName", authorName)
+                }
+                if (prior == null || prior.optMeta("unitId") != record.optMeta("unitId")) continue
+                for (key in listOf("classType", "classTypeSource", "classTypeCanonical", "classTypeId", "unitData")) {
                     if (!record.metadata.has(key) && prior.metadata.has(key)) record.metadata.put(key, prior.metadata.get(key))
                 }
             }

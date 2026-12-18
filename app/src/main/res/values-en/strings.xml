@@ -54,11 +54,9 @@ Parameters preserved. Fix them or retry the request.</string>
     <string name="btn_start_demo">Start demo mode</string>
     <string name="btn_clear_search">Clear search</string>
     <string name="btn_add_task">Add task</string>
-    <string name="btn_open_plan">Open schedule</string>
     <string name="btn_class_details">Class details</string>
     <string name="btn_more_options">More options</string>
 <string name="classes_ongoing">HAPPENING NOW</string>
-<string name="classes_no_upcoming">No upcoming classes in saved schedule</string>
     <string name="academic_calendar_title">ACADEMIC CALENDAR</string>
     <string name="deadlines_upcoming">Upcoming deadlines</string>
 <string name="monitoring_last_success">Last successful check</string>
@@ -71,7 +69,6 @@ Parameters preserved. Fix them or retry the request.</string>
 <string name="grades_no_data">No data downloaded</string>
     <string name="grades_no_match">No matching data</string>
     <string name="grades_tests_heading">Tests &amp; quizzes</string>
-    <string name="refresh_grades_only">Refresh grades only</string>
     <string name="grades_updated">Grades updated</string>
     <string name="grades_refresh">Refresh grades</string>
 <string name="schedule_warsaw_zone">Times in Warsaw timezone</string>
@@ -370,7 +367,6 @@ Saturday – Sunday (sessions): 08:30 – 15:30</string>
     <string name="payment_status_to_pay">To pay</string>
     <string name="payment_clipboard_label">USOS payment account</string>
     <string name="toast_cant_open_browser">Cannot open link in browser</string>
-<string name="home_schedule_empty_hint">Check agenda or load further range.</string>
     <string name="home_open_tasks">Open tasks</string>
     <string name="home_next_retry">Next retry after %1$s</string>
     <string name="history_btn_details">Change details</string>

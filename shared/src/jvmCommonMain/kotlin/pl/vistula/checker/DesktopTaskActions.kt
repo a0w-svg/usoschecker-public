@@ -25,7 +25,9 @@ object DesktopTaskActions {
             val row = rows.getJSONObject(i)
             if (!same(row, target)) continue
             if (row.optString("id").isEmpty()) row.put("id", UUID.randomUUID().toString())
-            row.put("done", !target.optBoolean("done"))
+            val nextDone = !target.optBoolean("done")
+            row.put("done", nextDone)
+            row.put("progress", if (nextDone) 100 else 0)
             return rows
         }
         return rows

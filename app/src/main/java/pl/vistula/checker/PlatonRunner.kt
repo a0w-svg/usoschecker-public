@@ -58,13 +58,18 @@ object PlatonRunner {
 
     /** Signs out of Platon on this device: forgets the linked page, flags and the in-app browser's cookies. */
     fun forget(context: Context) {
-        StudentPrefs(context).forgetPlaton()
-        try {
-            android.webkit.CookieManager.getInstance().apply {
-                removeAllCookies(null)
-                flush()
+        exclusive(wait = true) {
+            StudentPrefs(context).forgetPlaton()
+            try {
+                val cookies = android.webkit.CookieManager.getInstance()
+                cookies.removeAllCookies {
+                    try {
+                        cookies.flush()
+                    } catch (ignored: Exception) {
+                    }
+                }
+            } catch (ignored: Exception) {
             }
-        } catch (ignored: Exception) {
         }
     }
 
@@ -77,12 +82,23 @@ object PlatonRunner {
         // Skip when the student's own sync is already running; the next periodic run will catch up.
         exclusive(wait = false) {
             try {
-                val known = PlatonState.knownDeadlines(Repository(context).read().optJSONArray(StateKeys.TASKS))
+                val repo = Repository(context)
+                val before = repo.read()
+                val token = before.optString("token")
+                if (token.isEmpty() || token == "demo") return@exclusive
+                val session = repo.editSession(before)
+                val known = PlatonState.knownDeadlines(before.optJSONArray(StateKeys.TASKS))
                 val crawled = crawlRenewing(context, source, known)
+                if (!prefs.platonSyncEnabled || prefs.platonSource != source) return@exclusive
                 if (crawled.tasks.isEmpty() && crawled.courses.isEmpty() && crawled.messages.isEmpty()) return@exclusive
                 var summary: PlatonState.Summary? = null
                 val now = System.currentTimeMillis()
-                Repository(context).update { s -> summary = PlatonState.apply(s, crawled, now) }
+                try {
+                    repo.update(session) { s -> summary = PlatonState.apply(s, crawled, now) }
+                } catch (_: IllegalStateException) {
+                    // Account changed or disconnected while crawl was in flight; discard stale result.
+                    return@exclusive
+                }
                 prefs.platonSyncedAt = now
                 prefs.platonLastError = null
                 summary?.let { notify(context, it.only(prefs.platonNotifyTasks, prefs.platonNotifyGrades, prefs.platonNotifyMessages)) }

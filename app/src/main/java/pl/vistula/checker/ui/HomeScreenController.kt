@@ -41,12 +41,10 @@ class HomeScreenController private constructor() {
         ) {
             val snapshot = d.optJSONObject("snapshot")?.let { Snapshot.from(it) }
             val lessons = LessonTime.sorted(snapshot?.records?.values ?: emptyList())
-            renderWeek(activity, content, snapshot, lessons)
+            renderWeek(activity, content, snapshot, lessons, if (demo) null else state.optJSONArray("platonMessages"))
             renderFocus(activity, content, snapshot, lessons, onLessonDetails)
             if (!demo) ApiStatusUi.renderSyncHealth(activity, content, state, demo) { activity.sync() }
             renderDeadlinesPreview(activity, content, if (demo) demoTasks else state.optJSONArray("tasks"), if (demo) null else state.optJSONObject("studentServices"))
-            if (!demo) renderPlatonUnread(activity, content, state)
-            renderShortcuts(activity, content)
             snapshot ?: return
             renderPaymentsAlert(activity, content, snapshot)
             renderConflictAlert(activity, content, snapshot)
@@ -73,17 +71,6 @@ class HomeScreenController private constructor() {
             activity.setCalendarQuery("")
             activity.setCalendarMode("day")
             activity.openScheduleDate(day.toString())
-        }
-
-        private fun renderShortcuts(activity: MainActivity, content: LinearLayout) {
-            val view = inflate(activity, R.layout.view_home_shortcuts, content) as android.widget.GridLayout
-            val config = activity.resources.configuration
-            if (config.screenWidthDp < 360 * config.fontScale) view.columnCount = 2
-            view.findViewById<View>(R.id.home_open_schedule).setOnClickListener { openDay(activity, LocalDate.now(UsosClient.ZONE)) }
-            view.findViewById<View>(R.id.home_open_grades).setOnClickListener { activity.navigate(Tabs.GRADES) }
-            view.findViewById<View>(R.id.home_open_tasks).setOnClickListener { activity.navigate(Tabs.TASKS) }
-            view.findViewById<View>(R.id.home_open_news).setOnClickListener { activity.navigate(Tabs.NEWS) }
-            content.addView(view)
         }
 
         private fun tint(activity: MainActivity, view: View, color: Int) {
@@ -146,17 +133,34 @@ class HomeScreenController private constructor() {
             lessons: List<LessonTime>, details: Consumer<LessonTime>
         ) {
             val now = Instant.now()
-            val today = LocalDate.now(UsosClient.ZONE)
-            val current = lessons.filter { !it.tentative() && it.current(now) }
-            val focus = current.firstOrNull() ?: lessons.firstOrNull { it.start.toInstant().isAfter(now) }
+            val today = now.atZone(UsosClient.ZONE).toLocalDate()
+            val remaining = lessons.filter { it.intersects(today) && it.end.toInstant().isAfter(now) }
+            val focus = remaining.firstOrNull { !it.tentative() && it.current(now) }
+            if (focus != null || snapshot == null) {
+                renderCurrentOrConnect(activity, parent, focus, now, details)
+            }
 
+            val rest = remaining.filter { it !== focus }
+            if (rest.isEmpty()) return
+            val title = if (rest.any { it.current(now) }) R.string.design_today else R.string.design_later_today
+            sectionLink(activity, parent, title) { openDay(activity, today) }
+            val box = UiHelper.card(activity, parent)
+            rest.forEachIndexed { index, lesson ->
+                if (index > 0) UiHelper.trayDivider(activity, box)
+                box.addView(lessonRow(activity, box, lesson, details))
+            }
+        }
+
+        private fun renderCurrentOrConnect(
+            activity: MainActivity, parent: LinearLayout, focus: LessonTime?, now: Instant, details: Consumer<LessonTime>
+        ) {
             val view = inflate(activity, R.layout.view_home_focus, parent)
             parent.addView(view)
-            view.findViewById<TextView>(R.id.home_caption).setText(if (current.isNotEmpty()) R.string.classes_ongoing else R.string.design_next_class)
             view.findViewById<TextView>(R.id.home_title).text =
-                focus?.record?.title ?: activity.getString(if (snapshot == null) R.string.dashboard_no_data else R.string.classes_no_upcoming)
-
+                focus?.record?.title ?: activity.getString(R.string.dashboard_no_data)
+            val caption = view.findViewById<TextView>(R.id.home_caption)
             if (focus != null) {
+                caption.setText(R.string.classes_ongoing)
                 bindFocusLesson(activity, view, focus, now)
                 view.findViewById<View>(R.id.home_hero).apply {
                     isClickable = true
@@ -164,33 +168,16 @@ class HomeScreenController private constructor() {
                     setOnClickListener { details.accept(focus) }
                 }
             } else {
+                caption.visibility = View.GONE
                 view.findViewById<TextView>(R.id.home_hint).apply {
-                    setText(if (snapshot == null) R.string.refresh_offline else R.string.home_schedule_empty_hint)
+                    setText(R.string.refresh_offline)
                     visibility = View.VISIBLE
                 }
                 view.findViewById<MaterialButton>(R.id.home_focus_action).apply {
-                    setText(if (snapshot == null) R.string.btn_connect else R.string.btn_open_plan)
+                    setText(R.string.btn_connect)
                     visibility = View.VISIBLE
-                    setOnClickListener { if (snapshot == null) activity.navigate(Tabs.ACCOUNT) else openDay(activity, today) }
+                    setOnClickListener { activity.navigate(Tabs.ACCOUNT) }
                 }
-            }
-
-            // Concurrent classes and tentative times stay visible, without a false countdown.
-            val focusDate = focus?.start?.toLocalDate() ?: today
-            val rest = lessons.filter { it !== focus && it.intersects(focusDate) && it.end.toInstant().isAfter(now) }
-            if (rest.isNotEmpty()) {
-                sectionLink(activity, parent, if (focusDate == today) R.string.design_later_today else R.string.design_later_that_day) { openDay(activity, focusDate) }
-                val box = UiHelper.card(activity, parent)
-                rest.forEachIndexed { index, lesson ->
-                    if (index > 0) UiHelper.trayDivider(activity, box)
-                    box.addView(lessonRow(activity, box, lesson, details))
-                }
-            }
-            val upcoming = lessons.firstOrNull { it.start.toInstant().isAfter(now) }
-            if (current.isNotEmpty() && upcoming != null && !upcoming.intersects(today)) {
-                sectionLink(activity, parent, R.string.design_next_class) { openDay(activity, upcoming.start.toLocalDate()) }
-                val nextBox = UiHelper.card(activity, parent)
-                nextBox.addView(lessonRow(activity, nextBox, upcoming, details, UiHelper.shortDate(upcoming.start.toLocalDate())))
             }
         }
 
@@ -223,43 +210,62 @@ class HomeScreenController private constructor() {
         }
 
         private fun lessonRow(
-            activity: MainActivity, parent: LinearLayout, lesson: LessonTime, details: Consumer<LessonTime>, date: String? = null
+            activity: MainActivity, parent: LinearLayout, lesson: LessonTime, details: Consumer<LessonTime>
         ): View {
             val row = inflate(activity, R.layout.item_home_lesson, parent)
             row.findViewById<TextView>(R.id.home_lesson_title).text = lesson.record.title
-            row.findViewById<TextView>(R.id.home_lesson_time).text = lessonText(activity).row(lesson, date)
+            row.findViewById<TextView>(R.id.home_lesson_time).text = lessonText(activity).row(lesson)
             row.setOnClickListener { details.accept(lesson) }
             return row
         }
 
-        private fun renderWeek(activity: MainActivity, parent: LinearLayout, snapshot: Snapshot?, lessons: List<LessonTime>) {
-            if (snapshot == null) return
+        private fun renderWeek(activity: MainActivity, parent: LinearLayout, snapshot: Snapshot?, lessons: List<LessonTime>, messages: JSONArray?) {
+            val unread = (0 until (messages?.length() ?: 0)).count { messages?.optJSONObject(it)?.optBoolean("unread") == true }
             val today = LocalDate.now(UsosClient.ZONE)
             val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-            val todayCount = lessons.count { it.intersects(today) && !it.tentative() }
             val headerRow = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setOnClickListener { openDay(activity, today) }
             }
             val heading = inflate(activity, R.layout.home_date, headerRow) as TextView
             val date = today.format(DateTimeFormatter.ofPattern("EEE, d MMM", Language.currentLocale(activity)))
+            heading.id = R.id.home_open_schedule
             heading.text = activity.getString(R.string.home_today_date, date)
             heading.setOnClickListener { openDay(activity, today) }
             headerRow.addView(heading, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = UiHelper.dp(activity, 8)
             })
-            val countPill = TextView(activity).apply {
-                text = activity.getString(R.string.design_class_count, todayCount)
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                fontFeatureSettings = "tnum"
-                setTextColor(activity.getColor(if (todayCount > 0) R.color.app_accent else R.color.app_muted))
-                setBackgroundResource(R.drawable.bg_home_status_pill)
-                setPadding(UiHelper.dp(activity, 10), UiHelper.dp(activity, 4), UiHelper.dp(activity, 10), UiHelper.dp(activity, 4))
+            val bell = inflate(activity, R.layout.home_platon_bell, headerRow) as MaterialButton
+            val news = activity.getString(R.string.tool_news_title)
+            val platon = when {
+                unread > 0 -> activity.getString(R.string.home_platon_unread, unread)
+                messages != null && messages.length() > 0 -> activity.getString(R.string.tasks_platon_messages_menu)
+                else -> null
             }
-            headerRow.addView(countPill)
+            if (unread > 0) {
+                bell.iconPadding = UiHelper.dp(activity, 4)
+                bell.text = if (unread > 99) "99+" else unread.toString()
+            }
+            bell.contentDescription = listOfNotNull(news, platon).joinToString(", ")
+            bell.setOnClickListener {
+                if (platon == null) {
+                    activity.navigate(Tabs.NEWS)
+                } else {
+                    val popup = android.widget.PopupMenu(activity, bell)
+                    popup.menu.add(news).setOnMenuItemClickListener {
+                        activity.navigate(Tabs.NEWS)
+                        true
+                    }
+                    popup.menu.add(platon).setOnMenuItemClickListener {
+                        activity.openPlatonMessages()
+                        true
+                    }
+                    popup.show()
+                }
+            }
+            headerRow.addView(bell)
             parent.addView(headerRow)
+            if (snapshot == null) return
             val weekFrame = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundResource(R.drawable.bg_card)
@@ -285,21 +291,6 @@ class HomeScreenController private constructor() {
                 result.add(Deadline(activity.getString(R.string.deadline_exam_registration, course), due) { activity.navigate(Tabs.ACADEMIC_EXTRAS) })
             }
             return result
-        }
-
-        /** One tappable line when the Platon inbox has unread messages (they include grade notices). */
-        private fun renderPlatonUnread(activity: MainActivity, content: LinearLayout, state: JSONObject) {
-            val rows = state.optJSONArray("platonMessages") ?: return
-            var unread = 0
-            for (i in 0 until rows.length()) if (rows.optJSONObject(i)?.optBoolean("unread") == true) unread++
-            if (unread == 0) return
-            val box = UiHelper.card(activity, content)
-            (box.layoutParams as? LinearLayout.LayoutParams)?.topMargin = UiHelper.dp(activity, 8)
-            val row = UiHelper.actionRow(activity, activity.getString(R.string.home_platon_unread, unread)) {
-                activity.openPlatonMessages()
-            }
-            row.setTextColor(activity.getColor(R.color.app_accent))
-            box.addView(row)
         }
 
         @Throws(JSONException::class)

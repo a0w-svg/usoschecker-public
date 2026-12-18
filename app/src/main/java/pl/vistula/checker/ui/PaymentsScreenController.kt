@@ -14,7 +14,7 @@ import pl.vistula.checker.R
 import pl.vistula.checker.ToolServiceData
 import pl.vistula.checker.core.PaymentAmounts
 import pl.vistula.checker.core.PaymentInfo
-import pl.vistula.checker.core.Snapshot
+import pl.vistula.checker.PaymentSource
 import pl.vistula.checker.core.StudentServices
 
 /**
@@ -44,13 +44,11 @@ class PaymentsScreenController private constructor() {
             }
             val entry = services.optJSONObject("payments") ?: JSONObject()
             val language = pl.vistula.checker.core.ApiLanguage.normalize(Language.currentLocale(activity).language)
-            val cached = entry.optJSONObject("data")?.optJSONObject(language)
-            val raw = d.optJSONObject("snapshot")
-            val useCache = cached != null && (raw == null || entry.optLong("fetchedAt") >= d.optLong("successAt"))
-            val payments = if (useCache) PaymentInfo.from(cached) else raw?.let { Snapshot.from(it).payments }
-            if (useCache || entry.optLong("attemptAt") > d.optLong("successAt")) {
+            val source = PaymentSource(d, entry, language)
+            val payments = source.payments
+            if (source.useCache || entry.optLong("attemptAt") > d.optLong("successAt")) {
                 StudentCardsController.status(activity, content, entry)
-            } else if (raw != null) {
+            } else if (d.optJSONObject("snapshot") != null) {
                 UiHelper.note(activity, content, activity.getString(R.string.payments_data_freshness,
                     UiHelper.timestamp(d.optLong("successAt"))), Tone.MUTED)
             }
@@ -217,13 +215,24 @@ class PaymentsScreenController private constructor() {
         private fun renderInstallment(activity: MainActivity, content: LinearLayout, inst: PaymentInfo.Installment) {
             val card = inflate(activity, R.layout.item_payment_card, content)
             val paid = inst.isPaid()
+            val cancelled = inst.isCancelled()
             val overdue = inst.isOverdue()
 
             card.findViewById<TextView>(R.id.payment_item_title).text = inst.name
             card.findViewById<TextView>(R.id.payment_item_status).apply {
                 text = installmentStatusLabel(activity, inst)
-                setTextColor(activity.getColor(if (paid) R.color.app_ink else if (overdue) R.color.app_error else R.color.app_warning))
-                setBackgroundResource(if (paid) R.drawable.bg_badge_success else if (overdue) R.drawable.bg_badge_error else R.drawable.bg_badge_warning)
+                setTextColor(activity.getColor(when {
+                    paid -> R.color.app_ink
+                    cancelled -> R.color.app_muted
+                    overdue -> R.color.app_error
+                    else -> R.color.app_warning
+                }))
+                setBackgroundResource(when {
+                    paid -> R.drawable.bg_badge_success
+                    cancelled -> R.drawable.bg_badge
+                    overdue -> R.drawable.bg_badge_error
+                    else -> R.drawable.bg_badge_warning
+                })
             }
             card.findViewById<TextView>(R.id.payment_item_amount).text = activity.getString(R.string.payments_amount, inst.amount, inst.currency)
             card.findViewById<TextView>(R.id.payment_item_deadline).apply {
@@ -294,7 +303,7 @@ class PaymentsScreenController private constructor() {
         }
 
         private fun renderPlan(activity: MainActivity, parent: LinearLayout, item: JSONObject, plan: JSONObject, language: String) {
-            val rows = plan.getJSONArray("installments")
+            val rows = plan.optJSONArray("installments") ?: return
             val description = (0 until rows.length()).joinToString("\n") { n ->
                 val row = rows.getJSONObject(n)
                 activity.getString(R.string.payments_plan_line,

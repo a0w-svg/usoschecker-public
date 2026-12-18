@@ -262,14 +262,18 @@ class NotificationHelper private constructor() {
         }
 
         @JvmStatic
-        fun sendTestNotification(context: Context) {
+        fun sendTestNotification(context: Context): Boolean {
             val textContext = pl.vistula.checker.ui.Language.localizedContext(context)
             if (Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
-                return
+                return false
             }
+            val notifications = NotificationManagerCompat.from(context)
+            if (!notifications.areNotificationsEnabled()) return false
             createChannels(context)
+            val channel = notifications.getNotificationChannel(CHANNEL_GRADES) ?: return false
+            if (channel.importance == NotificationManager.IMPORTANCE_NONE) return false
 
             val intent = Intent(context, MainActivity::class.java)
                 .putExtra("tab", 2)
@@ -295,9 +299,11 @@ class NotificationHelper private constructor() {
                 .setContentIntent(pending)
                 .addAction(R.drawable.ic_nav_grades, textContext.getString(R.string.notification_open_grades), pending)
 
-            try {
-                NotificationManagerCompat.from(context).notify(99, builder.build())
+            return try {
+                notifications.notify(99, builder.build())
+                true
             } catch (ignored: SecurityException) {
+                false
             }
         }
     }

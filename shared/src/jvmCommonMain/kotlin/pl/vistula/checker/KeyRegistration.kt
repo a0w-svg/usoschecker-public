@@ -72,7 +72,7 @@ object KeyRegistration {
                 ?.filter { it.key.equals("Set-Cookie", ignoreCase = true) }
                 ?.flatMap { it.value.orEmpty() }
                 .orEmpty()
-            return cookies.firstNotNullOfOrNull { Regex("""csrftoken=([^;\s]+)""").find(it)?.groupValues?.get(1) }.orEmpty()
+            return cookies.firstNotNullOfOrNull { CSRF_TOKEN.find(it)?.groupValues?.get(1) }.orEmpty()
         } finally {
             connection.disconnect()
         }
@@ -143,6 +143,7 @@ object KeyRegistration {
     }
 
     private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")
+    private val CSRF_TOKEN = Regex("""csrftoken=([A-Za-z0-9._-]{1,256})""")
 
     /** A cheap shape check before asking the server; USOSapps does the real validation. */
     @JvmStatic

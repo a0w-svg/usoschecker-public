@@ -41,8 +41,11 @@ class Vault(context: Context) : VaultStore {
     }
 
     private val cache: StateCache = CACHES.computeIfAbsent(storePath) { StateCache() }
+    private val sequence = SEQUENCES.computeIfAbsent(storePath) { java.util.concurrent.atomic.AtomicLong() }
 
-    override fun stamp(): Long = StateCache.stampOf(file.baseFile.lastModified(), file.baseFile.length())
+    override fun stamp(): Long =
+        StateCache.stampOf(file.baseFile.lastModified(), file.baseFile.length()) xor
+            (sequence.get() * 0x9E3779B97F4A7C15UL.toLong())
 
     @Throws(Exception::class)
     override fun read(): JSONObject {
@@ -92,6 +95,7 @@ class Vault(context: Context) : VaultStore {
             stream.write(cipher.iv)
             stream.write(encrypted)
             file.finishWrite(stream)
+            sequence.incrementAndGet()
         } catch (e: Exception) {
             file.failWrite(stream)
             cache.invalidate()
@@ -102,6 +106,7 @@ class Vault(context: Context) : VaultStore {
 
     override fun clear() {
         file.delete()
+        sequence.incrementAndGet()
         cache.invalidate()
         // The Keystore key stays: one alias serves every Vault directory of the app, so deleting it here would make
         // another store unreadable. Without the deleted file the key decrypts nothing.
@@ -113,6 +118,7 @@ class Vault(context: Context) : VaultStore {
 
         /** One cache per state directory, shared by every Vault instance in the process. */
         private val CACHES = java.util.concurrent.ConcurrentHashMap<String, StateCache>()
+        private val SEQUENCES = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
     }
 }
 

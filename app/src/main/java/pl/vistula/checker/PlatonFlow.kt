@@ -91,6 +91,9 @@ class PlatonFlow(private val host: FlowHost) {
                         }
                     }
                     outcome.found == 0 -> {
+                        host.state = fresh
+                        prefs.platonSyncedAt = System.currentTimeMillis()
+                        host.render()
                         if (!auto) Toast.makeText(activity, R.string.tasks_platon_none, Toast.LENGTH_LONG).show()
                     }
                     else -> {
@@ -123,6 +126,7 @@ class PlatonFlow(private val host: FlowHost) {
                         repository.update(session) { s ->
                             s.remove(StateKeys.PLATON_COURSES)
                             s.remove(StateKeys.PLATON_MESSAGES)
+                            s.remove(StateKeys.PLATON_SEMESTERS)
                         }
                         repository.read()
                     },

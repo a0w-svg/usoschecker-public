@@ -24,7 +24,7 @@ The filter excludes admin operations, writes and credential flows. Form coverage
 | `services/adm_documents/get_upo` | `adm_documents` | consumer:required, token:required | `adm_documents` | No | Yes | Documents | Yes | No | Form | Dedicated UI |
 | `services/adm_documents/receive` | `adm_documents` | consumer:required, token:optional | `adm_documents` | No | Yes | Documents | No | Student Write | Metadata | Dedicated UI |
 | `services/adm_documents/user_documents` | `adm_documents` | consumer:required, token:optional | `adm_documents` | No | Yes | Documents | Yes | No | Form | Dedicated UI |
-| `services/apiref/method` | `apiref` | consumer:optional, token:ignored | `none` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
+| `services/apiref/method` | `apiref` | consumer:optional, token:ignored | `none` | No | No | API Explorer | Yes | No | Named fixture | Catalog Explorer (Read) |
 | `services/apiref/method_index` | `apiref` | consumer:ignored, token:ignored | `none` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
 | `services/apiref/module` | `apiref` | consumer:ignored, token:ignored | `none` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
 | `services/apiref/scopes` | `apiref` | consumer:ignored, token:ignored | `none` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
@@ -443,7 +443,7 @@ The filter excludes admin operations, writes and credential flows. Form coverage
 | `services/oauth/access_token` | `oauth` | consumer:required, token:required | `none` | No | Yes | Account (OAuth) | No | No | Named fixture | Dedicated UI |
 | `services/oauth/authorize` | `oauth` | consumer:ignored, token:ignored | `none` | No | Yes | Account (OAuth) | No | No | Named fixture | Dedicated UI |
 | `services/oauth/proxy` | `oauth` | consumer:required, token:optional | `none` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/oauth/request_token` | `oauth` | consumer:required, token:ignored | `none` | No | Yes | Account (OAuth) | No | No | Metadata | Dedicated UI |
+| `services/oauth/request_token` | `oauth` | consumer:required, token:ignored | `none` | No | Yes | Account (OAuth) | No | No | Named fixture | Dedicated UI |
 | `services/oauth/revoke_consumer_key` | `oauth` | consumer:optional, token:ignored | `none` | No | No | API Explorer | No | No | Named fixture | Outside read filter |
 | `services/oauth/revoke_token` | `oauth` | consumer:required, token:required | `none` | No | No | API Explorer | No | No | Metadata | Outside read filter |
 | `services/oauth2/impersonated_token` | `oauth2` | consumer:required, token:optional | `none` | Yes | No | None (Admin-only) | No | No | Named fixture | Admin-only |

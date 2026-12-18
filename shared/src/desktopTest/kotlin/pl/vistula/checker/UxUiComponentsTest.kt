@@ -13,6 +13,7 @@ import pl.vistula.checker.ui.compose.DarkTokens
 import pl.vistula.checker.ui.compose.LightTokens
 import pl.vistula.checker.ui.compose.LightColors
 import pl.vistula.checker.ui.compose.OledColors
+import pl.vistula.checker.ui.compose.OledTokens
 import pl.vistula.checker.ui.compose.TimelineLanePlanner
 import pl.vistula.checker.ui.compose.UiStrings
 import pl.vistula.checker.ui.compose.VistulaContrast
@@ -21,7 +22,7 @@ import pl.vistula.checker.ui.compose.VistulaIcons
 class UxUiComponentsTest {
 
     @Test fun prototypeSecondaryTextKeepsContrastOnEveryReadingSurface() {
-        for (tokens in listOf(DarkTokens, LightTokens)) {
+        for (tokens in listOf(DarkTokens, LightTokens, OledTokens)) {
             for (text in listOf(tokens.text, tokens.muted, tokens.quiet)) {
                 for (surface in listOf(tokens.bg, tokens.surface, tokens.surface2)) {
                     assertTrue(VistulaContrast.contrastRatio(text, surface) >= 4.5)

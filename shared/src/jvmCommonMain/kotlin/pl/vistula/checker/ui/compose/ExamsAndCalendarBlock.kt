@@ -242,43 +242,38 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
         if (result.optBoolean("truncated")) QuietLine(tr("Pokazano pierwsze 100 wydarzeń.", "Showing the first 100 events.", "Показано перші 100 подій."))
     }
     calendarEvent?.let { (fallback, event) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StudentServices.localized(event.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
-                val dates = listOf(event.optString("start_date"), event.optString("end_date")).filter { it.isNotBlank() }
-                if (dates.isNotEmpty()) Text(dates.joinToString(" – "))
-                StudentServices.localized(event.opt("faculty_name"), language).takeIf { it.isNotBlank() }?.let { Text(tr("Wydział: ", "Faculty: ", "Факультет: ") + it) }
-                event.optString("type").takeIf { it.isNotBlank() }?.let { Text(tr("Typ: ", "Type: ", "Тип: ") + it) }
-                if (event.has("is_day_off")) Text(if (event.optBoolean("is_day_off")) tr("Dzień wolny", "Day off", "Вихідний") else tr("Nie jest dniem wolnym", "Not a day off", "Не є вихідним"))
-                OutlinedButton(onClick = { calendarEvent = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
-            }
+        VistulaCard {
+            Text(StudentServices.localized(event.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
+            val dates = listOf(event.optString("start_date"), event.optString("end_date")).filter { it.isNotBlank() }
+            if (dates.isNotEmpty()) Text(dates.joinToString(" – "))
+            StudentServices.localized(event.opt("faculty_name"), language).takeIf { it.isNotBlank() }?.let { Text(tr("Wydział: ", "Faculty: ", "Факультет: ") + it) }
+            event.optString("type").takeIf { it.isNotBlank() }?.let { Text(tr("Typ: ", "Type: ", "Тип: ") + it) }
+            if (event.has("is_day_off")) Text(if (event.optBoolean("is_day_off")) tr("Dzień wolny", "Day off", "Вихідний") else tr("Nie jest dniem wolnym", "Not a day off", "Не є вихідним"))
+            OutlinedButton(onClick = { calendarEvent = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
         }
     }
     selectedExam?.let { (fallback, detail) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StudentServices.localized(detail.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
-                StudentServices.localized(detail.opt("description"), language).takeIf { it.isNotBlank() }?.let { Text(it) }
-                val start = detail.optString("registration_start")
-                val end = detail.optString("registration_end")
-                if (start.isNotBlank() || end.isNotBlank()) Text(tr("Rejestracja: ", "Registration: ", "Реєстрація: ") + "${start.ifBlank { "—" }} – ${end.ifBlank { "—" }}")
-                val groups = detail.optJSONArray("groups") ?: JSONArray()
-                if (groups.length() == 0) Text(tr("Brak dostępnych informacji o grupach.", "No group details available.", "Інформація про групи недоступна."))
-                for (i in 0 until groups.length()) {
-                    val group = groups.optJSONObject(i) ?: continue
-                    val span = LecturerServices.lessonSpan(group.optString("exam_start"), group.optString("exam_end"), language)
-                    val parts = listOf(group.optString("number").takeIf { it.isNotBlank() }?.let { tr("Grupa ", "Group ", "Група ") + it }.orEmpty(), span, group.optString("room_number").takeIf { it.isNotBlank() }?.let { tr("Sala ", "Room ", "Аудиторія ") + it }.orEmpty())
-                    Text(parts.filter { it.isNotBlank() }.joinToString(" · "))
-                }
-                if (detail.optBoolean("groups_truncated")) Text(tr("Pokazano pierwsze 100 grup.", "Showing the first 100 groups.", "Показано перші 100 груп."))
-                OutlinedButton(onClick = { selectedExam = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+        VistulaCard {
+            Text(StudentServices.localized(detail.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
+            StudentServices.localized(detail.opt("description"), language).takeIf { it.isNotBlank() }?.let { Text(it) }
+            val start = detail.optString("registration_start")
+            val end = detail.optString("registration_end")
+            if (start.isNotBlank() || end.isNotBlank()) Text(tr("Rejestracja: ", "Registration: ", "Реєстрація: ") + "${start.ifBlank { "—" }} – ${end.ifBlank { "—" }}")
+            val groups = detail.optJSONArray("groups") ?: JSONArray()
+            if (groups.length() == 0) Text(tr("Brak dostępnych informacji o grupach.", "No group details available.", "Інформація про групи недоступна."))
+            for (i in 0 until groups.length()) {
+                val group = groups.optJSONObject(i) ?: continue
+                val span = LecturerServices.lessonSpan(group.optString("exam_start"), group.optString("exam_end"), language)
+                val parts = listOf(group.optString("number").takeIf { it.isNotBlank() }?.let { tr("Grupa ", "Group ", "Група ") + it }.orEmpty(), span, group.optString("room_number").takeIf { it.isNotBlank() }?.let { tr("Sala ", "Room ", "Аудиторія ") + it }.orEmpty())
+                Text(parts.filter { it.isNotBlank() }.joinToString(" · "))
             }
+            if (detail.optBoolean("groups_truncated")) Text(tr("Pokazano pierwsze 100 grup.", "Showing the first 100 groups.", "Показано перші 100 груп."))
+            OutlinedButton(onClick = { selectedExam = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
         }
     }
     selectedProgramme?.let { (fallback, programme) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StudentServices.localized(programme.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
+        VistulaCard {
+            Text(StudentServices.localized(programme.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
                 val fields = listOf("faculty_name" to tr("Wydział", "Faculty", "Факультет"), "mode_of_studies" to tr("Tryb", "Mode", "Форма"),
                     "level_of_studies" to tr("Poziom", "Level", "Рівень"), "duration" to tr("Czas trwania", "Duration", "Тривалість"),
                     "professional_status" to tr("Kwalifikacje", "Qualifications", "Кваліфікація"))
@@ -322,7 +317,6 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
                     selectedStage?.let { stage -> Text(StudentServices.localized(stage.opt("name"), language).ifEmpty { stage.optString("id") }) }
                 }
                 OutlinedButton(onClick = { selectedProgramme = null; programmeStages = null; selectedStage = null; selectedStudentProgrammeId = "" }) { Text(tr("Zamknij", "Close", "Закрити")) }
-            }
         }
     }
 }

@@ -235,7 +235,7 @@ private fun ApiBannerSurface(
     val containerColor = if (isError) {
         MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+        MaterialTheme.colorScheme.surface
     }
     val borderColor = if (isError) {
         MaterialTheme.colorScheme.error.copy(alpha = 0.45f)

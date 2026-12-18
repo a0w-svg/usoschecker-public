@@ -125,29 +125,27 @@ internal fun AcademicExtrasSection(
 @Composable
 internal fun MailDetailCard(message: JSONObject, language: String, onOpenUrl: (String) -> Unit = {}, onClose: () -> Unit) {
     val tr = Translator(language)
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(message.optString("subject").ifEmpty { tr("Wiadomość USOSmail", "USOSmail message", "Повідомлення USOSmail") }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = onClose) { Text(tr("Zamknij", "Close", "Закрити")) }
-            }
-            val meta = listOf(message.optString("status"), message.optString("date"),
-                if (message.has("recipients_count")) "${tr("odbiorcy", "recipients", "одержувачі")}: ${message.optInt("recipients_count")}" else "")
-                .filter { it.isNotBlank() }.joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall)
-            Text(message.optString("content").ifEmpty { tr("Brak treści wiadomości.", "The message has no content.", "Повідомлення без змісту.") })
-            if (message.optBoolean("content_truncated")) Text(tr("Treść została skrócona.", "The content was shortened.", "Зміст скорочено."), style = MaterialTheme.typography.bodySmall)
-            val attachments = message.optJSONArray("attachments") ?: JSONArray()
-            for (i in 0 until attachments.length()) {
-                val a = attachments.optJSONObject(i) ?: continue
-                val size = if (a.has("size")) "${(a.optInt("size") + 1023) / 1024} KB" else ""
-                val label = "📎 " + listOf(a.optString("filename").ifEmpty { a.optString("id") }, size, a.optString("description")).filter { it.isNotBlank() }.joinToString(" · ")
-                val url = a.optString("url")
-                if (url.isNotEmpty() && pl.vistula.checker.core.WebLinks.isWebUrl(url)) {
-                    OutlinedButton(onClick = { onOpenUrl(url) }) { Text(label) }
-                } else {
-                    Text(label)
-                }
+    VistulaCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(message.optString("subject").ifEmpty { tr("Wiadomość USOSmail", "USOSmail message", "Повідомлення USOSmail") }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = onClose) { Text(tr("Zamknij", "Close", "Закрити")) }
+        }
+        val meta = listOf(message.optString("status"), message.optString("date"),
+            if (message.has("recipients_count")) "${tr("odbiorcy", "recipients", "одержувачі")}: ${message.optInt("recipients_count")}" else "")
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall)
+        Text(message.optString("content").ifEmpty { tr("Brak treści wiadomości.", "The message has no content.", "Повідомлення без змісту.") })
+        if (message.optBoolean("content_truncated")) Text(tr("Treść została skrócona.", "The content was shortened.", "Зміст скорочено."), style = MaterialTheme.typography.bodySmall)
+        val attachments = message.optJSONArray("attachments") ?: JSONArray()
+        for (i in 0 until attachments.length()) {
+            val a = attachments.optJSONObject(i) ?: continue
+            val size = if (a.has("size")) "${(a.optInt("size") + 1023) / 1024} KB" else ""
+            val label = listOf(a.optString("filename").ifEmpty { a.optString("id") }, size, a.optString("description")).filter { it.isNotBlank() }.joinToString(" · ")
+            val url = a.optString("url")
+            if (url.isNotEmpty() && pl.vistula.checker.core.WebLinks.isWebUrl(url)) {
+                OutlinedButton(onClick = { onOpenUrl(url) }) { Text(label) }
+            } else {
+                Text(label)
             }
         }
     }
@@ -156,33 +154,32 @@ internal fun MailDetailCard(message: JSONObject, language: String, onOpenUrl: (S
 @Composable
 internal fun SurveyDetailCard(survey: JSONObject, language: String, onOpenUrl: (String) -> Unit = {}, onClose: () -> Unit) {
     val tr = Translator(language)
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(StudentServices.localized(survey.opt("name"), language).ifEmpty { tr("Ankieta", "Survey", "Анкета") }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = onClose) { Text(tr("Zamknij", "Close", "Закрити")) }
+    VistulaCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(StudentServices.localized(survey.opt("name"), language).ifEmpty { tr("Ankieta", "Survey", "Анкета") }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = onClose) { Text(tr("Zamknij", "Close", "Закрити")) }
+        }
+        survey.optString("headline").takeIf { it.isNotBlank() }?.let { Text(it) }
+        val meta = listOf(
+            StudentServices.localized(survey.opt("course_name"), language),
+            survey.optString("lecturer"),
+            StudentServices.localized(survey.opt("faculty_name"), language),
+            listOf(survey.optString("start_date"), survey.optString("end_date")).filter { it.isNotBlank() }.joinToString(" – ")
+        ).filter { it.isNotBlank() }.joinToString(" · ")
+        if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall)
+        if (survey.has("filled_out_count") && survey.has("entitled_count")) {
+            Text("${tr("Wypełnienia", "Responses", "Відповіді")}: ${survey.optInt("filled_out_count")}/${survey.optInt("entitled_count")}", style = MaterialTheme.typography.bodySmall)
+        }
+        val questions = survey.optJSONArray("questions") ?: JSONArray()
+        if (questions.length() == 0) Text(tr("Pytania nie są dostępne w aplikacji.", "Questions are not available in the app.", "Питання недоступні в застосунку."))
+        for (i in 0 until questions.length()) {
+            val q = questions.optJSONObject(i) ?: continue
+            Column(Modifier.padding(start = (q.optInt("level") * 12).dp)) {
+                Text("${q.optString("number")} ${q.optString("text")}".trim(), style = MaterialTheme.typography.bodyMedium)
+                val answers = q.optJSONArray("answers") ?: JSONArray()
+                for (j in 0 until answers.length()) Text("• " + answers.optString(j), style = MaterialTheme.typography.bodySmall)
             }
-            survey.optString("headline").takeIf { it.isNotBlank() }?.let { Text(it) }
-            val meta = listOf(
-                StudentServices.localized(survey.opt("course_name"), language),
-                survey.optString("lecturer"),
-                StudentServices.localized(survey.opt("faculty_name"), language),
-                listOf(survey.optString("start_date"), survey.optString("end_date")).filter { it.isNotBlank() }.joinToString(" – ")
-            ).filter { it.isNotBlank() }.joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall)
-            if (survey.has("filled_out_count") && survey.has("entitled_count")) {
-                Text("${tr("Wypełnienia", "Responses", "Відповіді")}: ${survey.optInt("filled_out_count")}/${survey.optInt("entitled_count")}", style = MaterialTheme.typography.bodySmall)
-            }
-            val questions = survey.optJSONArray("questions") ?: JSONArray()
-            if (questions.length() == 0) Text(tr("Pytania nie są dostępne w aplikacji.", "Questions are not available in the app.", "Питання недоступні в застосунку."))
-            for (i in 0 until questions.length()) {
-                val q = questions.optJSONObject(i) ?: continue
-                Column(Modifier.padding(start = (q.optInt("level") * 12).dp)) {
-                    Text("${q.optString("number")} ${q.optString("text")}".trim(), style = MaterialTheme.typography.bodyMedium)
-                    val answers = q.optJSONArray("answers") ?: JSONArray()
-                    for (j in 0 until answers.length()) Text("• " + answers.optString(j), style = MaterialTheme.typography.bodySmall)
-                }
-            }
+        }
             if (survey.optBoolean("questions_truncated")) Text(tr("Pokazano pierwsze pytania.", "Showing the first questions only.", "Показано лише перші питання."), style = MaterialTheme.typography.bodySmall)
             Text(tr("Ankietę wypełnisz w USOSweb.", "Fill out the survey in USOSweb.", "Заповніть анкету в USOSweb."), style = MaterialTheme.typography.bodySmall)
             if (survey.optBoolean("can_i_fill_out") && !survey.optBoolean("did_i_fill_out")) {
@@ -190,7 +187,6 @@ internal fun SurveyDetailCard(survey: JSONObject, language: String, onOpenUrl: (
                     Text(tr("Otwórz USOSweb", "Open USOSweb", "Відкрити USOSweb"))
                 }
             }
-        }
     }
 }
 

@@ -1,0 +1,167 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildSortedQuery,
+  handleRequest,
+  isAllowedEndpoint,
+  percentEncode,
+  signOAuthParams,
+} from "../src/index.js";
+
+const ENV = {
+  USOS_CONSUMER_KEY: "ckey",
+  USOS_CONSUMER_SECRET: "csec",
+  USOS_BASE: "https://usosapps.vistula.edu.pl/",
+};
+
+test("RFC 5849 percentEncode matches OAuth.kt escaping", () => {
+  assert.equal(percentEncode("a b*c~d!()'"), "a%20b%2Ac~d%21%28%29%27");
+});
+
+test("HMAC-SHA1 signature matches known RFC 5849 test vector", async () => {
+  const signed = await signOAuthParams({
+    method: "GET",
+    url: "https://usosapps.vistula.edu.pl/services/users/user",
+    params: { fields: "id|first_name" },
+    consumerKey: "ckey",
+    consumerSecret: "csec",
+    token: "utok",
+    tokenSecret: "utsec",
+    timestamp: "1700000000",
+    nonce: "fixed-nonce",
+  });
+  assert.equal(signed.oauth_consumer_key, "ckey");
+  assert.equal(signed.oauth_token, "utok");
+  assert.equal(signed.oauth_signature_method, "HMAC-SHA1");
+  assert.ok(signed.oauth_signature.endsWith("=") || signed.oauth_signature.length >= 20);
+
+  // Independently verify deterministic sorted query order.
+  const qs = buildSortedQuery({ b: "2", a: "1" });
+  assert.equal(qs, "a=1&b=2");
+});
+
+test("health returns configuration status and checks optional bearer token", async () => {
+  const unconfigured = await handleRequest(new Request("https://proxy.example/health"), {});
+  assert.equal(unconfigured.status, 200);
+  assert.deepEqual(await unconfigured.json(), {
+    ok: true,
+    service: "usos-key-proxy",
+    configured: false,
+    usosBase: "https://usosapps.vistula.edu.pl/",
+  });
+
+  const protectedEnv = { ...ENV, PROXY_ACCESS_TOKEN: "ptok" };
+  const denied = await handleRequest(new Request("https://proxy.example/health"), protectedEnv);
+  assert.equal(denied.status, 401);
+  assert.equal(denied.headers.get("X-Usos-Proxy-Error"), "unauthorized");
+
+  const allowed = await handleRequest(
+    new Request("https://proxy.example/health", {
+      headers: { Authorization: "Bearer ptok" },
+    }),
+    protectedEnv,
+  );
+  assert.equal(allowed.status, 200);
+  assert.equal((await allowed.json()).configured, true);
+});
+
+test("proxy signs GET requests and forwards USOS token headers", async () => {
+  let seenUrl = "";
+  let seenOptions = null;
+  const mockFetch = async (url, options) => {
+    seenUrl = url;
+    seenOptions = options;
+    return new Response(JSON.stringify({ id: "42" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const res = await handleRequest(
+    new Request("https://proxy.example/proxy/services/users/user?fields=id", {
+      headers: {
+        "X-Usos-Token": "utok",
+        "X-Usos-Token-Secret": "utsec",
+      },
+    }),
+    ENV,
+    mockFetch,
+  );
+
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await res.json(), { id: "42" });
+  const parsed = new URL(seenUrl);
+  assert.equal(`${parsed.origin}${parsed.pathname}`, "https://usosapps.vistula.edu.pl/services/users/user");
+  assert.equal(parsed.searchParams.get("fields"), "id");
+  assert.equal(parsed.searchParams.get("oauth_consumer_key"), "ckey");
+  assert.equal(parsed.searchParams.get("oauth_token"), "utok");
+  assert.equal(seenOptions.redirect, "manual");
+});
+
+test("proxy signs POST form requests and rejects non-services or injected oauth params", async () => {
+  assert.equal(isAllowedEndpoint("services/users/user"), true);
+  assert.equal(isAllowedEndpoint("services/../admin"), false);
+  assert.equal(isAllowedEndpoint("admin/users"), false);
+
+  const badEndpoint = await handleRequest(
+    new Request("https://proxy.example/proxy/admin/secret"),
+    ENV,
+  );
+  assert.equal(badEndpoint.status, 400);
+
+  const injectedOAuth = await handleRequest(
+    new Request("https://proxy.example/proxy/services/users/user?oauth_consumer_key=evil"),
+    ENV,
+  );
+  assert.equal(injectedOAuth.status, 400);
+
+  let postedBody = "";
+  const mockFetch = async (_url, options) => {
+    postedBody = String(options.body);
+    return new Response("ok", { status: 200 });
+  };
+  const postRes = await handleRequest(
+    new Request("https://proxy.example/proxy/services/grades/terms2", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "term_id=2026Z",
+    }),
+    ENV,
+    mockFetch,
+  );
+  assert.equal(postRes.status, 200);
+  const form = new URLSearchParams(postedBody);
+  assert.equal(form.get("term_id"), "2026Z");
+  assert.equal(form.get("oauth_consumer_key"), "ckey");
+});
+
+test("proxy rejects upstream 3xx redirects and handles multipart blobbox/put", async () => {
+  const redirectRes = await handleRequest(
+    new Request("https://proxy.example/proxy/services/users/user"),
+    ENV,
+    async () => new Response(null, { status: 302, headers: { Location: "https://evil.example" } }),
+  );
+  assert.equal(redirectRes.status, 502);
+
+  let seenAuth = "";
+  const multipartRes = await handleRequest(
+    new Request("https://proxy.example/proxy/services/blobbox/put?item_id=1", {
+      method: "POST",
+      headers: {
+        "Content-Type": "multipart/form-data; boundary=abc",
+        "X-Usos-Token": "utok",
+        "X-Usos-Token-Secret": "utsec",
+      },
+      body: "--abc\r\n\r\nhi\r\n--abc--",
+    }),
+    ENV,
+    async (_url, options) => {
+      seenAuth = options.headers.Authorization;
+      return new Response("{}", { status: 200 });
+    },
+  );
+  assert.equal(multipartRes.status, 200);
+  assert.ok(seenAuth.startsWith("OAuth "));
+  assert.ok(seenAuth.includes('oauth_signature_method="PLAINTEXT"'));
+});

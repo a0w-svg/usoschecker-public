@@ -42,12 +42,16 @@ class AccountScreenController private constructor() {
 
     interface AccountListener {
         fun onBeginOAuth(key: String, secret: String, scopes: String)
+        fun onBeginExternalHostOAuth(proxyUrl: String, proxyToken: String, scopes: String) = Unit
         fun onConfirmPin(pin: String)
         fun onToggleEnabled(enabled: Boolean)
         fun onUpdateInterval(interval: Long)
         fun onDisconnect()
         /** Starts a new browser login with the saved app key after the session expired. */
         fun onReconnect(key: String, secret: String, scopes: String) = onBeginOAuth(key, secret, scopes)
+        /** Starts a new browser login via the saved external key host after the session expired. */
+        fun onReconnectExternalHost(proxyUrl: String, proxyToken: String, scopes: String) =
+            onBeginExternalHostOAuth(proxyUrl, proxyToken, scopes)
         fun onStartDemo()
         fun onEndDemo()
         fun onRequestNotifications()
@@ -138,15 +142,32 @@ class AccountScreenController private constructor() {
                     UiHelper.note(activity, content, activity.getString(R.string.account_session_expired), Tone.ERROR)
                     val savedKey = state.optString("key")
                     val savedSecret = state.optString("secret")
+                    val savedProxyUrl = state.optString("proxyUrl").trim()
+                    val savedProxyToken = state.optString("proxyToken").trim()
                     if (savedKey.isNotEmpty() && savedSecret.isNotEmpty()) {
                         content.addView(
                             UiHelper.button(activity, activity.getString(R.string.btn_reconnect), {
                                 listener.onReconnect(savedKey, savedSecret, state.optString("scopes"))
                             }, true)
                         )
+                    } else if (savedProxyUrl.isNotEmpty()) {
+                        content.addView(
+                            UiHelper.button(activity, activity.getString(R.string.btn_reconnect), {
+                                listener.onReconnectExternalHost(savedProxyUrl, savedProxyToken, state.optString("scopes"))
+                            }, true)
+                        )
                     }
                 }
                 val box = pages.page("settings.sync", R.string.sync_settings_title)
+                val activeProxyHost = pl.vistula.checker.ExternalKeyHost.hostLabel(state.optString("proxyUrl"))
+                if (activeProxyHost.isNotEmpty()) {
+                    UiHelper.note(
+                        activity,
+                        box,
+                        activity.getString(R.string.account_external_host_active, activeProxyHost),
+                        Tone.MUTED
+                    )
+                }
                 UiHelper.note(activity, box, activity.getString(R.string.settings_sync_hint), Tone.MUTED)
                 box.addView(UiHelper.button(activity, activity.getString(R.string.btn_check_now), { activity.sync() }, true))
                 UiHelper.note(
@@ -350,12 +371,19 @@ class AccountScreenController private constructor() {
             val connected = state.optString("token").isNotEmpty()
             UiHelper.note(activity, page, activity.getString(R.string.settings_access_hint), Tone.MUTED)
             if (connected) UiHelper.add(activity, page, activity.getString(R.string.account_oauth_consent, authorized), 14, Tone.MUTED, false)
+            val hasProxy = state.optString("proxyUrl").isNotEmpty()
             val apply = UiHelper.button(activity, activity.getString(R.string.permissions_apply), {
-                listener.onReconnect(state.optString("key"), state.optString("secret"), desiredScopes(activity, state))
+                val scopes = desiredScopes(activity, state)
+                if (state.optString("key").isNotEmpty() && state.optString("secret").isNotEmpty()) {
+                    listener.onReconnect(state.optString("key"), state.optString("secret"), scopes)
+                } else if (hasProxy) {
+                    listener.onReconnectExternalHost(state.optString("proxyUrl"), state.optString("proxyToken"), scopes)
+                }
             }, true)
             fun refreshApply() {
                 val differs = StudentServices.normalizeScopes(desiredScopes(activity, state)) != StudentServices.normalizeScopes(authorized)
-                apply.visibility = if (connected && differs && state.optString("key").isNotEmpty()) View.VISIBLE else View.GONE
+                val hasAuth = (state.optString("key").isNotEmpty() && state.optString("secret").isNotEmpty()) || hasProxy
+                apply.visibility = if (connected && differs && hasAuth) View.VISIBLE else View.GONE
             }
             val rawScopes = UiHelper.disclosure(activity, page, "settings.rawScopes", R.string.settings_scope_advanced)
             val scopes = UiHelper.field(
@@ -428,8 +456,12 @@ class AccountScreenController private constructor() {
             val buildSecret = BuildConfig.USOS_SECRET.trim()
             val defaultKey = state.optString("key", buildKey).ifEmpty { buildKey }
             val defaultSecret = state.optString("secret", buildSecret).ifEmpty { buildSecret }
+            val savedProxyUrl = state.optString("proxyUrl").trim()
+            val savedProxyToken = state.optString("proxyToken").trim()
             val pending = state.optString("requestToken").isNotEmpty()
-            val credentialsReady = defaultKey.isNotEmpty() && defaultSecret.isNotEmpty()
+            val localCredentialsReady = defaultKey.isNotEmpty() && defaultSecret.isNotEmpty()
+            val proxyReady = savedProxyUrl.isNotEmpty() && !localCredentialsReady
+            val credentialsReady = localCredentialsReady || proxyReady
 
             view.findViewById<View>(R.id.connection_reopen).setOnClickListener { UiHelper.browser(activity, "https://usosapps.vistula.edu.pl/developers/") }
             view.findViewById<TextView>(R.id.connection_desc).setText(R.string.connect_usos_desc)
@@ -444,10 +476,12 @@ class AccountScreenController private constructor() {
             val setup = view.findViewById<View>(R.id.connection_setup)
             val keyStep = view.findViewById<View>(R.id.connection_key_step)
             val advanced = view.findViewById<View>(R.id.connection_advanced)
+            val externalPanel = view.findViewById<View>(R.id.connection_external_panel)
             setup.visibility = if (pending) View.GONE else View.VISIBLE
             // A saved or built-in key makes step 1 pointless; manual entry is always optional and starts collapsed.
             keyStep.visibility = if (credentialsReady) View.GONE else View.VISIBLE
             advanced.visibility = View.GONE
+            externalPanel.visibility = if (proxyReady) View.VISIBLE else View.GONE
             status.visibility = if (pending || credentialsReady) View.VISIBLE else View.GONE
             view.findViewById<TextView>(R.id.connection_toggle).setText(if (pending) R.string.login_settings else R.string.login_manual_key)
             view.findViewById<View>(R.id.connection_toggle).setOnClickListener {
@@ -457,6 +491,9 @@ class AccountScreenController private constructor() {
                     advanced.visibility = if (advanced.isVisible) View.GONE else View.VISIBLE
                 }
             }
+            view.findViewById<View>(R.id.connection_external_toggle).setOnClickListener {
+                externalPanel.visibility = if (externalPanel.isVisible) View.GONE else View.VISIBLE
+            }
             view.findViewById<View>(R.id.connection_help).setOnClickListener { showApiKeyHelpDialog(activity) }
 
             val keyLayout = UiHelper.fieldLayout(activity, view.findViewById(R.id.connection_key_host), activity.getString(R.string.login_consumer_key), defaultKey, false)
@@ -464,6 +501,91 @@ class AccountScreenController private constructor() {
             val key = keyLayout.findViewById<TextInputEditText>(R.id.field_input)
             val secret = secretLayout.findViewById<TextInputEditText>(R.id.field_input)
             if (buildKey.isNotEmpty()) view.findViewById<View>(R.id.connection_debug).visibility = View.VISIBLE
+
+            val externalUrlLayout = UiHelper.fieldLayout(
+                activity,
+                view.findViewById(R.id.connection_external_url_host),
+                activity.getString(R.string.external_key_host_url_hint),
+                savedProxyUrl,
+                false
+            )
+            val externalTokenLayout = UiHelper.fieldLayout(
+                activity,
+                view.findViewById(R.id.connection_external_token_host),
+                activity.getString(R.string.external_key_host_token_hint),
+                savedProxyToken,
+                true
+            )
+            val externalUrl = externalUrlLayout.findViewById<TextInputEditText>(R.id.field_input).apply {
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                isSingleLine = true
+                isSaveEnabled = false
+            }
+            val externalToken = externalTokenLayout.findViewById<TextInputEditText>(R.id.field_input).apply {
+                isSingleLine = true
+                isSaveEnabled = false
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                transformationMethod = PasswordTransformationMethod.getInstance()
+            }
+            val externalStatus = view.findViewById<TextView>(R.id.connection_external_status)
+            val externalTestBtn = view.findViewById<View>(R.id.connection_external_test)
+            val externalLoginBtn = view.findViewById<View>(R.id.connection_external_login)
+            view.findViewById<View>(R.id.connection_external_help).setOnClickListener { showExternalKeyHelpDialog(activity) }
+
+            fun collectLoginScopes(): String {
+                val clean = LinkedHashSet<String>()
+                for (part in desiredScopes(activity, state).trim().split("|")) {
+                    val trimmed = part.trim()
+                    if (trimmed.isNotEmpty()) clean.add(trimmed)
+                }
+                clean.addAll(listOf("grades", "studies", "offline_access"))
+                return clean.joinToString("|")
+            }
+
+            fun validatedExternalUrl(): String? {
+                val raw = externalUrl.text.toString()
+                return try {
+                    val normalized = pl.vistula.checker.ExternalKeyHost.normalizeUrl(raw)
+                    externalUrlLayout.error = null
+                    normalized
+                } catch (_: IllegalArgumentException) {
+                    externalUrlLayout.error = activity.getString(R.string.external_key_host_invalid_url)
+                    null
+                }
+            }
+
+            externalTestBtn.setOnClickListener {
+                val url = validatedExternalUrl() ?: return@setOnClickListener
+                val token = externalToken.text.toString().trim()
+                externalTestBtn.isEnabled = false
+                externalStatus.visibility = View.VISIBLE
+                externalStatus.setText(R.string.external_key_host_testing)
+                Thread {
+                    val outcome = runCatching { pl.vistula.checker.ExternalKeyHost.probe(url, token) }
+                    activity.runOnUiThread {
+                        if (activity.isDestroyed) return@runOnUiThread
+                        externalTestBtn.isEnabled = true
+                        externalStatus.visibility = View.VISIBLE
+                        outcome.onSuccess { probe ->
+                            externalStatus.text = when {
+                                probe.ok && probe.configured -> activity.getString(R.string.external_key_host_ready)
+                                probe.ok -> activity.getString(R.string.external_key_host_unconfigured)
+                                probe.status == 401 -> activity.getString(R.string.external_key_host_unauthorized)
+                                else -> activity.getString(R.string.external_key_host_error, probe.status)
+                            }
+                        }.onFailure { err ->
+                            val msg = err.message ?: err.javaClass.simpleName
+                            externalStatus.text = activity.getString(R.string.external_key_host_unreachable, msg)
+                        }
+                    }
+                }.start()
+            }
+            externalLoginBtn.setOnClickListener {
+                val url = validatedExternalUrl() ?: return@setOnClickListener
+                val token = externalToken.text.toString().trim()
+                listener.onBeginExternalHostOAuth(url, token, collectLoginScopes())
+            }
 
             val emailLayout = UiHelper.fieldLayout(activity, view.findViewById(R.id.connection_email_host), activity.getString(R.string.auto_key_email_hint), state.optString("email"), false)
             val email = emailLayout.findViewById<TextInputEditText>(R.id.field_input)
@@ -517,13 +639,10 @@ class AccountScreenController private constructor() {
                 val k = key.text.toString().trim().ifEmpty { buildKey }
                 val sec = secret.text.toString().trim().ifEmpty { buildSecret }
                 if (k.isNotEmpty() && sec.isNotEmpty()) {
-                    val clean = LinkedHashSet<String>()
-                    for (part in desiredScopes(activity, state).trim().split("|")) {
-                        val trimmed = part.trim()
-                        if (trimmed.isNotEmpty()) clean.add(trimmed)
-                    }
-                    clean.addAll(listOf("grades", "studies", "offline_access"))
-                    listener.onBeginOAuth(k, sec, clean.joinToString("|"))
+                    listener.onBeginOAuth(k, sec, collectLoginScopes())
+                } else if (externalUrl.text.toString().trim().isNotEmpty()) {
+                    externalPanel.visibility = View.VISIBLE
+                    externalLoginBtn.performClick()
                 } else {
                     advanced.visibility = View.VISIBLE
                     if (k.isEmpty()) keyLayout.error = activity.getString(R.string.login_key_required)
@@ -651,6 +770,17 @@ class AccountScreenController private constructor() {
                 .setMessage(activity.getString(R.string.api_key_help_message))
                 .setPositiveButton(activity.getString(R.string.btn_register_usosapps)) { _, _ ->
                     UiHelper.browser(activity, "https://usosapps.vistula.edu.pl/developers/")
+                }
+                .setNegativeButton(activity.getString(R.string.btn_close), null)
+                .show()
+        }
+
+        private fun showExternalKeyHelpDialog(activity: MainActivity) {
+            MaterialAlertDialogBuilder(activity)
+                .setTitle(activity.getString(R.string.external_key_host_help_title))
+                .setMessage(activity.getString(R.string.external_key_host_help_message))
+                .setPositiveButton(activity.getString(R.string.btn_external_key_open_guide)) { _, _ ->
+                    UiHelper.browser(activity, "https://github.com/a0w-svg/usoschecker-public/tree/main/server/cloudflare-worker")
                 }
                 .setNegativeButton(activity.getString(R.string.btn_close), null)
                 .show()

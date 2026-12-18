@@ -191,3 +191,11 @@ Zapis ocen, punktów i właściwości węzłów sprawdzianów (`services/crstest
 - Po zapisie aplikacja ponownie odczytuje węzeł z USOS w celu autorytatywnego
   potwierdzenia wyniku i zapisuje lokalny wpis audytowy zawierający wyłącznie
   znacznik czasu, nazwę metody, identyfikator węzła i status (bez ocen ani danych osobowych).
+
+## Opcjonalny zewnętrzny serwis klucza (bezstanowy proxy OAuth)
+
+Użytkownik lub administrator może opcjonalnie uruchomić własny bezstanowy serwis podpisujący OAuth 1.0a poza urządzeniem (np. na darmowym planie Cloudflare Workers z katalogu `server/cloudflare-worker`), dzięki czemu `USOS_CONSUMER_KEY` i `USOS_CONSUMER_SECRET` pozostają wyłącznie w zaszyfrowanych sekretach serwera i nie trafiają do APK ani magazynu urządzeń:
+
+- Klient akceptuje wyłącznie publiczne adresy HTTPS (blokuje `http://`, dane logowania w URL, zapytania/fragmenty, `localhost`, adresy prywatne/loopback/link-local oraz segmenty `..`), odrzuca przekierowania `3xx`, wyłącza cache (`Cache-Control: no-store`) i ogranicza rozmiar odpowiedzi.
+- Opcjonalny token dostępu (`PROXY_ACCESS_TOKEN` / `Authorization: Bearer`) jest maskowany w interfejsie oraz szyfrowany w lokalnym magazynie wraz z adresem serwisu; rozłączenie konta nie wywołuje `KeyRegistration.revoke`.
+- Model zaufania: hasło uczelniane nigdy nie trafia do aplikacji ani workera (logowanie odbywa się w przeglądarce na stronie USOS), natomiast operator wybranego serwera zewnętrznego widzi przesyłane tokeny sesji OAuth (`X-Usos-Token` / `X-Usos-Token-Secret`) oraz odpowiedzi USOS API w tranzycie — zalecane jest własne wdrożenie na własnym koncie chmurowym.

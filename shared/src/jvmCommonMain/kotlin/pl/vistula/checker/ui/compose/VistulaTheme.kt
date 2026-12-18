@@ -59,16 +59,25 @@ internal val DarkTokens = VistulaTokens(
 
 internal val LightTokens = VistulaTokens(
     isDark = false,
-    bg = Color(0xFFF2F6FC), surface = Color(0xFFFBFBFC), surface2 = Color(0xFFFFFFFF),
-    text = Color(0xFF142442), muted = Color(0xFF475976), quiet = Color(0xFF626A70),
-    line = Color(0xFF14181C).copy(alpha = 0.08f),
-    accent = Color(0xFF2751BC), accentMark = Color(0xFF2751BC), accentSoft = Color(0xFF2751BC).copy(alpha = 0.09f),
+    bg = Color(0xFFF2F6FC), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF5F8FD),
+    text = Color(0xFF142442), muted = Color(0xFF475976), quiet = Color(0xFF536483),
+    line = Color(0xFFD9E3F3),
+    accent = Color(0xFF2751BC), accentMark = Color(0xFF2751BC), accentSoft = Color(0xFF2751BC).copy(alpha = 0.10f),
     paper = Color(0xFF142442), ink = Color(0xFFFFFFFF),
-    fill = Color(0xFF14181C).copy(alpha = 0.08f), fillSoft = Color(0xFF14181C).copy(alpha = 0.05f),
-    navBg = Color(0xFFFBFBFC).copy(alpha = 0.94f), scrim = Color(0xFF14181C).copy(alpha = 0.28f)
+    fill = Color(0xFF142442).copy(alpha = 0.08f), fillSoft = Color(0xFF142442).copy(alpha = 0.05f),
+    navBg = Color(0xFFFFFFFF).copy(alpha = 0.94f), scrim = Color(0xFF142442).copy(alpha = 0.28f)
 )
 
-private val OledTokens = DarkTokens.copy(bg = Color(0xFF000000), navBg = Color(0xFF0A0B0C).copy(alpha = 0.94f))
+internal val OledTokens = DarkTokens.copy(
+    bg = Color(0xFF000000),
+    surface = Color(0xFF101722),
+    surface2 = Color(0xFF172030),
+    text = Color(0xFFEDF3FF),
+    muted = Color(0xFFAFBED8),
+    quiet = Color(0xFF93A3BE),
+    line = Color(0xFF25292E),
+    navBg = Color(0xFF101722).copy(alpha = 0.94f)
+)
 
 val LocalVistulaTokens = staticCompositionLocalOf { DarkTokens }
 
@@ -89,21 +98,21 @@ val LightColors = lightColorScheme(
     onSecondaryContainer = Color(0xFF142442),
     tertiary = Color(0xFF2751BC),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFDCEBF0),
+    tertiaryContainer = Color(0xFFDCE8FF),
     onTertiaryContainer = Color(0xFF2751BC),
     background = Color(0xFFF2F6FC),
     onBackground = Color(0xFF142442),
-    surface = Color(0xFFFBFBFC),
+    surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF142442),
-    surfaceVariant = Color(0xFFE6E8EA),
+    surfaceVariant = Color(0xFFE4ECFA),
     onSurfaceVariant = Color(0xFF475976),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFBFBFC),
-    surfaceContainer = Color(0xFFFBFBFC),
-    surfaceContainerHigh = Color(0xFFFFFFFF),
-    surfaceContainerHighest = Color(0xFFFFFFFF),
-    outline = Color(0xFFC9CED1),
-    outlineVariant = Color(0xFFE2E5E7),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFF5F8FD),
+    surfaceContainerHighest = Color(0xFFE4ECFA),
+    outline = Color(0xFFC7CFD6),
+    outlineVariant = Color(0xFFD9E3F3),
     error = Color(0xFFB3261E),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFF9DEDC),
@@ -120,8 +129,8 @@ val DarkColors = darkColorScheme(
     secondaryContainer = Color(0xFF26282A),
     onSecondaryContainer = Color(0xFFEEF1F3),
     tertiary = Color(0xFF9ABEFF),
-    onTertiary = Color(0xFF04222B),
-    tertiaryContainer = Color(0xFF10262C),
+    onTertiary = Color(0xFF0B1C3A),
+    tertiaryContainer = Color(0xFF192F55),
     onTertiaryContainer = Color(0xFF9ABEFF),
     background = Color(0xFF0C0D0E),
     onBackground = Color(0xFFEEF1F3),
@@ -144,8 +153,17 @@ val DarkColors = darkColorScheme(
 
 val OledColors = DarkColors.copy(
     background = Color(0xFF000000),
-    surface = Color(0xFF151618),
-    surfaceVariant = Color(0xFF1B1C1F)
+    onBackground = Color(0xFFEDF3FF),
+    surface = Color(0xFF101722),
+    onSurface = Color(0xFFEDF3FF),
+    surfaceVariant = Color(0xFF172030),
+    onSurfaceVariant = Color(0xFFAFBED8),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF101722),
+    surfaceContainer = Color(0xFF101722),
+    surfaceContainerHigh = Color(0xFF172030),
+    surfaceContainerHighest = Color(0xFF172030),
+    outlineVariant = Color(0xFF25292E)
 )
 
 object VistulaContrast {

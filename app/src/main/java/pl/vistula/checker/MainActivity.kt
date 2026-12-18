@@ -875,6 +875,23 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
 
+                override fun onBeginExternalHostOAuth(proxyUrl: String, proxyToken: String, scopes: String) {
+                    task(
+                        {
+                            repository.beginWithExternalHost(proxyUrl, proxyToken, scopes, OAUTH_CALLBACK)
+                            repository.read()
+                        },
+                        { s ->
+                            state = s
+                            render()
+                            browser(
+                                "https://usosapps.vistula.edu.pl/services/oauth/authorize?oauth_token=" +
+                                    OAuth.encode(s.getString("requestToken"))
+                            )
+                        }
+                    )
+                }
+
                 override fun onConfirmPin(pin: String) = confirmLogin(pin)
 
                 override fun onToggleEnabled(enabled: Boolean) {
@@ -917,6 +934,31 @@ class MainActivity : AppCompatActivity() {
                             TodayScheduleWidget.updateAll(this@MainActivity)
                             QuickStatusWidget.updateAll(this@MainActivity)
                             repository.begin(key, secret, scopes, OAUTH_CALLBACK)
+                            repository.read()
+                        },
+                        { s ->
+                            state = s
+                            detectedPin = ""
+                            render()
+                            browser(
+                                "https://usosapps.vistula.edu.pl/services/oauth/authorize?oauth_token=" +
+                                    OAuth.encode(s.getString("requestToken"))
+                            )
+                        }
+                    )
+                }
+
+                override fun onReconnectExternalHost(proxyUrl: String, proxyToken: String, scopes: String) {
+                    task(
+                        {
+                            SyncWorker.cancel(this@MainActivity)
+                            repository.disconnect()
+                            PlatonRunner.forget(this@MainActivity)
+                            ClassReminderReceiver.cancel(this@MainActivity)
+                            androidx.core.app.NotificationManagerCompat.from(this@MainActivity).cancelAll()
+                            TodayScheduleWidget.updateAll(this@MainActivity)
+                            QuickStatusWidget.updateAll(this@MainActivity)
+                            repository.beginWithExternalHost(proxyUrl, proxyToken, scopes, OAUTH_CALLBACK)
                             repository.read()
                         },
                         { s ->

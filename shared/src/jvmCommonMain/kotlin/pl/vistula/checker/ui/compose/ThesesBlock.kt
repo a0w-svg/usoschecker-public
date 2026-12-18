@@ -100,22 +100,20 @@ internal fun ThesesBlock(env: ExtrasEnv) {
         }
     }
     selectedThesis?.let { (fallback, detail) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StudentServices.localized(detail.opt("title") ?: detail.opt("titles"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
-                val sup = detail.optJSONArray("supervisors") ?: JSONArray()
-                if (sup.length() > 0) {
-                    val names = (0 until sup.length()).map { sup.optString(it) }.filter { it.isNotBlank() }.joinToString(", ")
-                    Text(tr("Promotorzy: ", "Supervisors: ", "Керівники: ") + names)
-                }
-                val aut = detail.optJSONArray("authors") ?: JSONArray()
-                if (aut.length() > 0) {
-                    val names = (0 until aut.length()).map { aut.optString(it) }.filter { it.isNotBlank() }.joinToString(", ")
-                    Text(tr("Autorzy: ", "Authors: ", "Автори: ") + names)
-                }
-                StudentServices.localized(detail.opt("faculty_name"), language).takeIf { it.isNotBlank() }?.let { Text(tr("Wydział: ", "Faculty: ", "Факультет: ") + it) }
-                OutlinedButton(onClick = { selectedThesis = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+        VistulaCard {
+            Text(StudentServices.localized(detail.opt("title") ?: detail.opt("titles"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
+            val sup = detail.optJSONArray("supervisors") ?: JSONArray()
+            if (sup.length() > 0) {
+                val names = (0 until sup.length()).map { sup.optString(it) }.filter { it.isNotBlank() }.joinToString(", ")
+                Text(tr("Promotorzy: ", "Supervisors: ", "Керівники: ") + names)
             }
+            val aut = detail.optJSONArray("authors") ?: JSONArray()
+            if (aut.length() > 0) {
+                val names = (0 until aut.length()).map { aut.optString(it) }.filter { it.isNotBlank() }.joinToString(", ")
+                Text(tr("Autorzy: ", "Authors: ", "Автори: ") + names)
+            }
+            StudentServices.localized(detail.opt("faculty_name"), language).takeIf { it.isNotBlank() }?.let { Text(tr("Wydział: ", "Faculty: ", "Факультет: ") + it) }
+            OutlinedButton(onClick = { selectedThesis = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
         }
     }
 }

@@ -116,6 +116,64 @@
         android:layout_height="wrap_content"
         android:layout_marginBottom="8dp"
         android:text="@string/btn_login_browser" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/connection_external_toggle"
+        style="@style/Widget.Vistula.Button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:text="@string/btn_external_key_host" />
+    <LinearLayout
+        android:id="@+id/connection_external_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <TextView
+            style="@style/Vistula.Text.Caption.Muted"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/external_key_host_desc" />
+        <LinearLayout
+            android:id="@+id/connection_external_url_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+        <LinearLayout
+            android:id="@+id/connection_external_token_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+        <TextView
+            android:id="@+id/connection_external_status"
+            style="@style/Vistula.Text.Note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/connection_external_test"
+            style="@style/Widget.Vistula.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/btn_external_key_test" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/connection_external_login"
+            style="@style/Widget.Vistula.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/btn_external_key_login" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/connection_external_help"
+            style="@style/Widget.Vistula.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_external_key_help" />
+    </LinearLayout>
     </LinearLayout>
     <com.google.android.material.button.MaterialButton
         android:id="@+id/connection_toggle"

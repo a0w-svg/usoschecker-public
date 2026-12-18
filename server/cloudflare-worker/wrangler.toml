@@ -1,0 +1,13 @@
+name = "usoschecker-key-proxy"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+USOS_BASE = "https://usosapps.vistula.edu.pl/"
+
+# Configure your USOS API credentials as encrypted Cloudflare Worker secrets (never put them in this file):
+#   npx wrangler secret put USOS_CONSUMER_KEY
+#   npx wrangler secret put USOS_CONSUMER_SECRET
+#
+# Optional: restrict access to your own devices with a shared bearer token:
+#   npx wrangler secret put PROXY_ACCESS_TOKEN

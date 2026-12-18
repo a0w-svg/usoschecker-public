@@ -192,43 +192,37 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
         }
     }
     selectedAllocationPeriod?.let { (fallback, detail) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StudentServices.localized(detail.opt("status_name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
-                val desc = StudentServices.localized(detail.opt("status_desc"), language)
-                if (desc.isNotBlank()) Text(desc)
-                val dates = listOf(detail.optString("start_date"), detail.optString("end_date")).filter { it.isNotBlank() }
-                if (dates.isNotEmpty()) Text(tr("Termin: ", "Dates: ", "Термін: ") + dates.joinToString(" – "))
-                OutlinedButton(onClick = { selectedAllocationPeriod = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
-            }
+        VistulaCard {
+            Text(StudentServices.localized(detail.opt("status_name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
+            val desc = StudentServices.localized(detail.opt("status_desc"), language)
+            if (desc.isNotBlank()) Text(desc)
+            val dates = listOf(detail.optString("start_date"), detail.optString("end_date")).filter { it.isNotBlank() }
+            if (dates.isNotEmpty()) Text(tr("Termin: ", "Dates: ", "Термін: ") + dates.joinToString(" – "))
+            OutlinedButton(onClick = { selectedAllocationPeriod = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
         }
     }
     selectedDormitory?.let { (fallback, detail) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StudentServices.localized(detail.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
-                val addr = detail.optString("address")
-                if (addr.isNotBlank()) Text(tr("Adres: ", "Address: ", "Адреса: ") + addr)
-                val desc = StudentServices.localized(detail.opt("description"), language)
-                if (desc.isNotBlank()) Text(desc)
-                OutlinedButton(onClick = { selectedDormitory = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
-            }
+        VistulaCard {
+            Text(StudentServices.localized(detail.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
+            val addr = detail.optString("address")
+            if (addr.isNotBlank()) Text(tr("Adres: ", "Address: ", "Адреса: ") + addr)
+            val desc = StudentServices.localized(detail.opt("description"), language)
+            if (desc.isNotBlank()) Text(desc)
+            OutlinedButton(onClick = { selectedDormitory = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
         }
     }
     selectedGuidePage?.let { (fallback, detail) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StudentServices.localized(detail.opt("title"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
-                val entries = detail.optJSONArray("entries") ?: JSONArray()
-                for (i in 0 until entries.length()) {
-                    val e = entries.optJSONObject(i) ?: continue
-                    val et = StudentServices.localized(e.opt("title"), language)
-                    val ec = e.optString("content")
-                    if (et.isNotBlank()) Text(et, style = MaterialTheme.typography.titleSmall)
-                    if (ec.isNotBlank()) Text(ec)
-                }
-                OutlinedButton(onClick = { selectedGuidePage = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+        VistulaCard {
+            Text(StudentServices.localized(detail.opt("title"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
+            val entries = detail.optJSONArray("entries") ?: JSONArray()
+            for (i in 0 until entries.length()) {
+                val e = entries.optJSONObject(i) ?: continue
+                val et = StudentServices.localized(e.opt("title"), language)
+                val ec = e.optString("content")
+                if (et.isNotBlank()) Text(et, style = MaterialTheme.typography.titleSmall)
+                if (ec.isNotBlank()) Text(ec)
             }
+            OutlinedButton(onClick = { selectedGuidePage = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
         }
     }
     buildingRooms?.let { (name, rooms) ->
@@ -314,21 +308,19 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
         }
     }
     selectedCourse?.let { (fallback, course) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StudentServices.localized(course.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
-                course.optString("lang_id").takeIf { it.isNotBlank() }?.let { Text(tr("Język: ", "Language: ", "Мова: ") + it) }
-                course.optString("ects").takeIf { it.isNotBlank() }?.let { Text(tr("około $it ECTS", "approximately $it ECTS", "приблизно $it ECTS")) }
-                val sections = listOf("description" to tr("Opis", "Description", "Опис"), "learning_outcomes" to tr("Efekty uczenia", "Learning outcomes", "Результати навчання"), "assessment_criteria" to tr("Kryteria oceniania", "Assessment criteria", "Критерії оцінювання"))
-                if (course.optString("lang_id").isBlank() && course.optString("ects").isBlank() && sections.all { ToolServiceData.courseText(course.opt(it.first), language).isBlank() }) {
-                    Text(tr("Brak dostępnych szczegółów przedmiotu.", "No course details available.", "Деталі предмета недоступні."))
-                }
-                for ((key, label) in sections) {
-                    val value = ToolServiceData.courseText(course.opt(key), language)
-                    if (value.isNotBlank()) { Text(label, style = MaterialTheme.typography.titleSmall); Text(value) }
-                }
-                OutlinedButton(onClick = { selectedCourse = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+        VistulaCard {
+            Text(StudentServices.localized(course.opt("name"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
+            course.optString("lang_id").takeIf { it.isNotBlank() }?.let { Text(tr("Język: ", "Language: ", "Мова: ") + it) }
+            course.optString("ects").takeIf { it.isNotBlank() }?.let { Text(tr("około $it ECTS", "approximately $it ECTS", "приблизно $it ECTS")) }
+            val sections = listOf("description" to tr("Opis", "Description", "Опис"), "learning_outcomes" to tr("Efekty uczenia", "Learning outcomes", "Результати навчання"), "assessment_criteria" to tr("Kryteria oceniania", "Assessment criteria", "Критерії оцінювання"))
+            if (course.optString("lang_id").isBlank() && course.optString("ects").isBlank() && sections.all { ToolServiceData.courseText(course.opt(it.first), language).isBlank() }) {
+                Text(tr("Brak dostępnych szczegółów przedmiotu.", "No course details available.", "Деталі предмета недоступні."))
             }
+            for ((key, label) in sections) {
+                val value = ToolServiceData.courseText(course.opt(key), language)
+                if (value.isNotBlank()) { Text(label, style = MaterialTheme.typography.titleSmall); Text(value) }
+            }
+            OutlinedButton(onClick = { selectedCourse = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

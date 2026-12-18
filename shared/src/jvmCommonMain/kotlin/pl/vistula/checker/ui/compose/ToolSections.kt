@@ -43,6 +43,7 @@ import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 import pl.vistula.checker.DemoStudentServices
+import pl.vistula.checker.ExternalKeyHost
 import pl.vistula.checker.KeyRegistration
 import pl.vistula.checker.KeyValueStore
 import pl.vistula.checker.ToolServiceData
@@ -86,16 +87,29 @@ fun AccountSection(
     }
     var pinInput by remember(pendingToken) { mutableStateOf("") }
     var showSecret by remember(state.optString("secret"), state.optString("accountSession")) { mutableStateOf(false) }
+    var proxyUrlInput by remember(state.optString("proxyUrl")) { mutableStateOf(state.optString("proxyUrl")) }
+    var proxyTokenInput by remember(state.optString("proxyToken")) { mutableStateOf(state.optString("proxyToken")) }
+    var showProxyToken by remember(state.optString("proxyToken"), state.optString("accountSession")) { mutableStateOf(false) }
+    var useExternalHost by remember(state.optString("proxyUrl"), state.optString("key")) {
+        mutableStateOf(state.optString("proxyUrl").isNotEmpty() && state.optString("key").isEmpty())
+    }
     var confirmDisconnect by remember(state.optString("accountSession")) { mutableStateOf(false) }
     var revokeKey by remember(confirmDisconnect) { mutableStateOf(false) }
     var emailInput by remember { mutableStateOf("") }
-    val beginLogin: (String, String, String) -> Unit = { key, secret, scopes ->
-        repository.begin(key, secret, scopes)
+    val openAuthorizeUrl: () -> Unit = {
         val token = repository.read().optString("requestToken")
         check(token.isNotBlank())
         onOpenUrl(UsosClient.BASE + "services/oauth/authorize?oauth_token=" + OAuth.encode(token))
         onReloadState()
         onStatusMessage(t("Autoryzuj w przeglądarce i wklej PIN.", "Authorize in your browser and paste the PIN.", "Авторизуйтеся в браузері та вставте PIN."))
+    }
+    val beginLogin: (String, String, String) -> Unit = { key, secret, scopes ->
+        repository.begin(key, secret, scopes)
+        openAuthorizeUrl()
+    }
+    val beginExternalLogin: (String, String, String) -> Unit = { url, token, scopes ->
+        repository.beginWithExternalHost(url, token, scopes)
+        openAuthorizeUrl()
     }
     val editSession = remember(state.optString("accountSession"), state.optString("token")) { repository.editSession(state) }
 
@@ -113,6 +127,46 @@ fun AccountSection(
                     val details = listOf("studentNumber", "programme", "stage", "studentStatus", "email")
                         .map { state.optString(it) }.filter { it.isNotBlank() }
                     if (details.isNotEmpty()) Text(details.joinToString(" · "))
+                    val activeProxyHost = ExternalKeyHost.hostLabel(state.optString("proxyUrl"))
+                    if (activeProxyHost.isNotEmpty()) {
+                        Text(
+                            t(
+                                "Zewnętrzny serwis klucza HTTPS: $activeProxyHost",
+                                "External HTTPS key service: $activeProxyHost",
+                                "Зовнішній HTTPS-сервіс ключа: $activeProxyHost"
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (state.optBoolean("authorizationError")) {
+                        Text(
+                            t(
+                                "Sesja USOS wygasła. Połącz konto ponownie.",
+                                "Your USOS session has expired. Reconnect your account.",
+                                "Сесія USOS завершилася. Підключіть обліковий запис знову."
+                            ),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        val savedKey = state.optString("key")
+                        val savedSecret = state.optString("secret")
+                        val savedProxy = state.optString("proxyUrl").trim()
+                        val savedProxyToken = state.optString("proxyToken").trim()
+                        val savedScopes = state.optString("scopes")
+                        if ((savedKey.isNotEmpty() && savedSecret.isNotEmpty()) || savedProxy.isNotEmpty()) {
+                            Button(onClick = {
+                                runAsync {
+                                    repository.disconnect()
+                                    if (savedKey.isNotEmpty() && savedSecret.isNotEmpty()) {
+                                        beginLogin(savedKey, savedSecret, savedScopes)
+                                    } else {
+                                        beginExternalLogin(savedProxy, savedProxyToken, savedScopes)
+                                    }
+                                }
+                            }) { Text(t("Połącz ponownie", "Reconnect", "Підключити знову")) }
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.material3.Switch(checked = state.optBoolean("enabled"), onCheckedChange = { enabled ->
                             runAsync { repository.update(editSession) { it.put("enabled", enabled) }; onReloadState() }
@@ -176,7 +230,104 @@ fun AccountSection(
                             val key = keyInput.trim(); val secret = secretInput.trim(); val scopes = scopesInput.trim()
                             runAsync { beginLogin(key, secret, scopes) }
                         }) { Text(t("1. Rozpocznij logowanie", "1. Start sign-in", "1. Почати вхід")) }
+                        FilterChip(
+                            selected = useExternalHost,
+                            onClick = { useExternalHost = !useExternalHost },
+                            label = {
+                                Text(t(
+                                    "Zewnętrzny serwis klucza",
+                                    "External key service",
+                                    "Зовнішній сервіс ключа"
+                                ))
+                            }
+                        )
                         OutlinedButton(onClick = onEnableDemo) { Text(t("Wypróbuj demo", "Try demo", "Спробувати демо")) }
+                    }
+                    if (useExternalHost) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    t(
+                                        "Opcjonalny darmowy hosting klucza (np. Cloudflare Workers)",
+                                        "Optional free key host (e.g. Cloudflare Workers)",
+                                        "Необов’язковий безкоштовний хостинг ключа (наприклад, Cloudflare Workers)"
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    t(
+                                        "Consumer Key i Secret pozostają wyłącznie na serwerze HTTPS. Hasło uczelniane nadal wpisujesz tylko w przeglądarce USOS, ale zewnętrzny serwis widzi tokeny sesji i odpowiedzi USOS.",
+                                        "Consumer Key and Secret stay on the HTTPS worker. Your university password is still entered only in the USOS browser, though the external host sees session tokens and USOS responses.",
+                                        "Consumer Key і Secret залишаються лише на HTTPS-сервері. Пароль університету все одно вводиться в браузері USOS, але зовнішній сервіс бачить токени сесії та відповіді USOS."
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedTextField(
+                                    value = proxyUrlInput,
+                                    onValueChange = { proxyUrlInput = it },
+                                    label = { Text(t("Adres HTTPS serwisu (np. https://...workers.dev)", "Service HTTPS URL (e.g. https://...workers.dev)", "HTTPS-адреса сервісу (https://...workers.dev)")) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = proxyTokenInput,
+                                    onValueChange = { proxyTokenInput = it },
+                                    label = { Text(t("Token dostępu serwisu (opcjonalny)", "Service access token (optional)", "Токен доступу сервісу (необов’язково)")) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    visualTransformation = if (showProxyToken) androidx.compose.ui.text.input.VisualTransformation.None
+                                    else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                    trailingIcon = {
+                                        TextButton(onClick = { showProxyToken = !showProxyToken }) {
+                                            Text(if (showProxyToken) t("Ukryj", "Hide", "Приховати") else t("Pokaż", "Show", "Показати"))
+                                        }
+                                    }
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(enabled = proxyUrlInput.isNotBlank(), onClick = {
+                                        val url = proxyUrlInput.trim(); val token = proxyTokenInput.trim()
+                                        runAsync {
+                                            val probe = ExternalKeyHost.probe(url, token)
+                                            onStatusMessage(when {
+                                                probe.ok && probe.configured -> t(
+                                                    "Serwis gotowy — klucz USOS jest skonfigurowany.",
+                                                    "Service is ready — USOS key is configured.",
+                                                    "Сервіс готовий — ключ USOS налаштовано."
+                                                )
+                                                probe.ok -> t(
+                                                    "Serwis odpowiada, ale brakuje sekretów USOS_CONSUMER_KEY/SECRET.",
+                                                    "Service responds, but USOS_CONSUMER_KEY/SECRET are missing.",
+                                                    "Сервіс відповідає, але бракує секретів USOS_CONSUMER_KEY/SECRET."
+                                                )
+                                                probe.status == 401 -> t(
+                                                    "Serwis odrzucił token dostępu (HTTP 401).",
+                                                    "Service rejected access token (HTTP 401).",
+                                                    "Сервіс відхилив токен доступу (HTTP 401)."
+                                                )
+                                                else -> t(
+                                                    "Błąd połączenia z serwisem (HTTP ${probe.status}).",
+                                                    "Service error (HTTP ${probe.status}).",
+                                                    "Помилка сервісу (HTTP ${probe.status})."
+                                                )
+                                            })
+                                        }
+                                    }) { Text(t("Sprawdź połączenie", "Test connection", "Перевірити з’єднання")) }
+                                    Button(enabled = proxyUrlInput.isNotBlank(), onClick = {
+                                        val url = proxyUrlInput.trim(); val token = proxyTokenInput.trim(); val scopes = scopesInput.trim()
+                                        runAsync { beginExternalLogin(url, token, scopes) }
+                                    }) { Text(t("1. Zaloguj przez zewnętrzny serwis", "1. Sign in via external service", "1. Увійти через зовнішній сервіс")) }
+                                    TextButton(onClick = { onOpenUrl("https://github.com/a0w-svg/usoschecker-public/tree/main/server/cloudflare-worker") }) {
+                                        Text(t("Instrukcja Cloudflare Workers", "Cloudflare Workers guide", "Інструкція Cloudflare Workers"))
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (pendingToken.isNotEmpty()) {
                         OutlinedTextField(value = pinInput, onValueChange = { pinInput = it },
@@ -361,7 +512,7 @@ fun TasksSection(
             if (sorted.isEmpty()) Text(t("Brak zadań w wybranym widoku.", "No tasks in this view.", "У цьому перегляді немає завдань."))
             for (task in sorted) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text((if (task.optBoolean("done")) "✓ " else "") + task.optString("title"), style = MaterialTheme.typography.titleMedium)
+                    Text(task.optString("title"), style = MaterialTheme.typography.titleMedium)
                     Text(listOf(task.optString("course"), task.optString("due")).filter { it.isNotBlank() }.joinToString(" · "))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { runAsync {
@@ -434,9 +585,9 @@ fun AttendanceSection(
                         else -> MaterialTheme.colorScheme.onPrimaryContainer
                     }
                     val statusLabel = when {
-                        isExceeded -> "! ${strings.attendanceExceeded} ($count/$limit)"
-                        isWarning -> "⚠ ${strings.attendanceWarning} ($count/$limit)"
-                        else -> "✓ ${strings.attendanceOk} ($count/$limit)"
+                        isExceeded -> "${strings.attendanceExceeded} ($count/$limit)"
+                        isWarning -> "${strings.attendanceWarning} ($count/$limit)"
+                        else -> "${strings.attendanceOk} ($count/$limit)"
                     }
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -929,34 +1080,3 @@ private fun MobileCardControls(
     }
 }
 
-@Composable
-fun LecturerSection(
-    state: JSONObject, repository: SharedRepository, language: String, onOpenUrl: (String) -> Unit,
-    onReloadState: () -> Unit, onStatusMessage: (String) -> Unit, runAsync: (() -> Unit) -> Unit
-) {
-    if (!pl.vistula.checker.core.AccountRole.lecturer(state)) return; LecturerWorkspaceSection(state, repository, null, language, "teaching", onOpenUrl, onReloadState, onStatusMessage, runAsync); if (true) return
-    fun label(polish: String, english: String, ukrainian: String) = when (pl.vistula.checker.core.ApiLanguage.normalize(language)) {
-        "en" -> english; "uk" -> ukrainian; else -> polish
-    }
-    Text(label("Panel wykładowcy", "Lecturer panel", "Панель викладача"), style = MaterialTheme.typography.titleLarge)
-    OutlinedButton(onClick = {
-        runAsync {
-            try {
-                StudentServiceLoader.refresh(repository, "teaching")
-                onReloadState()
-            } catch (_: Exception) {
-                onStatusMessage(label("Nie udało się pobrać przedmiotów.", "Could not load courses.", "Не вдалося завантажити предмети."))
-            }
-        }
-    }) { Text(label("Odśwież", "Refresh", "Оновити")) }
-    val courses = state.optJSONObject("studentServices")?.optJSONObject("teaching")?.optJSONObject("data")?.optJSONArray("courses")
-    if (courses == null || courses.length() == 0) Text(label("Brak pobranych przedmiotów.", "No courses loaded.", "Немає завантажених предметів."))
-    else for (i in 0 until courses.length()) {
-        val course = courses.getJSONObject(i)
-        Text(StudentServices.localized(course.opt("name"), language), style = MaterialTheme.typography.titleMedium)
-        Text(StudentServices.localized(course.opt("term"), language))
-    }
-    OutlinedButton(onClick = { onOpenUrl("https://usosweb.vistula.edu.pl/kontroler.php?_action=dla_prac") }) {
-        Text(label("Funkcje wykładowcy w USOSweb", "Lecturer tools in USOSweb", "Функції викладача в USOSweb"))
-    }
-}

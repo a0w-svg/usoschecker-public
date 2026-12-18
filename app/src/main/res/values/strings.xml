@@ -71,7 +71,7 @@
 <string name="grades_calc_button">Kalkulator średniej i symulator stypendium</string>
     <string name="grades_summary_title">Podsumowanie ocen</string>
     <string name="grades_calc_goals">Kalkulator i cele</string>
-    <string name="grades_share_report">📋 Udostępnij wykaz</string>
+    <string name="grades_share_report">Udostępnij wykaz</string>
 <string name="grades_filter_reset">Wyczyść filtry ocen</string>
     <string name="grades_search_hint">Szukaj ocen…</string>
 <string name="grades_no_data">Brak pobranych danych</string>
@@ -114,11 +114,11 @@
 <string name="student_card_badge">KARTA STUDENTA VISTULA</string>
 <string name="connect_usos_title">Połącz z USOS</string>
     <string name="connect_usos_desc">Hasło wpisujesz tylko w przeglądarce na stronie USOS. Po zatwierdzeniu dostępu wrócisz do aplikacji automatycznie.</string>
-    <string name="btn_how_to_register">❓ Jak zarejestrować aplikację w USOSapps?</string>
+    <string name="btn_how_to_register">Jak zarejestrować aplikację w USOSapps?</string>
 <string name="btn_login_browser">Otwórz logowanie USOS</string>
     <string name="btn_confirm_pin">2. Połącz konto</string>
-    <string name="btn_paste_pin">📋 Wklej PIN ze schowka</string>
-    <string name="pin_detected_clipboard">📋 Wykryto kod PIN ze schowka</string>
+    <string name="btn_paste_pin">Wklej PIN ze schowka</string>
+    <string name="pin_detected_clipboard">Wykryto kod PIN ze schowka</string>
     <string name="pin_hint">Po zaakceptowaniu zgody skopiuj kod PIN z USOS i wróć do aplikacji.</string>
     <string name="btn_return_to_browser">Wróć do autoryzacji w przeglądarce</string>
     <string name="sync_settings_title">Ustawienia synchronizacji USOS</string>
@@ -156,8 +156,8 @@
     <string name="history_category_plan">PLAN ZAJĘĆ</string>
     <string name="history_btn_simulate">Symuluj zmianę oceny i sali</string>
     <string name="history_detail_kind">Akcja: %1$s · Typ: %2$s</string>
-    <string name="history_detail_event">📅 %1$s</string>
-    <string name="history_detail_share">📤 %1$s</string>
+    <string name="history_detail_event">%1$s</string>
+    <string name="history_detail_share">%1$s</string>
     <string name="history_details_title">Szczegóły zmiany</string>
     <string name="history_details_copy">Kopiuj szczegóły zmiany</string>
     <string name="history_item_plan_date">Termin zajęć: %1$s</string>
@@ -355,7 +355,7 @@
 <string name="attendance_dialog_notes_hint">Notatki / Usprawiedliwienia (opcjonalnie)</string>
     <string name="attendance_dialog_delete">Usuń</string>
     <string name="attendance_dialog_error_name">Wpisz nazwę przedmiotu</string>
-<string name="attendance_alert_title">⚠️ Uwaga na limit nieobecności!</string>
+<string name="attendance_alert_title">Uwaga na limit nieobecności</string>
     <string name="attendance_alert_msg_exceeded">Przekroczono limit 3 nieobecności dla tego rodzaju zajęć w semestrze.</string>
     <string name="attendance_alert_msg_reached">Wykorzystano limit 3 nieobecności dla tego rodzaju zajęć w semestrze.</string>
     <string name="attendance_alert_body">Zapisano nieobecność dla: %1$s.\n\nNieobecności: %2$d · limit: %3$d.\n\n%4$s</string>
@@ -364,9 +364,9 @@
     <string name="attendance_recorded_toast">Odnotowano nieobecność: %1$s (%2$d/%3$d)</string>
 
     <!-- Grades & Schedule Options -->
-<string name="lesson_option_absence">📊 Odnotuj nieobecność na tych zajęciach</string>
-    <string name="lesson_option_share">📤 Udostępnij zajęcia</string>
-    <string name="lesson_option_copy">📋 Kopiuj szczegóły</string>
+<string name="lesson_option_absence">Odnotuj nieobecność na tych zajęciach</string>
+    <string name="lesson_option_share">Udostępnij zajęcia</string>
+    <string name="lesson_option_copy">Kopiuj szczegóły</string>
 <string name="schedule_when">Termin</string>
     <string name="schedule_building">Budynek</string>
     <string name="schedule_group">Grupa</string>
@@ -462,7 +462,7 @@
     <string name="grades_sim_intro">Wpisz parametry i zobacz wymagane oceny.</string>
 
     <!-- Account Screen Extracted Strings -->
-    <string name="account_admission_date">📅 Data przyjęcia: %1$s</string>
+    <string name="account_admission_date">Data przyjęcia: %1$s</string>
     <string name="account_warn_no_payments_scope">Uwaga: Twoje konto nie posiada zakresu \'payments\'. Subkonta i harmonogram płatności nie będą pobierane dopóki nie odłączysz konta i nie połączysz go ponownie z zakresem \'payments\'.</string>
     <string name="account_session_expired">Sesja wygasła. Odłącz konto poniżej i zaloguj się ponownie. Zapisane dane pozostają dostępne do czasu odłączenia.</string>
     <string name="account_disconnect_title">Odłączyć konto?</string>
@@ -482,10 +482,10 @@
     <string name="account_widgets_heading">Widgety na ekranie głównym</string>
     <string name="account_widgets_desc">Dostępne są 2 interaktywne widgety na pulpit telefonu:\n1. Plan zajęć na dziś (najbliższe zajęcia, sala, czas, odliczanie)\n2. Karta Studenta i oceny (średnia ważona ECTS, status czesnego)\n\nAby je dodać, przytrzymaj palec na pustym miejscu ekranu głównego telefonu i wybierz „Widżety → Vistula”.</string>
 <string name="account_btn_open_usosapps">Otwórz USOSapps Vistuli</string>
-    <string name="account_student_number_copy">%1$s  📋</string>
-    <string name="account_email_line">✉ %1$s</string>
-    <string name="account_program">🎓 Kierunek: %1$s</string>
-    <string name="account_stage">📚 Etap: %1$s</string>
+    <string name="account_student_number_copy">%1$s</string>
+    <string name="account_email_line">%1$s</string>
+    <string name="account_program">Kierunek: %1$s</string>
+    <string name="account_stage">Etap: %1$s</string>
     <string name="account_thesis_header">PRACA DYPLOMOWA</string>
     <string name="account_thesis_status">Status: %1$s</string>
     <string name="account_thesis_supervisor">Promotor: %1$s</string>
@@ -565,7 +565,7 @@
     <string name="widget_extra_day_off">Dzisiaj brak zajęć · wolny dzień</string>
     <string name="widget_extra_today_classes">Zajęcia zaplanowane na dzisiaj: %1$d</string>
     <string name="widget_empty_no_more">Brak kolejnych zajęć w pobranym planie.</string>
-    <string name="widget_grade_sub_stipend">Ważona (%1$.0f ECTS) ★ Styp.</string>
+    <string name="widget_grade_sub_stipend">Ważona (%1$.0f ECTS) · Styp.</string>
     <string name="widget_grade_sub_weighted">Ważona (%1$.0f ECTS)</string>
     <string name="widget_grade_sub_simple">Średnia prosta</string>
     <string name="widget_grade_sub_none">Brak ocen</string>
@@ -801,4 +801,22 @@
     <string name="vault_unreadable_title">Nie można odczytać zapisanych danych</string>
     <string name="vault_unreadable_message">Zaszyfrowane dane konta na tym telefonie są uszkodzone albo klucz szyfrujący został utracony. Możesz spróbować ponownie później albo usunąć dane lokalne: tokeny, zapis ocen, plan, historię i własne zadania. Konto w USOS pozostaje bez zmian — po usunięciu połączysz je od nowa.</string>
     <string name="vault_reset_btn">Usuń dane lokalne</string>
+    <string name="btn_external_key_host">Zewnętrzny serwis klucza (darmowy hosting)</string>
+    <string name="external_key_host_desc">Zamiast trzymać Consumer Key i Secret na urządzeniu, możesz uruchomić własny darmowy worker HTTPS (np. Cloudflare Workers). Hasło uczelniane nadal wpisujesz tylko w przeglądarce USOS, ale zewnętrzny serwis widzi tokeny sesji i odpowiedzi USOS.</string>
+    <string name="external_key_host_url_hint">Adres HTTPS serwisu (np. https://nazwa.workers.dev)</string>
+    <string name="external_key_host_token_hint">Token dostępu serwisu (opcjonalny)</string>
+    <string name="btn_external_key_test">Sprawdź połączenie z serwisem</string>
+    <string name="btn_external_key_login">Połącz przez zewnętrzny serwis</string>
+    <string name="btn_external_key_help">Jak wdrożyć za darmo (Cloudflare Workers)?</string>
+    <string name="external_key_host_testing">Sprawdzam połączenie z serwisem…</string>
+    <string name="external_key_host_ready">Serwis gotowy — klucz USOS jest skonfigurowany na serwerze.</string>
+    <string name="external_key_host_unconfigured">Serwis odpowiada, ale nie ma jeszcze ustawionych sekretów USOS_CONSUMER_KEY i USOS_CONSUMER_SECRET.</string>
+    <string name="external_key_host_unauthorized">Serwis odrzucił token dostępu (HTTP 401). Sprawdź token.</string>
+    <string name="external_key_host_error">Błąd połączenia z serwisem (HTTP %1$d).</string>
+    <string name="external_key_host_unreachable">Nie udało się połączyć z zewnętrznym serwisem: %1$s</string>
+    <string name="external_key_host_invalid_url">Podaj poprawny publiczny adres HTTPS (np. https://nazwa.workers.dev).</string>
+    <string name="external_key_host_help_title">Darmowy hosting klucza API</string>
+    <string name="external_key_host_help_message">Możesz wdrożyć gotowy worker z katalogu server/cloudflare-worker na darmowym planie Cloudflare Workers (100 tys. żądań dziennie, automatyczne HTTPS).\n\n1. Zarejestruj klucz w USOSapps Developers.\n2. Uruchom npx wrangler secret put USOS_CONSUMER_KEY oraz USOS_CONSUMER_SECRET.\n3. Opcjonalnie ustaw PROXY_ACCESS_TOKEN.\n4. Wdróż przez npx wrangler deploy i wklej adres HTTPS tutaj.</string>
+    <string name="btn_external_key_open_guide">Otwórz instrukcję na GitHubie</string>
+    <string name="account_external_host_active">Klucz API obsługiwany przez zewnętrzny serwis HTTPS: %1$s</string>
 </resources>

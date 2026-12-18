@@ -1,0 +1,12 @@
+{
+  "name": "usoschecker-key-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Free stateless OAuth 1.0a signing proxy for Vistula Checker on Cloudflare Workers",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/worker.test.mjs"
+  }
+}

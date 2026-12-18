@@ -350,7 +350,8 @@ class ScheduleScreenController private constructor() {
 
                     val gap = breaks.remove(lesson.start.toInstant())
                     if (gap != null) {
-                        val breakCard = UiHelper.inflate(activity, R.layout.item_schedule_break, dayTray!!)
+                        if (dayTray!!.isNotEmpty()) UiHelper.trayDivider(activity, dayTray)
+                        val breakCard = UiHelper.inflate(activity, R.layout.item_schedule_break, dayTray)
                         breakCard.findViewById<TextView>(R.id.break_title).text = activity.getString(R.string.schedule_break_title, gap.minutes)
                         breakCard.findViewById<TextView>(R.id.break_time).text = activity.getString(
                             R.string.schedule_break_time,

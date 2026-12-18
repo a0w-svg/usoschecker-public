@@ -65,7 +65,7 @@ Parameters preserved. Fix them or retry the request.</string>
 <string name="grades_calc_button">GPA calculator &amp; scholarship simulator</string>
     <string name="grades_summary_title">Grade summary</string>
     <string name="grades_calc_goals">Calculator &amp; goals</string>
-    <string name="grades_share_report">📋 Share transcript</string>
+    <string name="grades_share_report">Share transcript</string>
 <string name="grades_filter_reset">Reset grade filters</string>
     <string name="grades_search_hint">Search grades…</string>
 <string name="grades_no_data">No data downloaded</string>
@@ -103,11 +103,11 @@ Parameters preserved. Fix them or retry the request.</string>
 <string name="student_card_badge">VISTULA STUDENT CARD</string>
 <string name="connect_usos_title">Connect with USOS</string>
     <string name="connect_usos_desc">You enter your password only in the browser on the USOS site. After you approve access you return to the app automatically.</string>
-    <string name="btn_how_to_register">❓ How to register an app in USOSapps?</string>
+    <string name="btn_how_to_register">How to register an app in USOSapps?</string>
 <string name="btn_login_browser">Open USOS login</string>
     <string name="btn_confirm_pin">2. Connect account</string>
-    <string name="btn_paste_pin">📋 Paste PIN from clipboard</string>
-    <string name="pin_detected_clipboard">📋 PIN code detected in clipboard</string>
+    <string name="btn_paste_pin">Paste PIN from clipboard</string>
+    <string name="pin_detected_clipboard">PIN code detected in clipboard</string>
     <string name="pin_hint">After accepting permissions, copy PIN code from USOS and return to app.</string>
     <string name="btn_return_to_browser">Return to browser authorization</string>
     <string name="sync_settings_title">USOS synchronization settings</string>
@@ -147,8 +147,8 @@ Parameters preserved. Fix them or retry the request.</string>
     <string name="history_category_plan">SCHEDULE</string>
     <string name="history_btn_simulate">Simulate grade &amp; classroom change</string>
     <string name="history_detail_kind">Action: %1$s · Type: %2$s</string>
-    <string name="history_detail_event">📅 %1$s</string>
-    <string name="history_detail_share">📤 %1$s</string>
+    <string name="history_detail_event">%1$s</string>
+    <string name="history_detail_share">%1$s</string>
     <string name="history_details_title">Change details</string>
     <string name="history_details_copy">Copy change details</string>
     <string name="history_item_plan_date">Class date: %1$s</string>
@@ -338,16 +338,16 @@ Saturday – Sunday (sessions): 08:30 – 15:30</string>
 <string name="attendance_dialog_notes_hint">Notes / Excuses (optional)</string>
     <string name="attendance_dialog_delete">Delete</string>
     <string name="attendance_dialog_error_name">Enter course name</string>
-<string name="attendance_alert_title">⚠️ Absence limit warning!</string>
+<string name="attendance_alert_title">Absence limit warning</string>
     <string name="attendance_alert_msg_exceeded">Exceeded limit of 3 absences for this class type in the semester.</string>
     <string name="attendance_alert_msg_reached">Reached limit of 3 absences for this class type in the semester.</string>
     <string name="attendance_alert_body">Absence recorded for: %1$s.\n\nAbsences: %2$d · allowance: %3$d.\n\n%4$s</string>
     <string name="attendance_alert_btn_open">Open counter</string>
     <string name="attendance_alert_btn_understand">Understood</string>
     <string name="attendance_recorded_toast">Absence recorded: %1$s (%2$d/%3$d)</string>
-<string name="lesson_option_absence">📊 Record absence for this class</string>
-    <string name="lesson_option_share">📤 Share class details</string>
-    <string name="lesson_option_copy">📋 Copy details</string>
+<string name="lesson_option_absence">Record absence for this class</string>
+    <string name="lesson_option_share">Share class details</string>
+    <string name="lesson_option_copy">Copy details</string>
 <string name="schedule_when">Time</string>
     <string name="schedule_building">Building</string>
     <string name="schedule_group">Group</string>
@@ -454,7 +454,7 @@ Course grades:
     <string name="grades_share_subject">Transcript of records — Vistula USOS</string>
     <string name="grades_clipboard_label">Transcript of records</string>
     <string name="grades_sim_intro">Enter parameters to see required grades.</string>
-    <string name="account_admission_date">📅 Admission date: %1$s</string>
+    <string name="account_admission_date">Admission date: %1$s</string>
     <string name="account_warn_no_payments_scope">Notice: Your account lacks \'payments\' permission. Subaccounts and installment schedule will not be fetched until you disconnect and reconnect with \'payments\' scope.</string>
     <string name="account_session_expired">Session expired. Disconnect account below and log in again. Cached data remains accessible until disconnected.</string>
     <string name="account_disconnect_title">Disconnect account?</string>
@@ -478,10 +478,10 @@ Course grades:
 
 To add them, touch and hold an empty spot on your home screen and choose \"Widgets → Vistula\".</string>
 <string name="account_btn_open_usosapps">Open Vistula USOSapps</string>
-    <string name="account_student_number_copy">%1$s  📋</string>
-    <string name="account_email_line">✉ %1$s</string>
-    <string name="account_program">🎓 Major: %1$s</string>
-    <string name="account_stage">📚 Stage: %1$s</string>
+    <string name="account_student_number_copy">%1$s</string>
+    <string name="account_email_line">%1$s</string>
+    <string name="account_program">Major: %1$s</string>
+    <string name="account_stage">Stage: %1$s</string>
     <string name="account_thesis_header">DIPLOMA THESIS</string>
     <string name="account_thesis_status">Status: %1$s</string>
     <string name="account_thesis_supervisor">Supervisor: %1$s</string>
@@ -560,7 +560,7 @@ ADMINISTRATIVE UNIVERSITY KEY REQUIRED</string>
     <string name="widget_extra_day_off">No classes today · Day off</string>
     <string name="widget_extra_today_classes">Classes scheduled today: %1$d</string>
     <string name="widget_empty_no_more">No more upcoming classes in schedule.</string>
-    <string name="widget_grade_sub_stipend">Weighted (%1$.0f ECTS) ★ Schol.</string>
+    <string name="widget_grade_sub_stipend">Weighted (%1$.0f ECTS) · Schol.</string>
     <string name="widget_grade_sub_weighted">Weighted (%1$.0f ECTS)</string>
     <string name="widget_grade_sub_simple">Simple average</string>
     <string name="widget_grade_sub_none">No grades</string>
@@ -790,4 +790,22 @@ Last download: %3$s</string>
     <string name="vault_unreadable_title">Saved data cannot be read</string>
     <string name="vault_unreadable_message">The encrypted account data on this phone is damaged or its encryption key was lost. You can try again later or reset local data: tokens, cached grades, schedule, history and personal tasks. Your USOS account is not changed — after the reset you connect it again.</string>
     <string name="vault_reset_btn">Reset local data</string>
+    <string name="btn_external_key_host">External key service (free host)</string>
+    <string name="external_key_host_desc">Instead of keeping Consumer Key and Secret on your device, you can run your own free HTTPS worker (e.g. Cloudflare Workers). Your university password is still entered only in the USOS browser, though the external host sees USOS session tokens and responses.</string>
+    <string name="external_key_host_url_hint">Service HTTPS URL (e.g. https://name.workers.dev)</string>
+    <string name="external_key_host_token_hint">Service access token (optional)</string>
+    <string name="btn_external_key_test">Test service connection</string>
+    <string name="btn_external_key_login">Sign in via external service</string>
+    <string name="btn_external_key_help">How to host for free (Cloudflare Workers)?</string>
+    <string name="external_key_host_testing">Checking service connection…</string>
+    <string name="external_key_host_ready">Service is ready — USOS key is configured on the server.</string>
+    <string name="external_key_host_unconfigured">Service responds, but USOS_CONSUMER_KEY and USOS_CONSUMER_SECRET are not set yet.</string>
+    <string name="external_key_host_unauthorized">Service rejected the access token (HTTP 401). Check your token.</string>
+    <string name="external_key_host_error">Service connection error (HTTP %1$d).</string>
+    <string name="external_key_host_unreachable">Could not reach the external service: %1$s</string>
+    <string name="external_key_host_invalid_url">Enter a valid public HTTPS URL (e.g. https://name.workers.dev).</string>
+    <string name="external_key_host_help_title">Free external API key hosting</string>
+    <string name="external_key_host_help_message">You can deploy the ready-made worker from server/cloudflare-worker on Cloudflare Workers free tier (100k requests/day, automatic HTTPS).\n\n1. Register a key at USOSapps Developers.\n2. Run npx wrangler secret put USOS_CONSUMER_KEY and USOS_CONSUMER_SECRET.\n3. Optionally set PROXY_ACCESS_TOKEN.\n4. Deploy with npx wrangler deploy and paste the HTTPS URL here.</string>
+    <string name="btn_external_key_open_guide">Open guide on GitHub</string>
+    <string name="account_external_host_active">API key hosted on external HTTPS service: %1$s</string>
 </resources>

@@ -68,6 +68,11 @@ class Repository(c: Context, clients: SharedRepository.ClientFactory) : StateRep
     }
 
     @Throws(Exception::class)
+    fun beginWithExternalHost(proxyUrl: String, proxyToken: String, scopes: String?, callback: String = "oob") {
+        delegate.beginWithExternalHost(proxyUrl, proxyToken, scopes, callback)
+    }
+
+    @Throws(Exception::class)
     fun finish(pin: String?) {
         delegate.finish(pin)
     }

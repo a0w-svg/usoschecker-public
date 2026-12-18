@@ -46,8 +46,11 @@ class UsosClient @JvmOverloads constructor(
 ) {
     private val key: String = state.optString("key")
     private val secret: String = state.optString("secret")
+    private val proxyUrl: String = ExternalKeyHost.tryNormalize(state.optString("proxyUrl"))
+    private val proxyToken: String = state.optString("proxyToken").trim()
     private val token: String = state.optString("token")
     private val tokenSecret: String = state.optString("tokenSecret")
+    private val hasConsumerAuth: Boolean get() = (key.isNotEmpty() && secret.isNotEmpty()) || proxyUrl.isNotEmpty()
     private val scopes: String = StudentServices.normalizeScopes(state.optString("scopes"))
     private val lecturer = pl.vistula.checker.core.AccountRole.lecturer(state)
     private val lecturerOnly = pl.vistula.checker.core.AccountRole.lecturerOnly(state)
@@ -94,6 +97,8 @@ class UsosClient @JvmOverloads constructor(
         @JvmField val endpoint: String = ""
     ) : IOException(
         when {
+            failure.code == "proxy_unauthorized" -> "Zewnętrzny serwis klucza odrzucił token dostępu (HTTP $status)."
+            failure.code == "proxy_misconfigured" -> "Zewnętrzny serwis klucza nie ma jeszcze skonfigurowanego klucza USOS (HTTP $status)."
             failure.authorization -> "Sesja USOS wygasła. Połącz konto ponownie."
             status == 401 -> "USOS nie zaakceptował podpisu żądania. Sprawdź klucz aplikacji i zegar telefonu."
             status == 403 -> "Brak uprawnień do tej metody API. Sprawdź zakres zgody w USOS."
@@ -176,8 +181,9 @@ class UsosClient @JvmOverloads constructor(
             throw IllegalArgumentException("Plik wymaga POST i nie może przekraczać 8 MB.")
         }
         val url = path(endpoint)
+        val useProxy = signed && proxyUrl.isNotEmpty() && (key.isEmpty() || secret.isEmpty())
         var values: MutableMap<String, String> = TreeMap(params)
-        if (signed) {
+        if (signed && !useProxy) {
             if (key.isEmpty() || secret.isEmpty()) {
                 throw IllegalStateException("Ta metoda wymaga klucza aplikacji. Dodaj go w ustawieniach.")
             }
@@ -189,7 +195,7 @@ class UsosClient @JvmOverloads constructor(
             }
         }
         var authorization = ""
-        if (file != null && signed) {
+        if (file != null && signed && !useProxy) {
             val headers = ArrayList<String>()
             val parameters = values.entries.iterator()
             while (parameters.hasNext()) {
@@ -203,7 +209,8 @@ class UsosClient @JvmOverloads constructor(
         val encoded = OAuth.query(values)
         val post = method == "POST"
         val startedNanos = System.nanoTime()
-        val connection = connections.open(url + (if ((post && file == null) || encoded.isEmpty()) "" else "?$encoded"))
+        val baseUrl = if (useProxy) "$proxyUrl/proxy/$endpoint" else url
+        val connection = connections.open(baseUrl + (if ((post && file == null) || encoded.isEmpty()) "" else "?$encoded"))
         connection.connectTimeout = 15000
         connection.readTimeout = 20000
         connection.instanceFollowRedirects = false
@@ -213,7 +220,14 @@ class UsosClient @JvmOverloads constructor(
         connection.requestMethod = method
         connection.setRequestProperty("User-Agent", "VistulaChecker/1.0 (Android)")
         connection.setRequestProperty("Accept", "application/json, text/plain, */*")
-        if (authorization.isNotEmpty()) connection.setRequestProperty("Authorization", authorization)
+        if (useProxy) {
+            connection.setRequestProperty("X-Usos-Sign", "1")
+            if (suppliedToken.isNotEmpty()) connection.setRequestProperty("X-Usos-Token", suppliedToken)
+            if (suppliedSecret.isNotEmpty()) connection.setRequestProperty("X-Usos-Token-Secret", suppliedSecret)
+            if (proxyToken.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer $proxyToken")
+        } else if (authorization.isNotEmpty()) {
+            connection.setRequestProperty("Authorization", authorization)
+        }
         try {
             connection.connectTimeout = min(15000, budget.readTimeout())
             connection.readTimeout = budget.readTimeout()
@@ -411,7 +425,7 @@ class UsosClient @JvmOverloads constructor(
         if (file != null && !metadata.getString("name").matches(Regex("services/blobbox/put(?:_unsigned)?"))) {
             throw IllegalArgumentException("Ta metoda nie obsługuje plików multipart.")
         }
-        var sign = auth.optString("consumer") != "ignored" && key.isNotEmpty()
+        var sign = auth.optString("consumer") != "ignored" && hasConsumerAuth
         if (auth.optString("token") == "required" && token.isEmpty()) {
             throw IllegalStateException("Ta metoda wymaga połączenia konta USOS.")
         }

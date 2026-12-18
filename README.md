@@ -74,7 +74,7 @@ Android wymaga **wersji 12 lub nowszej**. Aktualizacje APK zachowują podpis pop
 2. Podaj adres e-mail i wybierz **Pobierz klucz automatycznie**. Aplikacja rejestruje Twój własny klucz w [USOSapps Vistuli](https://usosapps.vistula.edu.pl/developers/) i otwiera logowanie USOS. E-mail trafia wyłącznie do USOSapps uczelni.
 3. Hasło uczelniane wpisujesz na stronie uczelni w przeglądarce. Po zatwierdzeniu zgód Android wraca do aplikacji sam; na komputerze wklej **PIN** pokazany przez USOS.
 
-Ręczne wpisanie **Consumer Key** i **Consumer Secret** z formularza USOSapps pozostaje dostępne jako opcja (Android: **Wpisz klucz ręcznie**, desktop: pola pod przyciskiem). Nie udostępniaj sekretu. Zakresy dostępu ustawisz w **Więcej → Konto → Dostęp do danych USOS**. Przy odłączaniu konta możesz od razu odwołać klucz w USOSapps. Jeżeli nie możesz uzyskać klucza, skontaktuj się z pomocą USOS uczelni; demo pozostaje dostępne.
+Ręczne wpisanie **Consumer Key** i **Consumer Secret** z formularza USOSapps pozostaje dostępne jako opcja (Android: **Wpisz klucz ręcznie**, desktop: pola pod przyciskiem). Alternatywnie możesz uruchomić **zewnętrzny serwis klucza** na darmowym hostingu HTTPS (gotowy szablon Cloudflare Workers w [`server/cloudflare-worker`](server/cloudflare-worker/README.md)), dzięki czemu Consumer Key i Secret pozostają poza urządzeniem. Nie udostępniaj sekretu. Zakresy dostępu ustawisz w **Więcej → Konto → Dostęp do danych USOS**. Przy odłączaniu konta możesz od razu odwołać klucz w USOSapps. Jeżeli nie możesz uzyskać klucza, skontaktuj się z pomocą USOS uczelni; demo pozostaje dostępne.
 
 <details>
 <summary>Podgląd przewodnika pierwszego uruchomienia</summary>
@@ -134,7 +134,7 @@ Android requires **version 12 or later**. APK updates keep the signing identity 
 2. Enter your email address and choose **Get the key automatically**. The app registers your own key with [Vistula’s USOSapps](https://usosapps.vistula.edu.pl/developers/) and opens USOS sign-in. The email goes only to the university’s USOSapps.
 3. Enter your university password on the university website in your browser. After you approve access, Android returns to the app by itself; on a computer, paste the **PIN** shown by USOS.
 
-Typing **Consumer Key** and **Consumer Secret** from the USOSapps form by hand remains available (Android: **Enter a key manually**, desktop: the fields below the button). Keep the secret private. Access scopes are under **More → Account → USOS data access**. When you disconnect, you can revoke the key at USOSapps in the same step. If you cannot obtain a key, contact your university’s USOS support; demo mode remains available.
+Typing **Consumer Key** and **Consumer Secret** from the USOSapps form by hand remains available (Android: **Enter a key manually**, desktop: the fields below the button). Alternatively, you can host an **external key service** on a free HTTPS host (ready-to-deploy Cloudflare Workers template under [`server/cloudflare-worker`](server/cloudflare-worker/README.md)) so Consumer Key and Secret stay off the device. Keep the secret private. Access scopes are under **More → Account → USOS data access**. When you disconnect, you can revoke the key at USOSapps in the same step. If you cannot obtain a key, contact your university’s USOS support; demo mode remains available.
 
 ### Privacy and data
 

@@ -119,17 +119,15 @@ internal fun RegistrationsBlock(env: ExtrasEnv) {
         }
     }
     registrationRounds?.let { (title, rounds) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                if (rounds.length() == 0) Text(tr("Brak tur dla tej rejestracji.", "No rounds for this registration.", "Для цієї реєстрації немає турів."))
-                for (i in 0 until rounds.length()) {
-                    val round = rounds.optJSONObject(i) ?: continue
-                    val span = LecturerServices.lessonSpan(round.optString("start_date"), round.optString("end_date"), language)
-                    Text(listOf(StudentServices.localized(round.opt("name"), language), round.optString("status"), span).filter { it.isNotBlank() }.joinToString(" · "))
-                }
-                OutlinedButton(onClick = { registrationRounds = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+        VistulaCard {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (rounds.length() == 0) Text(tr("Brak tur dla tej rejestracji.", "No rounds for this registration.", "Для цієї реєстрації немає турів."))
+            for (i in 0 until rounds.length()) {
+                val round = rounds.optJSONObject(i) ?: continue
+                val span = LecturerServices.lessonSpan(round.optString("start_date"), round.optString("end_date"), language)
+                Text(listOf(StudentServices.localized(round.opt("name"), language), round.optString("status"), span).filter { it.isNotBlank() }.joinToString(" · "))
             }
+            OutlinedButton(onClick = { registrationRounds = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
         }
     }
     Text(tr("Rejestracje żetonowe", "Token registrations", "Реєстрації за токенами"), style = MaterialTheme.typography.titleMedium)
@@ -161,9 +159,8 @@ internal fun RegistrationsBlock(env: ExtrasEnv) {
         }
     }
     tokenDetails?.let { (fallback, detail) ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StudentServices.localized(detail.opt("description"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
+        VistulaCard {
+            Text(StudentServices.localized(detail.opt("description"), language).ifEmpty { fallback }, style = MaterialTheme.typography.titleMedium)
                 StudentServices.localized(detail.opt("message"), language).takeIf { it.isNotBlank() }?.let { Text(it) }
                 val rounds = detail.optJSONArray("rounds") ?: JSONArray()
                 if (!detail.optBoolean("rounds_available")) Text(tr("Informacje o turach są niedostępne.", "Round details are unavailable.", "Інформація про тури недоступна."))
@@ -182,7 +179,6 @@ internal fun RegistrationsBlock(env: ExtrasEnv) {
                 }
                 if (detail.optBoolean("rounds_truncated")) Text(tr("Pokazano pierwsze 100 tur.", "Showing the first 100 rounds.", "Показано перші 100 турів."))
                 OutlinedButton(onClick = { tokenDetails = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
-            }
         }
     }
 }

@@ -181,7 +181,8 @@ class PaymentsScreenController private constructor() {
             for (line in lines) {
                 (inflate(activity, R.layout.item_payment_amount, amounts) as TextView).also {
                     it.text = line
-                    it.typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                    it.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    it.fontFeatureSettings = "tnum"
                     amounts.addView(it)
                 }
             }

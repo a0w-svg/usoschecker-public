@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,9 +69,22 @@ internal fun Tray(modifier: Modifier = Modifier, content: @Composable ColumnScop
     Column(
         modifier = modifier.fillMaxWidth().clip(shape)
             .background(t.surface)
-            .let { if (t.isDark) it else it.border(BorderStroke(1.dp, t.line), shape) },
+            .border(BorderStroke(1.dp, t.line), shape),
         content = content
     )
+}
+
+/** Unified surface card matching [Tray] across Light, Dark, and OLED themes. */
+@Composable
+internal fun VistulaCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
 }
 
 @Composable
@@ -118,7 +133,7 @@ internal fun PillSegment(options: List<Pair<String, String>>, selected: String, 
     val t = VistulaDesign.tokens
     Row(
         modifier = modifier.fillMaxWidth().clip(PillShape).background(t.surface)
-            .let { if (t.isDark) it else it.border(BorderStroke(1.dp, t.line), PillShape) }.selectableGroup().padding(4.dp),
+            .border(BorderStroke(1.dp, t.line), PillShape).selectableGroup().padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         options.forEach { (id, label) ->

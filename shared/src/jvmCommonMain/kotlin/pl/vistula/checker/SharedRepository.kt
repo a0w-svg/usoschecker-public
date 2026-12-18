@@ -123,6 +123,48 @@ class SharedRepository @JvmOverloads constructor(
                     .put("requestToken", request["oauth_token"])
                     .put("requestSecret", request["oauth_token_secret"])
                     .put("scopes", normalizedScopes)
+                s.remove("proxyUrl")
+                s.remove("proxyToken")
+                vault.write(s)
+            }
+        }
+    }
+
+    @Throws(Exception::class)
+    fun beginWithExternalHost(proxyUrl: String, proxyToken: String, scopes: String?, callback: String = "oob") {
+        val normalizedUrl = ExternalKeyHost.normalizeUrl(proxyUrl)
+        val cleanToken = proxyToken.trim()
+        val normalizedScopes = StudentServices.normalizeScopes(scopes)
+        synchronized(AUTH_LOCK) {
+            val attempt = UUID.randomUUID().toString()
+            synchronized(LOCK) {
+                val s = vault.read()
+                if (s.optString("token").isNotEmpty()) {
+                    throw IllegalStateException("Najpierw odłącz obecne konto.")
+                }
+                s.put("authAttempt", attempt)
+                vault.write(s)
+            }
+            val credentials = JSONObject().put("proxyUrl", normalizedUrl).put("proxyToken", cleanToken)
+            val client = clients.create(credentials)
+            val request = try {
+                client.begin(normalizedScopes, callback)
+            } catch (e: UsosClient.ApiException) {
+                if (callback == "oob" || e.status != 400) throw e
+                client.begin(normalizedScopes, "oob")
+            }
+            synchronized(LOCK) {
+                val s = vault.read()
+                if (attempt != s.optString("authAttempt") || s.optString("token").isNotEmpty()) {
+                    throw loginChanged()
+                }
+                s.put("key", "")
+                    .put("secret", "")
+                    .put("proxyUrl", normalizedUrl)
+                    .put("proxyToken", cleanToken)
+                    .put("requestToken", request["oauth_token"])
+                    .put("requestSecret", request["oauth_token_secret"])
+                    .put("scopes", normalizedScopes)
                 vault.write(s)
             }
         }
@@ -140,7 +182,7 @@ class SharedRepository @JvmOverloads constructor(
             val access = clients.create(pending).finish(pending, pin)
             synchronized(LOCK) {
                 val s = vault.read()
-                for (field in arrayOf("authAttempt", "key", "secret", "requestToken", "requestSecret", "token")) {
+                for (field in arrayOf("authAttempt", "key", "secret", "proxyUrl", "proxyToken", "requestToken", "requestSecret", "token")) {
                     if (pending.optString(field) != s.optString(field)) throw loginChanged()
                 }
                 s.put("token", access["oauth_token"])
@@ -379,7 +421,7 @@ class SharedRepository @JvmOverloads constructor(
         private val SYNC_LOCK: Any = Any()
         private val AUTH_LOCK: Any = Any()
         private val editEpochs: MutableMap<String, Any> = HashMap()
-        private val IDENTITY_FIELDS = arrayOf("token", "tokenSecret", "key", "secret", "accountSession")
+        private val IDENTITY_FIELDS = arrayOf("token", "tokenSecret", "key", "secret", "proxyUrl", "proxyToken", "accountSession")
 
         private fun loginChanged(): IllegalStateException =
             IllegalStateException("Logowanie zostało anulowane lub konto się zmieniło.")

@@ -213,9 +213,16 @@ fun VistulaApp(
         }
     }
     LaunchedEffect(activeRepository) {
+        var lastStamp = activeRepository.stamp()
         while (true) {
             kotlinx.coroutines.delay(30_000L)
-            if (!gate.isRunning()) stateVersion++
+            if (!gate.isRunning()) {
+                val currentStamp = activeRepository.stamp()
+                if (currentStamp != lastStamp) {
+                    lastStamp = currentStamp
+                    stateVersion++
+                }
+            }
         }
     }
     val runAsync: (() -> Unit) -> Unit = { block ->

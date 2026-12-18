@@ -464,8 +464,6 @@ class GradesScreenController private constructor() {
         ): LinearLayout {
             val section = LinearLayout(activity)
             section.orientation = LinearLayout.VERTICAL
-            section.setBackgroundResource(R.drawable.bg_card_white)
-            section.setPadding(UiHelper.dp(activity, 8), 0, UiHelper.dp(activity, 8), 0)
             var expanded = activity.gradeSemesterExpansion().getOrDefault(key, defaultExpanded)
             val header = arrayOfNulls<Button>(1)
             val update = Runnable {

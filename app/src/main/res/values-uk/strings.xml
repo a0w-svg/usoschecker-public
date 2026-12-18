@@ -67,7 +67,7 @@
 <string name="grades_calc_button">Калькулятор середнього та стипендії</string>
     <string name="grades_summary_title">Підсумок оцінок</string>
     <string name="grades_calc_goals">Калькулятор і цілі</string>
-    <string name="grades_share_report">📋 Поділитися випискою</string>
+    <string name="grades_share_report">Поділитися випискою</string>
 <string name="grades_filter_reset">Скинути фільтри оцінок</string>
     <string name="grades_search_hint">Шукати оцінки…</string>
 <string name="grades_no_data">Немає завантажених даних</string>
@@ -105,11 +105,11 @@
 <string name="student_card_badge">СТУДЕНТСЬКИЙ КВИТОК VISTULA</string>
 <string name="connect_usos_title">Підключити до USOS</string>
     <string name="connect_usos_desc">Пароль вводьте лише в браузері на сайті USOS. Після підтвердження доступу ви автоматично повернетеся до застосунку.</string>
-    <string name="btn_how_to_register">❓ Як зареєструвати додаток в USOSapps?</string>
+    <string name="btn_how_to_register">Як зареєструвати додаток в USOSapps?</string>
 <string name="btn_login_browser">Відкрити вхід до USOS</string>
     <string name="btn_confirm_pin">2. Підключити обліковий запис</string>
-    <string name="btn_paste_pin">📋 Вставити PIN із буфера</string>
-    <string name="pin_detected_clipboard">📋 Виявлено код PIN у буфері</string>
+    <string name="btn_paste_pin">Вставити PIN із буфера</string>
+    <string name="pin_detected_clipboard">Виявлено код PIN у буфері</string>
     <string name="pin_hint">Після підтвердження згоди скопіюйте код PIN з USOS та поверніться до додатку.</string>
     <string name="btn_return_to_browser">Повернутися до авторизації в браузері</string>
     <string name="sync_settings_title">Налаштування синхронізації USOS</string>
@@ -149,8 +149,8 @@
     <string name="history_category_plan">РОЗКЛАД</string>
     <string name="history_btn_simulate">Симулювати зміну оцінки та аудиторії</string>
     <string name="history_detail_kind">Дія: %1$s · Тип: %2$s</string>
-    <string name="history_detail_event">📅 %1$s</string>
-    <string name="history_detail_share">📤 %1$s</string>
+    <string name="history_detail_event">%1$s</string>
+    <string name="history_detail_share">%1$s</string>
     <string name="history_details_title">Деталі зміни</string>
     <string name="history_details_copy">Копіювати деталі зміни</string>
     <string name="history_item_plan_date">Дата заняття: %1$s</string>
@@ -340,16 +340,16 @@
 <string name="attendance_dialog_notes_hint">Нотатки / виправдання (необов\'язково)</string>
     <string name="attendance_dialog_delete">Видалити</string>
     <string name="attendance_dialog_error_name">Введіть назву предмета</string>
-<string name="attendance_alert_title">⚠️ Увага щодо ліміту пропусків!</string>
+<string name="attendance_alert_title">Увага щодо ліміту пропусків</string>
     <string name="attendance_alert_msg_exceeded">Перевищено ліміт 3 пропусків для цієї форми занять у семестрі.</string>
     <string name="attendance_alert_msg_reached">Вичерпано ліміт 3 пропусків для цієї форми занять у семестрі.</string>
     <string name="attendance_alert_body">Записано пропуск для: %1$s.\n\nПропуски: %2$d · ліміт: %3$d.\n\n%4$s</string>
     <string name="attendance_alert_btn_open">Відкрити лічильник</string>
     <string name="attendance_alert_btn_understand">Зрозуміло</string>
     <string name="attendance_recorded_toast">Зафіксовано пропуск: %1$s (%2$d/%3$d)</string>
-<string name="lesson_option_absence">📊 Зафіксувати пропуск цього заняття</string>
-    <string name="lesson_option_share">📤 Поділитися заняттям</string>
-    <string name="lesson_option_copy">📋 Копіювати деталі</string>
+<string name="lesson_option_absence">Зафіксувати пропуск цього заняття</string>
+    <string name="lesson_option_share">Поділитися заняттям</string>
+    <string name="lesson_option_copy">Копіювати деталі</string>
 <string name="schedule_when">Час</string>
     <string name="schedule_building">Корпус</string>
     <string name="schedule_group">Група</string>
@@ -456,7 +456,7 @@
     <string name="grades_share_subject">Виписка оцінок — Vistula USOS</string>
     <string name="grades_clipboard_label">Виписка оцінок</string>
     <string name="grades_sim_intro">Введіть параметри, щоб побачити необхідні оцінки.</string>
-    <string name="account_admission_date">📅 Дата зарахування: %1$s</string>
+    <string name="account_admission_date">Дата зарахування: %1$s</string>
     <string name="account_warn_no_payments_scope">Увага: Обліковий запис не має дозволу \'payments\'. Субрахунки та графік платежів не завантажуватимуться, доки ви не відключите обліковий запис і не підключите його знову з дозволом \'payments\'.</string>
     <string name="account_session_expired">Сесія закінчилася. Відключіть обліковий запис нижче та увійдіть знову. Збережені дані залишаються доступними до відключення.</string>
     <string name="account_disconnect_title">Відключити обліковий запис?</string>
@@ -480,10 +480,10 @@
 
 Щоб додати їх, затисніть палець на вільному місці головного екрана та виберіть «Віджети → Vistula».</string>
 <string name="account_btn_open_usosapps">Відкрити Vistula USOSapps</string>
-    <string name="account_student_number_copy">%1$s  📋</string>
-    <string name="account_email_line">✉ %1$s</string>
-    <string name="account_program">🎓 Спеціальність: %1$s</string>
-    <string name="account_stage">📚 Етап: %1$s</string>
+    <string name="account_student_number_copy">%1$s</string>
+    <string name="account_email_line">%1$s</string>
+    <string name="account_program">Спеціальність: %1$s</string>
+    <string name="account_stage">Етап: %1$s</string>
     <string name="account_thesis_header">ДИПЛОМНА РОБОТА</string>
     <string name="account_thesis_status">Статус: %1$s</string>
     <string name="account_thesis_supervisor">Керівник: %1$s</string>
@@ -562,7 +562,7 @@
     <string name="widget_extra_day_off">Сьогодні немає занять · вихідний</string>
     <string name="widget_extra_today_classes">Заняття, заплановані на сьогодні: %1$d</string>
     <string name="widget_empty_no_more">Немає наступних занять у розкладі.</string>
-    <string name="widget_grade_sub_stipend">Зважений (%1$.0f ECTS) ★ Стип.</string>
+    <string name="widget_grade_sub_stipend">Зважений (%1$.0f ECTS) · Стип.</string>
     <string name="widget_grade_sub_weighted">Зважений (%1$.0f ECTS)</string>
     <string name="widget_grade_sub_simple">Простий середній</string>
     <string name="widget_grade_sub_none">Немає оцінок</string>
@@ -796,4 +796,22 @@
     <string name="vault_unreadable_title">Не вдалося прочитати збережені дані</string>
     <string name="vault_unreadable_message">Зашифровані дані облікового запису на цьому телефоні пошкоджено або втрачено ключ шифрування. Можна спробувати пізніше або скинути локальні дані: токени, оцінки, розклад, історію та завдання. Обліковий запис USOS не змінюється — після скидання ви підключите його знову.</string>
     <string name="vault_reset_btn">Скинути локальні дані</string>
+    <string name="btn_external_key_host">Зовнішній сервіс ключа (безкоштовний хостинг)</string>
+    <string name="external_key_host_desc">Замість зберігання Consumer Key і Secret на пристрої можна запустити власний безкоштовний HTTPS-worker (наприклад, Cloudflare Workers). Пароль університету все одно вводиться лише в браузері USOS, але зовнішній сервіс бачить токени сесії та відповіді USOS.</string>
+    <string name="external_key_host_url_hint">HTTPS-адреса сервісу (наприклад, https://name.workers.dev)</string>
+    <string name="external_key_host_token_hint">Токен доступу сервісу (необов’язково)</string>
+    <string name="btn_external_key_test">Перевірити підключення до сервісу</string>
+    <string name="btn_external_key_login">Увійти через зовнішній сервіс</string>
+    <string name="btn_external_key_help">Як розмістити безкоштовно (Cloudflare Workers)?</string>
+    <string name="external_key_host_testing">Перевіряю з’єднання із сервісом…</string>
+    <string name="external_key_host_ready">Сервіс готовий — ключ USOS налаштовано на сервері.</string>
+    <string name="external_key_host_unconfigured">Сервіс відповідає, але секрети USOS_CONSUMER_KEY та USOS_CONSUMER_SECRET ще не задані.</string>
+    <string name="external_key_host_unauthorized">Сервіс відхилив токен доступу (HTTP 401). Перевірте токен.</string>
+    <string name="external_key_host_error">Помилка підключення до сервісу (HTTP %1$d).</string>
+    <string name="external_key_host_unreachable">Не вдалося підключитися до зовнішнього сервісу: %1$s</string>
+    <string name="external_key_host_invalid_url">Вкажіть коректну публічну HTTPS-адресу (наприклад, https://name.workers.dev).</string>
+    <string name="external_key_host_help_title">Безкоштовний хостинг ключа API</string>
+    <string name="external_key_host_help_message">Ви можете розгорнути готовий worker із теки server/cloudflare-worker на безкоштовному тарифі Cloudflare Workers (100 тис. запитів/день, автоматичний HTTPS).\n\n1. Зареєструйте ключ у USOSapps Developers.\n2. Виконайте npx wrangler secret put USOS_CONSUMER_KEY та USOS_CONSUMER_SECRET.\n3. За бажанням задайте PROXY_ACCESS_TOKEN.\n4. Виконайте npx wrangler deploy і вставте сюди HTTPS-адресу.</string>
+    <string name="btn_external_key_open_guide">Відкрити інструкцію на GitHub</string>
+    <string name="account_external_host_active">Ключ API розміщено на зовнішньому HTTPS-сервісі: %1$s</string>
 </resources>

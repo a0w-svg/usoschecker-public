@@ -123,7 +123,7 @@ private fun desktopApplication() = application {
                             "Vistula Checker", JOptionPane.ERROR_MESSAGE)
                     }
                 },
-                onExportText = { filename, _, content -> exportFile(filename, content.toByteArray()) },
+                onExportText = { filename, _, content -> exportFile(filename, content.toByteArray(Charsets.UTF_8)) },
                 onExportBytes = ::exportFile)
         }
     }

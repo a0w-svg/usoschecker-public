@@ -128,16 +128,10 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/task_input_date_btn"
-            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+            style="@style/Widget.Vistula.Button"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:minHeight="48dp"
-            android:text="@string/schedule_btn_choose_date"
-            android:textAllCaps="false"
-            android:textColor="@color/app_ink"
-            android:textSize="14sp"
-            app:backgroundTint="@color/app_button_surface"
-            app:cornerRadius="14dp" />
+            android:text="@string/schedule_btn_choose_date" />
     </LinearLayout>
 </ScrollView>

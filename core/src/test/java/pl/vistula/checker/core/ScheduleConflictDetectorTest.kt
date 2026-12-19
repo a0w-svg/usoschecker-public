@@ -72,4 +72,13 @@ class ScheduleConflictDetectorTest {
         val conflicts = ScheduleConflictDetector.findConflicts(listOf(r1, r2))
         assertTrue(conflicts.isEmpty())
     }
+
+    @Test
+    fun testOvernightAndFallbackValueLessonsDetected() {
+        val overnight = Record("o1", "plan", "Hackathon", "23:00–02:00", "A1", "2026-10-15", "2026Z", "", "", Double.NaN, JSONObject())
+        val nextDay = createLesson("o2", "Morning Lab", "2026-10-16", "2026-10-16 01:00:00", "2026-10-16 03:00:00")
+        val conflicts = ScheduleConflictDetector.findConflicts(listOf(overnight, nextDay))
+        assertEquals(1, conflicts.size)
+        assertEquals(60L, conflicts[0].overlapMinutes)
+    }
 }

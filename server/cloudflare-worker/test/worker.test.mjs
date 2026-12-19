@@ -33,11 +33,12 @@ test("HMAC-SHA1 signature matches known RFC 5849 test vector", async () => {
   assert.equal(signed.oauth_consumer_key, "ckey");
   assert.equal(signed.oauth_token, "utok");
   assert.equal(signed.oauth_signature_method, "HMAC-SHA1");
-  assert.ok(signed.oauth_signature.endsWith("=") || signed.oauth_signature.length >= 20);
+  assert.equal(signed.oauth_signature, "CP9W78z8HwkZDS2EKJUbSUHlqro=");
 
-  // Independently verify deterministic sorted query order.
-  const qs = buildSortedQuery({ b: "2", a: "1" });
-  assert.equal(qs, "a=1&b=2");
+  // Independently verify RFC 5849 sorting by encoded key then encoded value.
+  assert.equal(buildSortedQuery({ a0: "2", a: "1" }), "a=1&a0=2");
+  assert.equal(buildSortedQuery({ "answers[0]": "2", answers: "1" }), "answers=1&answers%5B0%5D=2");
+  assert.equal(buildSortedQuery({ b: "2", a: "1" }), "a=1&b=2");
 });
 
 test("health returns configuration status and checks optional bearer token", async () => {
@@ -164,4 +165,40 @@ test("proxy rejects upstream 3xx redirects and handles multipart blobbox/put", a
   assert.equal(multipartRes.status, 200);
   assert.ok(seenAuth.startsWith("OAuth "));
   assert.ok(seenAuth.includes('oauth_signature_method="PLAINTEXT"'));
+});
+
+test("proxy rejects POST query params, oversized bodies, and handles upstream read errors", async () => {
+  const postWithQuery = await handleRequest(
+    new Request("https://proxy.example/proxy/services/oauth/request_token?extra=1", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "oauth_callback=oob",
+    }),
+    ENV,
+    async () => new Response("ok", { status: 200 }),
+  );
+  assert.equal(postWithQuery.status, 400);
+
+  const tooBig = await handleRequest(
+    new Request("https://proxy.example/proxy/services/users/user", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Content-Length": String(9 * 1024 * 1024) },
+      body: "x=1",
+    }),
+    ENV,
+    async () => new Response("ok", { status: 200 }),
+  );
+  assert.equal(tooBig.status, 413);
+
+  const brokenUpstream = await handleRequest(
+    new Request("https://proxy.example/proxy/services/users/user"),
+    ENV,
+    async () => ({
+      status: 200,
+      headers: new Headers({ "Content-Type": "application/json" }),
+      arrayBuffer: async () => { throw new Error("reset"); },
+    }),
+  );
+  assert.equal(brokenUpstream.status, 502);
+  assert.equal((await brokenUpstream.json()).code, "upstream_read_failed");
 });

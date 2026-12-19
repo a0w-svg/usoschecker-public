@@ -47,4 +47,18 @@ class PlatonStateTest {
         assertEquals(2, state.getJSONArray("history").length())
         assertTrue(state.optJSONArray("tasks") is JSONArray)
     }
+
+    @Test
+    fun duplicateCourseTitlesKeepExactBeforeGradeByUrl() {
+        val c1 = PlatonCourse("https://platon.vistula.edu.pl/c/SzkoleniowaId/1", "Math", 50, "3.0", 1, "")
+        val c2 = PlatonCourse("https://platon.vistula.edu.pl/c/SzkoleniowaId/2", "Math", 50, "4.0", 1, "")
+        val state = JSONObject()
+        PlatonState.apply(state, PlatonCrawler.Result(emptyList(), listOf(c1, c2)), 1L)
+        val summary = PlatonState.apply(
+            state, PlatonCrawler.Result(emptyList(), listOf(c1, c2.copy(grade = "5.0"))), 2L
+        )
+        assertEquals(1, summary.events.size)
+        assertEquals("4.0", summary.events[0].before)
+        assertEquals("5.0", summary.events[0].after)
+    }
 }

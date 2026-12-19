@@ -80,10 +80,14 @@ internal fun PlacementBlock(env: ExtrasEnv) {
                 if (anyRow) TrayDivider()
                 anyRow = true
                 val t = tests.getJSONObject(i)
+                val maxScore = t.optString("max_score").trim()
                 ItemRow(
                     title = StudentServices.localized(t.opt("name"), language).ifEmpty { t.optString("id") },
                     sub = listOf(
-                        t.optString("score").takeIf { it.isNotEmpty() }?.let { "${tr("Wynik", "Score", "Результат")}: $it/${t.optString("max_score")}" }.orEmpty(),
+                        t.optString("score").takeIf { it.isNotEmpty() }?.let {
+                            val formatted = if (maxScore.isNotEmpty()) "$it/$maxScore" else it
+                            "${tr("Wynik", "Score", "Результат")}: $formatted"
+                        }.orEmpty(),
                         t.optString("level")
                     ).filter { it.isNotBlank() }.joinToString(" · ")
                 )
@@ -94,7 +98,9 @@ internal fun PlacementBlock(env: ExtrasEnv) {
                 val s = slips.getJSONObject(i)
                 ItemRow(
                     title = s.optString("question").ifEmpty { s.optString("id") },
-                    sub = "Slip #${s.optString("slip_id")}"
+                    sub = s.optString("slip_id").takeIf { it.isNotBlank() }?.let {
+                        "${tr("Obiegówka", "Slip", "Обхідний лист")} #$it"
+                    }
                 )
             }
         }

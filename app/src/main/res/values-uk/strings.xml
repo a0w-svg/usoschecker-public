@@ -810,4 +810,23 @@
     <string name="external_key_host_help_message">Ви можете розгорнути готовий worker із теки server/cloudflare-worker на безкоштовному тарифі Cloudflare Workers (100 тис. запитів/день, автоматичний HTTPS).\n\n1. Зареєструйте ключ у USOSapps Developers.\n2. Виконайте npx wrangler secret put USOS_CONSUMER_KEY та USOS_CONSUMER_SECRET.\n3. За бажанням задайте PROXY_ACCESS_TOKEN.\n4. Виконайте npx wrangler deploy і вставте сюди HTTPS-адресу.</string>
     <string name="btn_external_key_open_guide">Відкрити інструкцію на GitHub</string>
     <string name="account_external_host_active">Ключ API розміщено на зовнішньому HTTPS-сервісі: %1$s</string>
+    <string name="tasks_filter_reset">Скинути фільтри завдань</string>
+    <string name="attendance_filter_status">Статус відвідуваності</string>
+    <string name="attendance_rule_menu">Правила ліміту</string>
+    <string name="timeline_tentative_prefix">Орієнтовно · </string>
+    <string name="timeline_now_prefix">Зараз. </string>
+    <string name="payments_scopes_none">немає</string>
+    <string name="payments_subaccount_clipboard_label">Субрахунок USOS</string>
+    <string name="account_demo_program">Інформатика, бакалаврат</string>
+    <string name="account_demo_stage">Семестр 5 · Денна форма</string>
+    <string name="api_status_auth_title">Потрібно повторно підключити USOS</string>
+    <string name="lecturer_dlg_short_name">Коротка назва: %1$s</string>
+    <string name="lecturer_dlg_report_hint">Протоколи дипломних робіт підписуються в USOSweb.</string>
+    <string name="external_key_host_misconfigured">На зовнішньому сервісі ключа відсутні USOS_CONSUMER_KEY/SECRET.</string>
+    <string name="notification_action_grades">Переглянути оцінки</string>
+    <string name="notification_action_history">Історія змін</string>
+    <string name="notification_grade_entered">Дата внесення: %1$s</string>
+    <string name="notification_usos_time">Час у USOS: %1$s</string>
+    <string name="widget_connect_prompt">Торкніться, щоб підключити USOS</string>
+    <string name="widget_storage_error">Відкрийте застосунок, щоб відновити дані</string>
 </resources>

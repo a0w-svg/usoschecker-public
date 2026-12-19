@@ -62,13 +62,14 @@ internal fun AcademicExtrasSection(
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
     runAsync: (() -> Unit) -> Unit,
-    onOpenUrl: (String) -> Unit = {}
+    onOpenUrl: (String) -> Unit = {},
+    autoLoad: Boolean = true
 ) {
     val env = ExtrasEnv(state, repository, language, onReloadState, onStatusMessage, runAsync, onOpenUrl)
     val services = env.services
     val live = env.live
-    LaunchedEffect(section, state.optString("accountSession"), live) {
-        if (!live) return@LaunchedEffect
+    LaunchedEffect(section, state.optString("accountSession"), live, autoLoad) {
+        if (!live || !autoLoad) return@LaunchedEffect
         val wanted = when (section) {
             "services" -> listOf("registrations", "tokenRegistrations", "exams", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications", "theses")
             "registrations" -> listOf("registrations", "tokenRegistrations")
@@ -84,7 +85,7 @@ internal fun AcademicExtrasSection(
         if (wanted.isNotEmpty()) {
             runAsync {
                 for (sec in wanted) {
-                    runCatching { StudentServiceLoader.refresh(repository, sec) }
+                    runCatching { StudentServiceLoader.refresh(repository, sec, language = language) }
                 }
                 onReloadState()
             }
@@ -104,7 +105,7 @@ internal fun AcademicExtrasSection(
             ThesesBlock(env)
         }
 
-        if (section == "mobility" || section == "academicCalendar" || section == "services") {
+        if (section == "mobility" || section == "services") {
             MobilityBlock(env)
         }
 
@@ -112,7 +113,7 @@ internal fun AcademicExtrasSection(
             PlacementBlock(env)
         }
 
-        if (section == "campusGuide" || section == "academicCalendar" || section == "services") {
+        if (section == "campusGuide" || section == "services") {
             CampusGuideBlock(env)
         }
 

@@ -20,7 +20,7 @@ object StudentServiceLoader {
 
     private val SCOPE_OPTIONAL_SECTIONS = setOf(
         "news", "usosNews", "affiliation", "teaching", "lecturerGroups",
-        "lecturerMeetings", "lecturerAttendance", "lecturerReports",
+        "lecturerMeetings", "lecturerReports",
         "staffDirectory", "academicCalendar", "mobility",
         "placementAndSlips", "campusGuide", "communications", "theses"
     )
@@ -33,6 +33,7 @@ object StudentServiceLoader {
         "documents" -> "adm_documents"
         "remittances" -> "payments"
         "lecturerTests" -> "crstests"
+        "lecturerAttendance" -> "staff_perspective"
         "registrations", "tokenRegistrations", "exams" -> "studies"
         else -> section
     }
@@ -42,7 +43,8 @@ object StudentServiceLoader {
     @Throws(Exception::class)
     fun refresh(repository: StateRepository, section: String,
                 clients: SharedRepository.ClientFactory = SharedRepository.ClientFactory { UsosClient(it) },
-                publicNews: () -> JSONObject = { UniversityNews.load() }) {
+                publicNews: () -> JSONObject = { UniversityNews.load() },
+                language: String = repository.currentLanguage()) {
         val credentials = repository.read()
         check(credentials.optString("token") != "demo") { "Demo data is offline" }
         val publicRequest = section == "news" && CampusAffiliation.canShowPublicNews(credentials)
@@ -67,7 +69,7 @@ object StudentServiceLoader {
         if (section == "cards") {
             val proceed = fetch(updates, previous, "mcard") {
                 StudentServices.safeMobileCard(JSONObject(client.get("services/cards/mcard2", mapOf(
-                    "fields" to "why_cannot_order|why_cannot_revoke|expected_expiration_date|latest_order[id|order_date|status|expiration_date]"
+                    "fields" to "why_cannot_order|why_cannot_revoke|expected_expiration_date|latest_order[id|order_date|status|student_number|expiration_date]|orders[id|order_date|status|student_number|expiration_date]"
                 ))))
             }
             if (proceed) fetch(updates, previous, "physicalCards") {
@@ -89,10 +91,12 @@ object StudentServiceLoader {
             fetch(updates, previous, key) {
                 val campus = CampusAffiliation.selected(credentials)
                 if (section == "news" && CampusAffiliation.canShowPublicNews(credentials)) publicNews().put("campus", campus)
-                else if (section == "news" || section == "usosNews") {
-                    check(campus.isNotEmpty()) { "Campus selection required" }
-                    ToolServiceData.fetch(client, key, campus)
-                } else ToolServiceData.fetch(client, key, CampusAffiliation.selected(credentials), credentials)
+                else pl.vistula.checker.core.ApiLanguage.`in`(language) {
+                    if (section == "news" || section == "usosNews") {
+                        check(campus.isNotEmpty()) { "Campus selection required" }
+                        ToolServiceData.fetch(client, key, campus)
+                    } else ToolServiceData.fetch(client, key, campus, credentials)
+                }
             }
         }
         repository.update { state -> applyUpdates(state, credentials, updates) }
@@ -156,7 +160,7 @@ object StudentServiceLoader {
             entry.put("data", fetch.get())
                 .put("fetchedAt", System.currentTimeMillis())
                 .put("error", "")
-                .put("errorKind", "").put("httpStatus", 0)
+                .put("errorKind", "").put("errorCode", "").put("httpStatus", 0)
                 .put("retryAt", 0)
                 .put("authorizationError", false)
         } catch (e: Exception) {
@@ -167,7 +171,8 @@ object StudentServiceLoader {
                 is JSONException -> "format"
                 is IOException -> "network"
                 else -> "operation"
-            }).put("httpStatus", if (e is UsosClient.ApiException) e.status else 0)
+            }).put("errorCode", if (e is UsosClient.ApiException) e.code else "")
+                .put("httpStatus", if (e is UsosClient.ApiException) e.status else 0)
             if (e is UsosClient.ApiException) {
                 entry.put("retryAt", e.retryAt).put("authorizationError", e.authorization)
                 proceed = !e.retryable && !e.authorization && e.status != 401

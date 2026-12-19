@@ -46,7 +46,10 @@ class PaymentsScreenController private constructor() {
             val language = pl.vistula.checker.core.ApiLanguage.normalize(Language.currentLocale(activity).language)
             val source = PaymentSource(d, entry, language)
             val payments = source.payments
-            if (source.useCache || entry.optLong("attemptAt") > d.optLong("successAt")) {
+            val entryLevel = pl.vistula.checker.core.ApiStatusSummary.fromServiceEntry(entry).level
+            val hasEntryIssue = entryLevel != pl.vistula.checker.core.ApiStatusSummary.Level.IDLE &&
+                entryLevel != pl.vistula.checker.core.ApiStatusSummary.Level.FRESH
+            if (source.useCache || hasEntryIssue || entry.optLong("attemptAt") > d.optLong("successAt")) {
                 StudentCardsController.status(activity, content, entry)
             } else if (d.optJSONObject("snapshot") != null) {
                 UiHelper.note(activity, content, activity.getString(R.string.payments_data_freshness,
@@ -81,7 +84,7 @@ class PaymentsScreenController private constructor() {
             }
             if (payments.installments.isNotEmpty()) {
                 renderSummary(activity, content, payments, language)
-                val transferAccount = payments.installments.firstOrNull { !it.isPaid() && it.bankAccountNumber.isNotEmpty() }?.bankAccountNumber
+                val transferAccount = payments.installments.firstOrNull { !it.isPaid() && !it.isCancelled() && it.bankAccountNumber.isNotEmpty() }?.bankAccountNumber
                     ?: payments.accounts.firstOrNull { it.bankAccountNumber.isNotEmpty() }?.bankAccountNumber
                 if (!transferAccount.isNullOrEmpty()) {
                     content.addView(UiHelper.button(activity, activity.getString(R.string.payments_copy_account), {
@@ -119,7 +122,8 @@ class PaymentsScreenController private constructor() {
             box.findViewById<TextView>(R.id.payments_scope_badge).setText(R.string.payments_missing_scope_badge)
             box.findViewById<TextView>(R.id.payments_scope_title).setText(R.string.payments_missing_scope_title)
             box.findViewById<TextView>(R.id.payments_scope_desc).text = activity.getString(
-                R.string.payments_missing_scope_desc, if (authorizedScopes.isEmpty()) "brak" else authorizedScopes
+                R.string.payments_missing_scope_desc,
+                if (authorizedScopes.isEmpty()) activity.getString(R.string.payments_scopes_none) else authorizedScopes
             )
             box.findViewById<TextView>(R.id.payments_scope_note).setText(R.string.payments_missing_scope_action_note)
             box.findViewById<MaterialButton>(R.id.payments_scope_button).apply {
@@ -147,7 +151,7 @@ class PaymentsScreenController private constructor() {
                     if (acc.balance == 0.0) "" else activity.getString(R.string.payments_balance, acc.balance, acc.currency)
                 )
                 box.findViewById<MaterialButton>(R.id.payments_account_copy).setOnClickListener {
-                    copySensitive(activity, "Subkonto USOS", acc.bankAccountNumber, R.string.payments_iban_copied)
+                    copySensitive(activity, activity.getString(R.string.payments_subaccount_clipboard_label), acc.bankAccountNumber, R.string.payments_iban_copied)
                 }
                 accounts.addView(box)
             }
@@ -234,7 +238,10 @@ class PaymentsScreenController private constructor() {
                     else -> R.drawable.bg_badge_warning
                 })
             }
-            card.findViewById<TextView>(R.id.payment_item_amount).text = activity.getString(R.string.payments_amount, inst.amount, inst.currency)
+            card.findViewById<TextView>(R.id.payment_item_amount).apply {
+                text = activity.getString(R.string.payments_amount, inst.amount, inst.currency)
+                fontFeatureSettings = "tnum"
+            }
             card.findViewById<TextView>(R.id.payment_item_deadline).apply {
                 showIfNotEmpty(if (inst.deadline.isEmpty()) "" else activity.getString(R.string.payments_deadline, HistoryScreenController.formatFullDate(inst.deadline)))
                 if (overdue) setTone(Tone.ERROR)
@@ -272,7 +279,7 @@ class PaymentsScreenController private constructor() {
             if (items.length() == 0) return
             val body = UiHelper.disclosure(activity, content, "payments.details", R.string.payments_details)
             for (i in 0 until items.length()) {
-                val item = items.getJSONObject(i)
+                val item = items.optJSONObject(i) ?: continue
                 val currency = PaymentAmounts.currencyCode(item.opt("currency"))
                 val box = inflate(activity, R.layout.item_payment_detail, body)
                 box.findViewById<TextView>(R.id.payments_detail_title).text = StudentServices.localized(item.opt("description"), language)
@@ -288,7 +295,7 @@ class PaymentsScreenController private constructor() {
                 if (item.optBoolean("has_bonus")) {
                     val formattedBonus = PaymentAmounts.format(item.opt("bonus_amount"), currency, language)
                     addLine(activity, lines, activity.getString(R.string.payments_bonus_value, formattedBonus, "",
-                        HistoryScreenController.formatFullDate(StudentServices.text(item, "bonus_deadline"))).replace("  ,", ","))
+                        HistoryScreenController.formatFullDate(StudentServices.text(item, "bonus_deadline"))).replace(Regex("\\s+,"), ","))
                 }
                 if (StudentServices.text(item, "default_choice_date").isNotEmpty()) {
                     addLine(activity, lines, activity.getString(R.string.payments_default_choice,
@@ -296,7 +303,10 @@ class PaymentsScreenController private constructor() {
                 }
                 val plans = item.optJSONArray("plans")
                 if (plans != null) {
-                    for (j in 0 until plans.length()) renderPlan(activity, plansView, item, plans.getJSONObject(j), language)
+                    for (j in 0 until plans.length()) {
+                        val plan = plans.optJSONObject(j) ?: continue
+                        renderPlan(activity, plansView, item, plan, language)
+                    }
                 }
                 body.addView(box)
             }
@@ -304,12 +314,12 @@ class PaymentsScreenController private constructor() {
 
         private fun renderPlan(activity: MainActivity, parent: LinearLayout, item: JSONObject, plan: JSONObject, language: String) {
             val rows = plan.optJSONArray("installments") ?: return
-            val description = (0 until rows.length()).joinToString("\n") { n ->
-                val row = rows.getJSONObject(n)
+            val description = (0 until rows.length()).mapNotNull { n ->
+                val row = rows.optJSONObject(n) ?: return@mapNotNull null
                 activity.getString(R.string.payments_plan_line,
                     HistoryScreenController.formatFullDate(StudentServices.text(row, "payment_date")),
                     PaymentAmounts.format(row.opt("amount"), PaymentAmounts.currency(plan, item), language))
-            }
+            }.joinToString("\n")
             val view = inflate(activity, R.layout.item_payment_plan, parent)
             view.findViewById<TextView>(R.id.payments_plan_label).text = activity.getString(R.string.payments_plan_label, plan.optString("id"))
             view.findViewById<TextView>(R.id.payments_plan_rows).text = description
@@ -341,7 +351,7 @@ class PaymentsScreenController private constructor() {
                 return
             }
             for (i in 0 until items.length()) {
-                val item = items.getJSONObject(i)
+                val item = items.optJSONObject(i) ?: continue
                 val currency = PaymentAmounts.currencyCode(item.opt("currency"))
                 val box = inflate(activity, R.layout.item_remittance, body)
                 val remittanceId = StudentServices.text(item, "id")
@@ -400,26 +410,7 @@ class PaymentsScreenController private constructor() {
             if (raw == null) return ""
             val clean = raw.replace(WHITESPACE, "")
             if (clean.length < 10) return raw
-            val sb = StringBuilder()
-            var offset = 0
-            if (clean.length > 2 && clean[0].isLetter() && clean[1].isLetter()) {
-                sb.append(clean, 0, 2)
-                offset = 2
-                if (clean.length >= 4) {
-                    sb.append(" ").append(clean, 2, 4)
-                    offset = 4
-                }
-            } else if (clean.length == 26) {
-                sb.append(clean, 0, 2)
-                offset = 2
-            }
-            var i = offset
-            while (i < clean.length) {
-                if (sb.isNotEmpty()) sb.append(" ")
-                sb.append(clean.substring(i, min(i + 4, clean.length)))
-                i += 4
-            }
-            return sb.toString()
+            return PaymentAmounts.formatIban(clean)
         }
     }
 }

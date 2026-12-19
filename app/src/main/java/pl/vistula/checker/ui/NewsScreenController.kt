@@ -67,7 +67,10 @@ class NewsScreenController private constructor() {
             val cached = entry.optJSONObject("data")?.optJSONArray(language)
             val useCache = cached != null && (entry.optJSONObject("data")?.optString("source") == "university" || snapshot == null || snapshot.serviceErrors.containsKey("news") ||
                 entry.optLong("fetchedAt") >= d.optLong("successAt"))
-            if (useCache || entry.optLong("attemptAt") > d.optLong("successAt")) {
+            val newsLevel = pl.vistula.checker.core.ApiStatusSummary.fromServiceEntry(entry).level
+            val hasNewsIssue = newsLevel != pl.vistula.checker.core.ApiStatusSummary.Level.IDLE &&
+                newsLevel != pl.vistula.checker.core.ApiStatusSummary.Level.FRESH
+            if (useCache || hasNewsIssue || entry.optLong("attemptAt") > d.optLong("successAt")) {
                 StudentCardsController.status(activity, content, entry)
             } else if (snapshot != null && snapshot.serviceErrors.containsKey("news")) {
                 UiHelper.note(activity, content, activity.getString(R.string.services_refresh_error,
@@ -158,10 +161,10 @@ class NewsScreenController private constructor() {
             val formattedDate = HistoryScreenController.formatFullDate(article.publicationDate)
             val meta = (if (formattedDate.isNotEmpty()) formattedDate else article.publicationDate) +
                 if (article.author.isNotEmpty()) " · ${article.author}" else ""
-            val body = if (article.content.isEmpty()) article.headline else UiHelper.plain(article.content)
+            val body = pl.vistula.checker.core.StudentExtras.plainTextIfHtml(article.content.ifEmpty { article.headline })
 
             val scroll = LayoutInflater.from(activity).inflate(R.layout.dialog_news_article, null)
-            scroll.findViewById<TextView>(R.id.news_dialog_title).text = UiHelper.plain(article.title)
+            scroll.findViewById<TextView>(R.id.news_dialog_title).text = pl.vistula.checker.core.StudentExtras.plainTextIfHtml(article.title)
             scroll.findViewById<TextView>(R.id.news_dialog_meta).text = meta
             scroll.findViewById<TextView>(R.id.news_dialog_body).apply {
                 text = body
@@ -172,7 +175,7 @@ class NewsScreenController private constructor() {
                 .setView(scroll)
                 .setPositiveButton(activity.getString(R.string.btn_close), null)
                 .setNeutralButton(activity.getString(R.string.news_copy_content)) { _, _ ->
-                    val text = article.title + "\n\n" + meta + "\n\n" + body +
+                    val text = pl.vistula.checker.core.StudentExtras.plainTextIfHtml(article.title) + "\n\n" + meta + "\n\n" + body +
                         if (article.url.isEmpty()) "" else "\n\n${article.url}"
                     UiHelper.copyToClipboard(activity, activity.getString(R.string.tool_news_title), text, R.string.news_copied_toast)
                 }

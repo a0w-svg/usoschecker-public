@@ -27,6 +27,21 @@ class FieldSelectorTest(unittest.TestCase):
         self.assertIn("status_name", check.declared("services/housing/allocation_period_index"))
         self.assertNotIn("name", check.declared("services/housing/allocation_period_index"))
 
+    def test_fields_argument_and_primary_only_rules(self):
+        self.assertIsNone(check.fields_argument("services/terms/terms"))
+        self.assertTrue(check.primary_only_selector("services/mobility/student"))
+        self.assertIn("student_programme", check.secondary_fields("services/mobility/student"))
+        self.assertTrue(check.primary_only_selector("services/mailclient/messages"))
+        self.assertIn("content", check.secondary_fields("services/mailclient/messages"))
+
+    def test_multiline_concatenated_fields_selector_is_captured(self):
+        selectors = [
+            sel for file, _line, method, sel in check.calls()
+            if method == "services/surveys/survey2" and file.endswith("ToolServiceData.kt")
+        ]
+        self.assertTrue(selectors, "Expected services/surveys/survey2 selector in ToolServiceData.kt")
+        self.assertIn("questions", check.top_level(selectors[0]))
+
 
 if __name__ == "__main__":
     unittest.main()

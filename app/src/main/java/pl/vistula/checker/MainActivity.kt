@@ -414,6 +414,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleOAuthCallback(intent)
+        if (busy) return
         showReleaseUpdatesIfRequested()
         if (intent.getBooleanExtra("showHistory", false)) {
             history.open(historyFilter(intent))
@@ -629,6 +630,7 @@ class MainActivity : AppCompatActivity() {
 
         try {
             if (demo) content.addView(UiHelper.text(this, getString(R.string.demo_banner_note), 11, Tone.MUTED, false).apply {
+                tag = "demo_banner"
                 gravity = android.view.Gravity.CENTER
                 setPadding(0, 0, 0, UiHelper.dp(this@MainActivity, 8))
             })
@@ -939,7 +941,7 @@ class MainActivity : AppCompatActivity() {
                         },
                         { s ->
                             state = s
-                            detectedPin = ""
+                            resetAccountUiState()
                             render()
                             browser(
                                 "https://usosapps.vistula.edu.pl/services/oauth/authorize?oauth_token=" +
@@ -964,7 +966,7 @@ class MainActivity : AppCompatActivity() {
                         },
                         { s ->
                             state = s
-                            detectedPin = ""
+                            resetAccountUiState()
                             render()
                             browser(
                                 "https://usosapps.vistula.edu.pl/services/oauth/authorize?oauth_token=" +
@@ -986,6 +988,7 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onEndDemo() {
                     grades.clearSemester()
+                    grades.semesterInitialized = false
                     demo = false
                     render()
                 }
@@ -1013,6 +1016,7 @@ class MainActivity : AppCompatActivity() {
             },
             { mVal ->
                 schedule.mode = mVal
+                studentPrefs.calendarMode = mVal
                 render()
             },
             { sync() },
@@ -1179,10 +1183,36 @@ class MainActivity : AppCompatActivity() {
             { result ->
                 state = result
                 render()
-                if ("payments" in sections) DeadlineWorker.refresh(applicationContext)
+                if ("payments" in sections) {
+                    DeadlineWorker.refresh(applicationContext)
+                    val app = applicationContext
+                    runInBackground { QuickStatusWidget.updateAll(app) }
+                }
                 if (section == "affiliation" && tab == Tabs.NEWS && CampusAffiliation.selected(state).isNotEmpty()) refreshStudentServices("news")
             }
         )
+    }
+
+    internal fun runInBackground(work: () -> Unit) {
+        io.execute {
+            try {
+                work()
+            } catch (e: Exception) {
+                Diagnostics.swallowed("MainActivity/bg", e)
+            }
+        }
+    }
+
+    private fun resetAccountUiState() {
+        detectedPin = ""
+        api.drafts = JSONObject()
+        uploadBytes = null
+        api.uploadMethod = null
+        exportResponse = null
+        pendingCalendar = null
+        grades.clearSemester()
+        grades.semesterInitialized = false
+        platon.resetAutoTry()
     }
 
     fun accountPage(): String? = settingsPage
@@ -1230,12 +1260,7 @@ class MainActivity : AppCompatActivity() {
                     operation(guarded, credentials)
                 } catch (failure: Exception) {
                     if (failure is UsosClient.ApiException) {
-                        repository.update { latest ->
-                            if (Repository.sameAccount(credentials, latest)) {
-                                if (failure.retryAt > latest.optLong("retryAt")) latest.put("retryAt", failure.retryAt)
-                                if (failure.authorization) latest.put("authorizationError", true).put("enabled", false)
-                            }
-                        }
+                        recordApiFailure(credentials, failure)
                     }
                     if (failure is IOException && failure !is UsosClient.ApiException) {
                         throw IllegalStateException(getString(R.string.service_action_uncertain))
@@ -1264,7 +1289,12 @@ class MainActivity : AppCompatActivity() {
                 check(SharedRepository.sameAccount(credentials, repository.read()))
                 java.net.URI(address).toURL().openConnection() as java.net.HttpURLConnection
             })
-            val result = operation(client)
+            val result = try {
+                operation(client)
+            } catch (failure: UsosClient.ApiException) {
+                recordApiFailure(credentials, failure)
+                throw failure
+            }
             check(SharedRepository.sameAccount(credentials, repository.read()))
             result
         }, { result -> if (tab == originTab) done(result) })
@@ -1331,8 +1361,17 @@ class MainActivity : AppCompatActivity() {
         return credentials
     }
 
+    private fun recordApiFailure(expected: JSONObject, failure: UsosClient.ApiException) {
+        repository.update { latest ->
+            if (Repository.sameAccount(expected, latest)) {
+                if (failure.retryAt > latest.optLong("retryAt")) latest.put("retryAt", failure.retryAt)
+                if (failure.authorization) latest.put("authorizationError", true).put("enabled", false)
+            }
+        }
+    }
+
     fun performLecturerWrite(isPoints: Boolean, nodeId: String, studentId: String, value: String, comment: String) {
-        if (!liveService("crstests")) return
+        if (!liveService("crstests") || !liveService("staff_perspective")) return
         val prefs = getSharedPreferences("student_tools", MODE_PRIVATE)
         val kvStore = object : KeyValueStore {
             override fun getString(key: String, defaultValue: String): String = prefs.getString(key, defaultValue) ?: defaultValue
@@ -1346,19 +1385,34 @@ class MainActivity : AppCompatActivity() {
         task(
             {
                 val credentials = serviceCredentials("crstests")
+                check(pl.vistula.checker.core.StudentServices.hasScope(credentials.optString("scopes"), "staff_perspective")) {
+                    getString(R.string.service_action_unavailable)
+                }
                 val client = UsosClient(credentials)
                 val sameAccount = {
                     check(SharedRepository.sameAccount(credentials, repository.read())) {
                         getString(R.string.service_action_unavailable)
                     }
                 }
-                if (isPoints) {
-                    LecturerWriteActions.updatePoints(client, credentials, nodeId, studentId, value.replace(',', '.').toDoubleOrNull() ?: throw IllegalArgumentException("Invalid points"), comment, null, kvStore, sameAccount)
-                } else {
-                    LecturerWriteActions.updateGrade(client, credentials, nodeId, studentId, value.toIntOrNull() ?: throw IllegalArgumentException("Invalid grade order"), comment, "", null, kvStore, sameAccount)
+                try {
+                    if (isPoints) {
+                        LecturerWriteActions.updatePoints(client, credentials, nodeId, studentId, value.replace(',', '.').toDoubleOrNull() ?: throw IllegalArgumentException("Invalid points"), comment, null, kvStore, sameAccount)
+                    } else {
+                        LecturerWriteActions.updateGrade(client, credentials, nodeId, studentId, value.toIntOrNull() ?: throw IllegalArgumentException("Invalid grade order"), comment, "", null, kvStore, sameAccount)
+                    }
+                } catch (failure: UsosClient.ApiException) {
+                    recordApiFailure(credentials, failure)
+                    throw failure
+                } catch (failure: LecturerWriteActions.Uncertain) {
+                    (failure.cause as? UsosClient.ApiException)?.let { recordApiFailure(credentials, it) }
+                    throw failure
                 }
-                StudentServiceLoader.refresh(repository, "lecturerTests")
-                repository.read()
+                try {
+                    StudentServiceLoader.refresh(repository, "lecturerTests")
+                    repository.read()
+                } catch (e: Exception) {
+                    throw LecturerWriteActions.ConfirmedRefreshFailed(e)
+                }
             },
             { result ->
                 state = result
@@ -1379,10 +1433,18 @@ class MainActivity : AppCompatActivity() {
                     {
                         val credentials = serviceCredentials("cards")
                         val client = UsosClient(credentials)
-                        pl.vistula.checker.MobileCardActions.perform(client, credentials, order, id) {
-                            check(SharedRepository.sameAccount(credentials, repository.read())) {
-                                getString(R.string.service_action_unavailable)
+                        try {
+                            pl.vistula.checker.MobileCardActions.perform(client, credentials, order, id) {
+                                check(SharedRepository.sameAccount(credentials, repository.read())) {
+                                    getString(R.string.service_action_unavailable)
+                                }
                             }
+                        } catch (failure: UsosClient.ApiException) {
+                            recordApiFailure(credentials, failure)
+                            throw failure
+                        } catch (uncertain: MobileCardActions.Uncertain) {
+                            (uncertain.cause as? UsosClient.ApiException)?.let { recordApiFailure(credentials, it) }
+                            throw uncertain
                         }
                         try {
                             StudentServiceLoader.refresh(repository, "cards")
@@ -1405,12 +1467,18 @@ class MainActivity : AppCompatActivity() {
         if (!liveService("cards")) return
         task({
             val credentials = serviceCredentials("cards")
-            val data = MobileCardActions.activation(UsosClient(credentials), id)
-            Pair(credentials, data)
-        }, { result ->
-            if (!SharedRepository.sameAccount(result.first, repository.read()) ||
-                !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@task
-            val data = result.second
+            val data = try {
+                MobileCardActions.activation(UsosClient(credentials), id)
+            } catch (failure: UsosClient.ApiException) {
+                recordApiFailure(credentials, failure)
+                throw failure
+            }
+            check(SharedRepository.sameAccount(credentials, repository.read())) {
+                getString(R.string.service_action_unavailable)
+            }
+            data
+        }, { data ->
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@task
             mobileActivationDialog?.dismiss()
             val dialog = MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.cards_activation_title)
@@ -1435,16 +1503,25 @@ class MainActivity : AppCompatActivity() {
         task(
             {
                 val credentials = serviceCredentials("adm_documents")
-                UsosClient(credentials).requestData(
-                    "GET",
-                    endpoint,
-                    mapOf(argument to id),
-                    true,
-                    credentials.optString("token"),
-                    credentials.optString("tokenSecret"),
-                    null,
-                    null
-                )
+                val response = try {
+                    UsosClient(credentials).requestData(
+                        "GET",
+                        endpoint,
+                        mapOf(argument to id),
+                        true,
+                        credentials.optString("token"),
+                        credentials.optString("tokenSecret"),
+                        null,
+                        null
+                    )
+                } catch (failure: UsosClient.ApiException) {
+                    recordApiFailure(credentials, failure)
+                    throw failure
+                }
+                check(SharedRepository.sameAccount(credentials, repository.read())) {
+                    getString(R.string.service_action_unavailable)
+                }
+                response
             },
             { response -> saveResponseFile(response, name) }
         )
@@ -1543,6 +1620,8 @@ class MainActivity : AppCompatActivity() {
             { latest ->
                 state = latest
                 render()
+                val app = applicationContext
+                runInBackground { QuickStatusWidget.updateAll(app) }
                 Toast.makeText(this, R.string.grades_updated, Toast.LENGTH_SHORT).show()
             }
         )
@@ -1553,8 +1632,11 @@ class MainActivity : AppCompatActivity() {
             demoChanged = true
             tab = 1
             render()
-            TodayScheduleWidget.updateAll(this)
-            QuickStatusWidget.updateAll(this)
+            val app = applicationContext
+            runInBackground {
+                TodayScheduleWidget.updateAll(app)
+                QuickStatusWidget.updateAll(app)
+            }
         } else {
             val position = scroll.scrollY
             val first = state.optJSONObject("snapshot") == null
@@ -1625,18 +1707,13 @@ class MainActivity : AppCompatActivity() {
                 val response = try {
                     UsosClient(credentials).explore(metadata, values, method, upload, "upload.bin")
                 } catch (failure: UsosClient.ApiException) {
-                    if (!wasDemo) repository.update { latest ->
-                        if (Repository.sameAccount(expected, latest)) {
-                            if (failure.retryAt > latest.optLong("retryAt")) latest.put("retryAt", failure.retryAt)
-                            if (failure.authorization) latest.put("authorizationError", true).put("enabled", false)
-                        }
-                    }
+                    if (!wasDemo) recordApiFailure(expected, failure)
                     throw failure
                 }
                 val latest = repository.read()
-                check(demo == wasDemo && listOf("key", "secret", "token", "tokenSecret", "accountSession").all {
-                    expected.optString(it) == latest.optString(it)
-                }) { getString(R.string.service_action_unavailable) }
+                check(demo == wasDemo && SharedRepository.sameSession(expected, latest)) {
+                    getString(R.string.service_action_unavailable)
+                }
                 response
             },
             { if (tab == Tabs.API && api.currentMethod == metadata.optString("name")) onSuccess.accept(it) },
@@ -1753,13 +1830,7 @@ class MainActivity : AppCompatActivity() {
             { s ->
                 state = s
                 stateLoaded = true
-                detectedPin = ""
-                api.drafts = JSONObject()
-                uploadBytes = null
-                api.uploadMethod = null
-                exportResponse = null
-                pendingCalendar = null
-                grades.clearSemester()
+                resetAccountUiState()
                 demo = false
                 render()
             }

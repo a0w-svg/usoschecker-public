@@ -115,13 +115,17 @@ class GpaSimulatorController private constructor() {
             val scholarCard = UiHelper.section(activity, estimates)
             UiHelper.add(activity, scholarCard, activity.getString(R.string.gpa_rector_title), 18, Tone.INK, true)
             val scholarText = ApiLanguage.`in`(Language.currentLocale(activity).language) { GpaCalculator.scholarshipStatus(currentWeighted) }
-            val qualifiesScholar = currentWeighted >= GpaCalculator.SCHOLARSHIP_THRESHOLD
+            val qualifiesScholar = !currentWeighted.isNaN() && currentWeighted >= GpaCalculator.SCHOLARSHIP_THRESHOLD
             UiHelper.add(
                 activity,
                 scholarCard,
                 scholarText,
                 15,
-                if (qualifiesScholar) Tone.INK else Tone.WARNING,
+                when {
+                    currentWeighted.isNaN() -> Tone.MUTED
+                    qualifiesScholar -> Tone.INK
+                    else -> Tone.WARNING
+                },
                 true
             )
             UiHelper.note(activity, scholarCard, activity.getString(R.string.gpa_rector_rule), Tone.MUTED)

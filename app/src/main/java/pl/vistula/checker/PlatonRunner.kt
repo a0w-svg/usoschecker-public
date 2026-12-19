@@ -62,10 +62,23 @@ object PlatonRunner {
             StudentPrefs(context).forgetPlaton()
             try {
                 val cookies = android.webkit.CookieManager.getInstance()
-                cookies.removeAllCookies {
-                    try {
-                        cookies.flush()
-                    } catch (ignored: Exception) {
+                if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    cookies.removeAllCookies {
+                        try {
+                            cookies.flush()
+                        } catch (ignored: Exception) {
+                        } finally {
+                            latch.countDown()
+                        }
+                    }
+                    latch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                } else {
+                    cookies.removeAllCookies {
+                        try {
+                            cookies.flush()
+                        } catch (ignored: Exception) {
+                        }
                     }
                 }
             } catch (ignored: Exception) {
@@ -90,7 +103,10 @@ object PlatonRunner {
                 val known = PlatonState.knownDeadlines(before.optJSONArray(StateKeys.TASKS))
                 val crawled = crawlRenewing(context, source, known)
                 if (!prefs.platonSyncEnabled || prefs.platonSource != source) return@exclusive
-                if (crawled.tasks.isEmpty() && crawled.courses.isEmpty() && crawled.messages.isEmpty()) return@exclusive
+                if (crawled.tasks.isEmpty() && crawled.courses.isEmpty() && crawled.messages.isEmpty()) {
+                    prefs.platonSyncedAt = System.currentTimeMillis()
+                    return@exclusive
+                }
                 var summary: PlatonState.Summary? = null
                 val now = System.currentTimeMillis()
                 try {

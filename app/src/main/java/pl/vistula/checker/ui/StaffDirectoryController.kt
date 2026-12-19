@@ -104,9 +104,12 @@ class StaffDirectoryController private constructor() {
                     showResults(activity, results, demoData, language)
                     return
                 }
+                val requestSession = currentSession
                 activity.universityRead({ client -> ToolServiceData.searchTeachers(client, value) }) { data ->
-                    currentResults = data
-                    if (screen.isAttachedToWindow) showResults(activity, results, data, language)
+                    if (requestSession == currentSession && value == currentQuery) {
+                        currentResults = data
+                        if (screen.isAttachedToWindow) showResults(activity, results, data, language)
+                    }
                 }
             }
             button.setOnClickListener { search() }

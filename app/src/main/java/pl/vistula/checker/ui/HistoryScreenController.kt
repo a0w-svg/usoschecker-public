@@ -447,7 +447,7 @@ class HistoryScreenController private constructor() {
             }
             val detail = listOf(kind, formatRelativeTime(activity, change.effectiveTimestamp())).filter { it.isNotEmpty() }.joinToString(" · ")
             val value = if (firstDiff.contains(":")) firstDiff.substringAfter(":").trim()
-                else if (change.kind == "ocena") change.after.substringBefore(" · ") else ""
+                else if (change.kind == "ocena") change.after.ifEmpty { change.before }.substringBefore(" · ") else ""
 
             row.findViewById<TextView>(R.id.history_row_title).text = change.title
             row.findViewById<TextView>(R.id.history_row_detail).text = detail
@@ -528,7 +528,21 @@ class HistoryScreenController private constructor() {
                 visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
             }
             show(R.id.history_detail_title, c.title)
-            show(R.id.history_detail_kind, activity.getString(R.string.history_detail_kind, c.action, c.kind))
+            val actionLabel = activity.getString(
+                when (c.action) {
+                    "Dodano" -> R.string.history_action_added
+                    "Usunięto" -> R.string.history_action_removed
+                    else -> R.string.history_action_modified
+                }
+            )
+            val kindLabel = activity.getString(
+                when (c.kind) {
+                    "ocena" -> R.string.history_category_grade
+                    "platon" -> R.string.history_category_platon
+                    else -> R.string.history_category_plan
+                }
+            )
+            show(R.id.history_detail_kind, activity.getString(R.string.history_detail_kind, actionLabel, kindLabel))
             val eventDateText = eventDateDescription(activity, c)
             show(R.id.history_detail_event, if (eventDateText.isEmpty()) "" else activity.getString(R.string.history_detail_event, eventDateText))
             show(R.id.history_detail_before, if (c.before.isEmpty()) "" else activity.getString(R.string.history_value_before, c.before))
@@ -550,7 +564,7 @@ class HistoryScreenController private constructor() {
                 text = activity.getString(R.string.history_detail_share, activity.getString(R.string.share_change_btn))
                 setOnClickListener {
                     val share = Intent(Intent.ACTION_SEND).setType("text/plain")
-                    share.putExtra(Intent.EXTRA_SUBJECT, activity.getString(R.string.history_share_subject, c.title, c.action))
+                    share.putExtra(Intent.EXTRA_SUBJECT, activity.getString(R.string.history_share_subject, c.title, actionLabel))
                     share.putExtra(Intent.EXTRA_TEXT, fullShareText)
                     try {
                         activity.startActivity(Intent.createChooser(share, activity.getString(R.string.share_change_title)))
@@ -588,14 +602,21 @@ class HistoryScreenController private constructor() {
             metadataDetails: String,
             detectedTime: String
         ): String {
+            val actionLabel = activity.getString(
+                when (c.action) {
+                    "Dodano" -> R.string.history_action_added
+                    "Usunięto" -> R.string.history_action_removed
+                    else -> R.string.history_action_modified
+                }
+            )
             val sb = StringBuilder()
             sb.append("🔔 ").append(c.title).append("\n")
-            sb.append(activity.getString(R.string.history_share_subject, c.title, c.action)).append("\n")
+            sb.append(activity.getString(R.string.history_share_subject, c.title, actionLabel)).append("\n")
             if (eventDateText.isNotEmpty()) sb.append("📅 ").append(eventDateText).append("\n")
             if (c.before.isNotEmpty()) sb.append(activity.getString(R.string.history_value_before, c.before)).append("\n")
             if (c.after.isNotEmpty()) sb.append(activity.getString(R.string.history_value_after, c.after)).append("\n")
             if (metadataDetails.isNotEmpty()) sb.append(metadataDetails).append("\n")
-            sb.append("Wykryto: ").append(detectedTime).append("\n")
+            sb.append(activity.getString(R.string.history_detected_prefix, detectedTime)).append("\n")
             if (c.sourceTime.isNotEmpty()) sb.append("USOS: ").append(c.sourceTime).append("\n")
             sb.append("\n— ").append(activity.getString(R.string.history_share_footer))
             return sb.toString().trim()

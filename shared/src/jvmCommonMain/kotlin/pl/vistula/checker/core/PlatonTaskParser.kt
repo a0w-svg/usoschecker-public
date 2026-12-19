@@ -100,18 +100,34 @@ object PlatonTaskParser {
     /** A message opened from the inbox. */
     data class PlatonMessageDetail(val subject: String, val sender: String, val date: String, val body: String)
 
-    private val DETAIL_BODY = Regex("(?is)<div[^>]*class=\"[^\"]*mail-body[^\"]*\"[^>]*>(.*?)</div>")
+    private val DETAIL_BODY_OPEN = Regex("(?is)<div[^>]*class=\"[^\"]*mail-body[^\"]*\"[^>]*>")
+    private val DIV_TAG = Regex("(?i)<(/?)div\\b[^>]*>")
     private val DETAIL_HEADER = Regex("(?is)mail-box-header.*?<div[^>]*class=\"text\"[^>]*>(.*?)</div>\\s*<span>(.*?)</span>")
     private val DETAIL_SENDER = Regex("(?is)class=\"user-text\"[^>]*>(.*?)</div>")
     private val LINE_BREAK = Regex("(?i)<br\\s*/?>")
     private val BLANK_RUNS = Regex("\\n{3,}")
+
+    private fun extractMailBody(html: String): String? {
+        val open = DETAIL_BODY_OPEN.find(html) ?: return null
+        val start = open.range.last + 1
+        var depth = 1
+        for (tag in DIV_TAG.findAll(html, start)) {
+            if (tag.groupValues[1] == "/") {
+                depth--
+                if (depth == 0) return html.substring(start, tag.range.first)
+            } else if (!tag.value.trimEnd().endsWith("/>")) {
+                depth++
+            }
+        }
+        return html.substring(start)
+    }
 
     /** Subject, sender, date and text of a message page; null when the page has no message body. */
     @JvmStatic
     fun parseMessageDetail(html: String?): PlatonMessageDetail? {
         if (html.isNullOrBlank()) return null
         val clean = SCRIPTS.replace(html.take(MAX_HTML), " ")
-        val body = DETAIL_BODY.find(clean)?.groupValues?.get(1) ?: return null
+        val body = extractMailBody(clean) ?: return null
         val header = DETAIL_HEADER.find(clean)
         val text = decode(TAGS.replace(LINE_BREAK.replace(body, "\n"), " "))
             .lines().joinToString("\n") { it.replace(SPACES, " ").trim() }
@@ -185,7 +201,8 @@ object PlatonTaskParser {
             val unread = UNREAD.containsMatchIn(body)
             val date = MESSAGE_DATE.find(text(body.substringAfter("mail-subject")))?.groupValues?.get(1).orEmpty()
             if (subject.isNotEmpty()) {
-                result.putIfAbsent(row.groupValues[1], PlatonMessage(row.groupValues[1], sender.removeSuffix(" Nieodczytana").trim().take(80), subject.take(200), date, unread))
+                val cleanSender = sender.replace(Regex("(?i)\\s+(?:Nieodczytana|Unread)$"), "").trim().take(80)
+                result.putIfAbsent(row.groupValues[1], PlatonMessage(row.groupValues[1], cleanSender, subject.take(200), date, unread))
             }
         }
         return result.values.toList()

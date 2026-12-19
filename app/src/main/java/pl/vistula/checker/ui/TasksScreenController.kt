@@ -508,7 +508,7 @@ class TasksScreenController private constructor() {
                             try {
                                 val entry = if (existing == null) JSONObject() else JSONObject(existing.toString())
                                 if (link.isEmpty()) entry.remove("platonUrl") else entry.put("platonUrl", link)
-                                entry.put("id", if (existing == null) UUID.randomUUID().toString() else existing.getString("id"))
+                                entry.put("id", if (existing == null) UUID.randomUUID().toString() else existing.optString("id").ifEmpty { UUID.randomUUID().toString() })
                                     .put("title", title)
                                     .put("due", due.toString())
                                     .put("done", existing != null && existing.optBoolean("done"))

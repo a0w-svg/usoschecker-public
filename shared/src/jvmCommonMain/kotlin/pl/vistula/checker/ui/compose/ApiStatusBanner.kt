@@ -20,11 +20,8 @@ import org.json.JSONObject
 import pl.vistula.checker.core.ApiStatusSummary
 import pl.vistula.checker.core.SyncProgress
 
-private fun trStatus(language: String, pl: String, en: String, uk: String): String = when (language) {
-    "en" -> en
-    "uk" -> uk
-    else -> pl
-}
+private fun trStatus(language: String, pl: String, en: String, uk: String): String =
+    toolText(language, pl, en, uk)
 
 @Composable
 internal fun ServiceApiStatusCard(
@@ -184,8 +181,14 @@ internal fun SyncHealthBanner(
                     "Saved data · last synced: ${ApiStatusSummary.formatCompactTime(summary.fetchedAt)}",
                     "Збережені дані · остання синхронізація: ${ApiStatusSummary.formatCompactTime(summary.fetchedAt)}"
                 )
-            } else {
+            } else if (state.optString("error").isNotEmpty()) {
                 cachedError
+            } else {
+                tr(
+                    "USOS prosi o przerwę w zapytaniach",
+                    "USOS requested a rate-limit pause",
+                    "USOS просить зробити паузу між запитами"
+                )
             },
             detail = tr(
                 "Ponowna synchronizacja po ${ApiStatusSummary.formatCompactTime(summary.retryAt)}",

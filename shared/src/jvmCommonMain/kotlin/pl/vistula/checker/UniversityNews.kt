@@ -8,6 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import pl.vistula.checker.core.NewsArticle
 import pl.vistula.checker.core.RequestBudget
+import pl.vistula.checker.core.StudentExtras
 
 /** Public university news. This transport never receives USOS credentials or account state. */
 object UniversityNews {
@@ -54,11 +55,14 @@ object UniversityNews {
             val url = post.optString("link")
             val uri = try { URI(url) } catch (_: Exception) { continue }
             if (uri.scheme != "https" || uri.host != HOST || uri.userInfo != null || uri.port !in listOf(-1, 443)) continue
-            val title = post.optJSONObject("title")?.optString("rendered").orEmpty()
+            val title = StudentExtras.plainText(post.optJSONObject("title")?.optString("rendered").orEmpty())
+                .replace(Regex("\\s+"), " ").trim()
             if (title.isBlank()) continue
+            val excerpt = StudentExtras.plainText(post.optJSONObject("excerpt")?.optString("rendered").orEmpty())
+                .replace(Regex("\\s+"), " ").trim()
+            val content = StudentExtras.plainText(post.optJSONObject("content")?.optString("rendered").orEmpty())
             put(NewsArticle("university:" + post.get("id"), title, post.optString("date").take(10),
-                "Vistula", post.optJSONObject("excerpt")?.optString("rendered").orEmpty(), url,
-                post.optJSONObject("content")?.optString("rendered").orEmpty()).json())
+                "Vistula", excerpt, url, content).json())
         }
     }
 }

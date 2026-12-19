@@ -111,8 +111,8 @@ class AccountScreenController private constructor() {
                 val userName = if (demo) "Jan Kowalski" else state.optString("user", "Student USOS")
                 val studentNr = if (demo) "34589" else state.optString("studentNumber", "")
                 val email = if (demo) "j.kowalski@vistula.edu.pl" else state.optString("email", "")
-                val program = if (demo) "Informatyka, studia I stopnia" else state.optString("program", state.optString("programme", ""))
-                val stage = if (demo) "Semestr 5 · Studia stacjonarne" else state.optString("stage", "")
+                val program = if (demo) activity.getString(R.string.account_demo_program) else state.optString("program", state.optString("programme", ""))
+                val stage = if (demo) activity.getString(R.string.account_demo_stage) else state.optString("stage", "")
                 val admission = if (demo) "2024-10-01" else state.optString("admissionDate", "")
 
                 val head = LayoutInflater.from(activity).inflate(R.layout.view_account_header, content, false)
@@ -191,7 +191,8 @@ class AccountScreenController private constructor() {
                     val prefs = activity.getSharedPreferences("student_tools", Context.MODE_PRIVATE)
                     val expSwitch = UiHelper.switchRow(
                         activity, accountControls, activity.getString(R.string.lecturer_experimental_setting),
-                        prefs.getBoolean(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES, true)
+                        prefs.getBoolean(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES, true) &&
+                            prefs.getBoolean(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES_ACK, false)
                     )
                     expSwitch.setOnCheckedChangeListener { _, checked ->
                         if (checked && !prefs.getBoolean(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES_ACK, false)) {
@@ -338,19 +339,21 @@ class AccountScreenController private constructor() {
             lead.setOnCheckedStateChangeListener { _, ids ->
                 val minutes = ids.firstOrNull()?.let { chips[it] } ?: return@setOnCheckedStateChangeListener
                 prefs.edit { putInt(ClassReminderReceiver.PREF_REMINDER_MINUTES, minutes) }
-                ClassReminderReceiver.scheduleNext(activity)
+                val app = activity.applicationContext
+                activity.runInBackground { ClassReminderReceiver.scheduleNext(app) }
             }
             switch.setOnCheckedChangeListener { _, checked ->
                 prefs.edit { putBoolean(ClassReminderReceiver.PREF_REMINDERS_ENABLED, checked) }
+                val app = activity.applicationContext
                 if (checked) {
-                    ClassReminderReceiver.scheduleNext(activity)
+                    activity.runInBackground { ClassReminderReceiver.scheduleNext(app) }
                     if (ClassReminderReceiver.canNotify(activity)) {
                         Toast.makeText(activity, R.string.account_toast_reminders_enabled, Toast.LENGTH_SHORT).show()
                     } else {
                         listener.onRequestNotifications()
                     }
                 } else {
-                    ClassReminderReceiver.cancel(activity)
+                    activity.runInBackground { ClassReminderReceiver.cancel(app) }
                     Toast.makeText(activity, R.string.account_toast_reminders_disabled, Toast.LENGTH_SHORT).show()
                 }
                 showDetail(checked)
@@ -375,8 +378,11 @@ class AccountScreenController private constructor() {
         private fun renderWidgets(activity: MainActivity, page: LinearLayout) {
             val view = LayoutInflater.from(activity).inflate(R.layout.view_account_widgets, page, false)
             view.findViewById<View>(R.id.widgets_update).setOnClickListener {
-                TodayScheduleWidget.updateAll(activity)
-                QuickStatusWidget.updateAll(activity)
+                val app = activity.applicationContext
+                activity.runInBackground {
+                    TodayScheduleWidget.updateAll(app)
+                    QuickStatusWidget.updateAll(app)
+                }
                 Toast.makeText(activity, R.string.account_toast_widgets_updated, Toast.LENGTH_SHORT).show()
             }
             page.addView(view)
@@ -465,12 +471,15 @@ class AccountScreenController private constructor() {
         /** Revokes the saved consumer key in the background; the university then emails a confirmation link. */
         private fun revokeKey(activity: MainActivity, key: String, secret: String) {
             val app = activity.applicationContext
+            val textContext = Language.localizedContext(app)
             Thread {
                 val message = runCatching { pl.vistula.checker.KeyRegistration.revoke(key, secret) }.fold(
                     { if (it) R.string.account_revoke_check_mail else R.string.account_revoke_unknown },
                     { R.string.account_revoke_failed }
                 )
-                android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    Toast.makeText(textContext, message, Toast.LENGTH_LONG).show()
+                }
             }.start()
         }
 
@@ -589,7 +598,7 @@ class AccountScreenController private constructor() {
                 Thread {
                     val outcome = runCatching { pl.vistula.checker.ExternalKeyHost.probe(url, token) }
                     activity.runOnUiThread {
-                        if (activity.isDestroyed) return@runOnUiThread
+                        if (activity.isFinishing || activity.isDestroyed || !view.isAttachedToWindow) return@runOnUiThread
                         externalTestBtn.isEnabled = true
                         externalStatus.visibility = View.VISIBLE
                         outcome.onSuccess { probe ->
@@ -630,7 +639,7 @@ class AccountScreenController private constructor() {
                         pl.vistula.checker.KeyRegistration.register("USOS Checker", "", address)
                     }
                     activity.runOnUiThread {
-                        if (activity.isDestroyed) return@runOnUiThread
+                        if (activity.isFinishing || activity.isDestroyed || !view.isAttachedToWindow) return@runOnUiThread
                         autoKey.isEnabled = true
                         result.onSuccess { keys ->
                             key.setText(keys.key)

@@ -113,7 +113,7 @@ val LightColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE4ECFA),
     outline = Color(0xFFC7CFD6),
     outlineVariant = Color(0xFFD9E3F3),
-    error = Color(0xFFB3261E),
+    error = Color(0xFF9E1C16),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFF9DEDC),
     onErrorContainer = Color(0xFF410E0B)
@@ -152,6 +152,8 @@ val DarkColors = darkColorScheme(
 )
 
 val OledColors = DarkColors.copy(
+    secondary = Color(0xFFAFBED8),
+    onSecondary = Color(0xFF0B1C3A),
     background = Color(0xFF000000),
     onBackground = Color(0xFFEDF3FF),
     surface = Color(0xFF101722),
@@ -163,6 +165,7 @@ val OledColors = DarkColors.copy(
     surfaceContainer = Color(0xFF101722),
     surfaceContainerHigh = Color(0xFF172030),
     surfaceContainerHighest = Color(0xFF172030),
+    outline = Color(0xFF364257),
     outlineVariant = Color(0xFF25292E)
 )
 

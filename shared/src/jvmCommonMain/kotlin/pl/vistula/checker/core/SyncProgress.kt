@@ -38,13 +38,18 @@ object SyncProgress {
     fun error(error: Exception, language: String?): String {
         val cause = pl.vistula.checker.SharedRepository.cause(error)
         val state = org.json.JSONObject().put("errorKind", errorKind(cause))
-        if (cause is pl.vistula.checker.UsosClient.ApiException) state.put("httpStatus", cause.status).put("authorizationError", cause.authorization)
+        if (cause is pl.vistula.checker.UsosClient.ApiException) state.put("httpStatus", cause.status)
+            .put("authorizationError", cause.authorization)
+            .put("errorCode", cause.code)
         return cachedError(state, language)
     }
 
     fun cachedError(state: org.json.JSONObject, language: String?): String {
         val status = state.optInt("httpStatus")
+        val errorCode = state.optString("errorCode")
         val key = when {
+            errorCode == "proxy_unauthorized" -> "proxy_unauthorized"
+            errorCode == "proxy_misconfigured" -> "proxy_misconfigured"
             state.optBoolean("authorizationError") -> "account_session_expired"
             state.optString("errorKind") == "http" -> when {
                 status == 401 -> "error_signature"
@@ -64,6 +69,8 @@ object SyncProgress {
         }
         return ApiLanguage.`in`(language) {
             when (key) {
+                "proxy_unauthorized" -> ApiLanguage.label("Zewnętrzny serwis klucza odrzucił token dostępu (HTTP 401). Sprawdź token.", "External key service rejected the access token (HTTP 401). Check your token.", "Зовнішній сервіс ключа відхилив токен доступу (HTTP 401). Перевірте токен.")
+                "proxy_misconfigured" -> ApiLanguage.label("Zewnętrzny serwis klucza nie ma skonfigurowanych kluczy USOS_CONSUMER_KEY/SECRET.", "External key service is missing USOS_CONSUMER_KEY/SECRET configuration.", "На зовнішньому сервісі ключа відсутні USOS_CONSUMER_KEY/SECRET.")
                 "account_session_expired" -> ApiLanguage.label("Sesja wygasła. Odłącz konto poniżej i zaloguj się ponownie. Zapisane dane pozostają dostępne do czasu odłączenia.", "Session expired. Disconnect account below and log in again. Cached data remains accessible until disconnected.", "Сесія закінчилася. Відключіть обліковий запис нижче та увійдіть знову. Збережені дані залишаються доступними до відключення.")
                 "error_signature" -> ApiLanguage.label("USOS nie zaakceptował żądania. Sprawdź klucz aplikacji i zegar telefonu.", "USOS rejected the request. Check your application credentials and phone clock.", "USOS відхилив запит. Перевірте ключ застосунку та годинник телефону.")
                 "error_access" -> ApiLanguage.label("Brak dostępu. Sprawdź zgody konta w ustawieniach.", "Access denied. Check your account permissions in Settings.", "Немає доступу. Перевірте дозволи облікового запису в налаштуваннях.")

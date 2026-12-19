@@ -66,5 +66,5 @@ internal class ExtrasEnv(
     val services: JSONObject? = state.optJSONObject("studentServices")
     val isDemo: Boolean = state.optString("token") == "demo"
     val live: Boolean = state.optString("token").isNotEmpty() && !isDemo && !state.optBoolean("authorizationError")
-    fun refreshOrNull(block: () -> Unit): (() -> Unit)? = if (isDemo) null else ({ runAsync { block(); onReloadState() } })
+    fun refreshOrNull(block: () -> Unit): (() -> Unit)? = if (!live) null else ({ runAsync { block(); onReloadState() } })
 }

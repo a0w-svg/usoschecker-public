@@ -45,10 +45,9 @@ object StudentServiceActions {
             "fields" to "id|currency|available_installment_plans[id|currency|installments[amount|payment_date|description|number]]")))
         check(StudentServices.text(payment, "id") == paymentId)
         val plans = payment.optJSONArray("available_installment_plans") ?: JSONArray()
-        check((0 until plans.length()).any { StudentServices.text(plans.optJSONObject(it), "id") == planId }) {
-            "Payment plan unavailable"
-        }
-        val current = (0 until plans.length()).map { plans.getJSONObject(it) }.first { StudentServices.text(it, "id") == planId }
+        val current = (0 until plans.length()).mapNotNull { plans.optJSONObject(it) }
+            .firstOrNull { StudentServices.text(it, "id") == planId }
+            ?: error("Payment plan unavailable")
         val rows = current.getJSONArray("installments")
         val shown = expected.getJSONArray("installments")
         check(PaymentAmounts.currency(current, payment) == expectedCurrency && rows.length() == shown.length())

@@ -341,19 +341,25 @@ object LecturerScreenController {
                     .filter { it.isNotEmpty() }
                     .joinToString(" · ")
                 if (sub.isNotEmpty()) UiHelper.note(activity, box, sub, Tone.MUTED)
-                if (id.isNotEmpty()) {
+                if (id.isNotEmpty() || sub.isNotEmpty()) {
                     box.isClickable = true
                     box.isFocusable = true
                     box.setOnClickListener {
-                        if (activity.isDemo()) {
-                            showThesisDetails(activity, title, DemoStudentServices.demoThesisDetail(id), language)
-                        } else {
-                            activity.universityRead({ client ->
-                                ToolServiceData.fetchThesisDetail(client, id)
-                            }) { detail ->
-                                showThesisDetails(activity, title, detail, language)
+                        val details = buildList {
+                            val type = StudentServices.text(t, "type")
+                            val status = StudentServices.text(t, "status")
+                            if (type.isNotEmpty()) add(activity.getString(R.string.lecturer_dlg_type, type))
+                            if (status.isNotEmpty()) add(activity.getString(R.string.lecturer_dlg_status, status))
+                            add(activity.getString(R.string.lecturer_dlg_report_hint))
+                        }.joinToString("\n\n")
+                        MaterialAlertDialogBuilder(activity)
+                            .setTitle(title)
+                            .setMessage(details)
+                            .setNegativeButton(activity.getString(R.string.lecturer_usosweb)) { _, _ ->
+                                UiHelper.browser(activity, "https://usosweb.vistula.edu.pl/kontroler.php?_action=dla_prac")
                             }
-                        }
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show()
                     }
                 }
                 tray.addView(box)
@@ -375,7 +381,7 @@ object LecturerScreenController {
     }
 
     fun renderAcademicExtras(activity: MainActivity, content: LinearLayout, services: JSONObject) {
-        content.removeAllViews()
+        UiHelper.clearPreservingBanner(content)
         val language = Language.currentLocale(activity).language
         val refreshExtras = Runnable {
             activity.refreshStudentServices("registrations", "tokenRegistrations", "exams", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications", "theses")
@@ -732,7 +738,7 @@ object LecturerScreenController {
                 }
                 val title = StudentServices.localized(d.opt("name"), language).ifEmpty { StudentServices.text(d, "id") }
                 UiHelper.add(activity, box, title, 15, Tone.INK, true)
-                UiHelper.note(activity, box, StudentServices.text(d, "address"), Tone.MUTED)
+                UiHelper.note(activity, box, StudentServices.localized(d.opt("short_name"), language).ifEmpty { StudentServices.text(d, "address") }, Tone.MUTED)
                 val dormId = StudentServices.text(d, "id")
                 if (dormId.isNotEmpty()) {
                     box.isClickable = true
@@ -853,7 +859,7 @@ object LecturerScreenController {
                                 showGuidePageDetails(activity, pgTitle, DemoStudentServices.demoGuidePage(pgId), language)
                             } else {
                                 activity.universityRead({ client ->
-                                    ToolServiceData.fetchGuidePage(client, pgId)
+                                    ToolServiceData.fetchGuidePage(client, pgId, language)
                                 }) { detail ->
                                     showGuidePageDetails(activity, pgTitle, detail, language)
                                 }
@@ -873,7 +879,7 @@ object LecturerScreenController {
                 val query = courseQuery.text.toString().trim()
                 if (query.length !in 2..80) courseQuery.error = activity.getString(R.string.staff_search_invalid)
                 else if (activity.isDemo()) showCourseResults(activity, courseResults, DemoStudentServices.demoCourseSearch(query), language)
-                else activity.universityRead({ client -> ToolServiceData.searchCourses(client, query) }) { result ->
+                else activity.universityRead({ client -> ToolServiceData.searchCourses(client, query, language) }) { result ->
                     if (courseResults.isAttachedToWindow) showCourseResults(activity, courseResults, result, language)
                 }
             }, false))
@@ -1012,9 +1018,10 @@ object LecturerScreenController {
                 tray.addView(box)
             }
         }
-        val anyRendered = regs.length() > 0 || cart.length() > 0 || tokens.length() > 0 || exams.length() > 0 || theses.length() > 0 || programmes.length() > 0 || usedEcts.isNotEmpty() || events.length() > 0 ||
-            primaryGroups.length() > 0 || studentMobs.length() > 0 || dorms.length() > 0 || buildings.length() > 0 ||
-            statements.length() > 0 || notifications.length() > 0 || surveys.length() > 0 || messages.length() > 0 || plcTests.length() > 0 || slips.length() > 0
+        val anyRendered = (showStudies && (regs.length() > 0 || cart.length() > 0 || tokens.length() > 0 || exams.length() > 0 || theses.length() > 0 || programmes.length() > 0 || usedEcts.isNotEmpty() || events.length() > 0 ||
+            primaryGroups.length() > 0 || studentMobs.length() > 0 || plcTests.length() > 0 || slips.length() > 0)) ||
+            (showCampus && (dorms.length() > 0 || buildings.length() > 0 || periods.length() > 0 || chapters.length() > 0)) ||
+            (showComms && (statements.length() > 0 || notifications.length() > 0 || surveys.length() > 0 || messages.length() > 0))
         if (!anyRendered) {
             UiHelper.note(activity, content, activity.getString(if (statusEntry.has("fetchedAt")) R.string.lecturer_empty else R.string.services_load_hint), Tone.MUTED)
         }
@@ -1384,6 +1391,8 @@ object LecturerScreenController {
     private fun showDormitoryDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         val name = StudentServices.localized(data.opt("name"), language).ifEmpty { fallback }
+        val shortName = StudentServices.localized(data.opt("short_name"), language)
+        if (shortName.isNotEmpty()) lines.add(activity.getString(R.string.lecturer_dlg_short_name, shortName))
         val addr = StudentServices.text(data, "address")
         if (addr.isNotEmpty()) lines.add(activity.getString(R.string.lecturer_dlg_address, addr))
         val desc = StudentServices.localized(data.opt("description"), language)

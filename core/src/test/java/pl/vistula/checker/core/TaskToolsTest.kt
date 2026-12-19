@@ -82,4 +82,17 @@ class TaskToolsTest {
         for (i in 0 until 200) rows.put(task(i.toString(), "Test", "2026-10-13", 1, false))
         TaskTools.restore(rows, task("deleted", "Test", "2026-10-13", 1, false))
     }
+
+    @Test
+    fun undatedTasksSortAfterDatedAndSkipNonObjectRows() {
+        val rows = JSONArray()
+            .put("corrupt")
+            .put(task("undated", "No due", "", 2, false))
+            .put(task("dated", "Urgent", "2026-10-15", 0, false))
+            .put(task("done", "Finished", "2026-10-01", 2, true))
+        val sorted = TaskTools.sorted(rows, "due")
+        assertEquals(listOf("dated", "undated", "done"), sorted.map { it.getString("id") })
+        val restored = TaskTools.restore(JSONArray().put("corrupt"), task("x", "X", "", 1, false))
+        assertEquals(2, restored.length())
+    }
 }

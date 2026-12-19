@@ -8,10 +8,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -33,13 +37,30 @@ import pl.vistula.checker.ui.compose.VistulaTab
 
 private class DesktopSession {
     private val directory = DesktopPlatform.defaultDataDir()
-    private val instance = DesktopInstanceLock(directory)
-    init { Runtime.getRuntime().addShutdownHook(Thread({ instance.close() }, "desktop-instance-lock")) }
-    val preferences = DesktopKeyValueStore(File(directory, "preferences.json"))
-    val notifier = DesktopNotifier { language() }
-    val repository = SharedRepository(DesktopVault(directory),
-        { language() }, { preferences.putString("attendance_data", "{}") }, notifier)
-    val scheduler = DesktopSyncScheduler(repository)
+    val instance = DesktopInstanceLock(directory)
+    val preferences: DesktopKeyValueStore
+    val notifier: DesktopNotifier
+    val repository: SharedRepository
+    val scheduler: DesktopSyncScheduler
+
+    init {
+        Runtime.getRuntime().addShutdownHook(Thread({ instance.close() }, "desktop-instance-lock"))
+        try {
+            preferences = DesktopKeyValueStore(File(directory, "preferences.json"))
+            notifier = DesktopNotifier { language() }
+            repository = SharedRepository(
+                DesktopVault(directory),
+                { language() },
+                { preferences.putString("attendance_data", "{}") },
+                notifier
+            )
+            scheduler = DesktopSyncScheduler(repository) { title, body -> notifier.notifyReminder(title, body) }
+        } catch (e: Throwable) {
+            runCatching { instance.close() }
+            throw e
+        }
+    }
+
     fun language() = ApiLanguage.normalize(preferences.getString("ui_language", preferences.getString("language", "pl")))
 }
 
@@ -53,8 +74,11 @@ private fun desktopApplication() = application {
     val startup = remember { runCatching { DesktopSession() } }
     val session = startup.getOrNull()
     DisposableEffect(session) {
-        session?.scheduler?.schedulePeriodicSync(true)
-        onDispose { session?.scheduler?.shutdown(); session?.notifier?.close() }
+        onDispose {
+            session?.scheduler?.shutdown()
+            session?.notifier?.close()
+            session?.instance?.close()
+        }
     }
     var shortcutTab by remember { mutableStateOf<VistulaTab?>(null) }
     var navigationTrigger by remember { mutableIntStateOf(0) }
@@ -63,8 +87,8 @@ private fun desktopApplication() = application {
     Window(onCloseRequest = ::exitApplication, title = "Vistula Checker — USOS Desktop",
         state = rememberWindowState(width = 1120.dp, height = 780.dp),
         onPreviewKeyEvent = { event ->
-            val modifier = event.isCtrlPressed || event.isMetaPressed
-            if (event.type != KeyEventType.KeyDown) false else when {
+            val modifier = (event.isCtrlPressed || event.isMetaPressed) && !event.isAltPressed
+            if (session == null || event.type != KeyEventType.KeyDown) false else when {
                 event.key == Key.F5 || modifier && event.key == Key.R -> { syncTrigger++; true }
                 modifier && event.key == Key.D -> { demoTrigger++; true }
                 modifier && event.key in listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five) -> {
@@ -79,11 +103,20 @@ private fun desktopApplication() = application {
         }) {
         if (session == null) {
             androidx.compose.material3.MaterialTheme {
-                androidx.compose.foundation.layout.Column {
-                    androidx.compose.material3.Text(if (startup.exceptionOrNull() is DesktopInstanceLock.AlreadyRunning)
-                        "Aplikacja jest już uruchomiona. / The application is already running."
-                        else "Nie można otworzyć prywatnego magazynu aplikacji. / Cannot open private application storage.")
-                    androidx.compose.material3.Button(onClick = ::exitApplication) { androidx.compose.material3.Text("Zamknij / Close") }
+                Surface(modifier = Modifier.padding(24.dp)) {
+                    androidx.compose.foundation.layout.Column(
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+                    ) {
+                        androidx.compose.material3.Text(
+                            if (startup.exceptionOrNull() is DesktopInstanceLock.AlreadyRunning)
+                                "Aplikacja jest już uruchomiona.\nThe application is already running.\nЗастосунок уже запущено."
+                            else
+                                "Nie można otworzyć prywatnego magazynu aplikacji.\nCannot open private application storage.\nНе вдалося відкрити приватне сховище застосунку."
+                        )
+                        androidx.compose.material3.Button(onClick = ::exitApplication) {
+                            androidx.compose.material3.Text("Zamknij / Close / Закрити")
+                        }
+                    }
                 }
             }
         } else {

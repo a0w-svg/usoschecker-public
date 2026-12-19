@@ -30,9 +30,17 @@ object Parallel {
     }
 
     /** Runs [block] on its own thread; [await] returns its result or rethrows its exception. */
-    class Started<T> internal constructor(private val future: Future<T>) {
+    class Started<T> internal constructor(
+        private val future: Future<T>,
+        private val pool: java.util.concurrent.ExecutorService
+    ) {
         @Throws(Exception::class)
         fun await(): T = await(future)
+
+        fun cancel() {
+            future.cancel(true)
+            pool.shutdownNow()
+        }
     }
 
     @JvmStatic
@@ -40,7 +48,7 @@ object Parallel {
         val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "parallel-read").apply { isDaemon = true } }
         val future = pool.submit(Callable { block() })
         pool.shutdown()
-        return Started(future)
+        return Started(future, pool)
     }
 
     private fun <T, R> runOne(work: (T) -> R, item: T): R? = try {

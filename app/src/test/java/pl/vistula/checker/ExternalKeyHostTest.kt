@@ -63,10 +63,19 @@ class ExternalKeyHostTest {
             "https://usos.workers.dev?foo=bar",
             "https://usos.workers.dev#frag",
             "https://localhost",
+            "https://localhost.",
             "https://sub.localhost",
             "https://mybox.local",
+            "https://mybox.local.",
             "https://service.internal",
+            "https://service.internal.",
+            "https://intranet",
             "https://127.0.0.1",
+            "https://0177.0.0.1",
+            "https://127.1",
+            "https://2130706433",
+            "https://0x7f000001",
+            "https://224.0.0.1",
             "https://10.0.0.5",
             "https://192.168.1.1",
             "https://172.16.5.4",
@@ -74,6 +83,7 @@ class ExternalKeyHostTest {
             "https://100.64.0.1",
             "https://[::1]",
             "https://[fe80::1]",
+            "https://[ff02::1]",
             "https://usos.workers.dev/../secret"
         )
         for (url in rejected) {

@@ -102,6 +102,8 @@ class KeyRegistrationTest {
         assertEquals("POST", fake.requestMethod)
         assertEquals("consumer_key=k+1&consumer_secret=s%262", fake.sent.toString())
         assertEquals(false, KeyRegistration.revoke("a", "b", UsosClient.ConnectionSource { Fake("false") }))
+        assertEquals(true, KeyRegistration.revoke("a", "b", UsosClient.ConnectionSource { Fake("""{"success": true}""") }))
+        assertEquals(false, KeyRegistration.revoke("a", "b", UsosClient.ConnectionSource { Fake("""{"success": false}""") }))
         assertEquals(false, KeyRegistration.revoke("a", "b", UsosClient.ConnectionSource { Fake("""{"message": "Key-pair not found."}""", 400) }))
     }
 }

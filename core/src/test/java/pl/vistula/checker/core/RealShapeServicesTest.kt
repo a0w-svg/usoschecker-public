@@ -82,4 +82,67 @@ class RealShapeServicesTest {
         assertEquals("Zajęcia odwołane", statement.getString("content").trim().replace(Regex("\\s+"), " "))
         assertEquals("2026-11-12", statement.getString("expiration_date"))
     }
+
+    @Test
+    fun realArrayAndObjectRootShapesParseCorrectly() {
+        val coord = LecturerServices.safeCoordinatedCourses(
+            JSONArray().put(
+                JSONObject()
+                    .put("course", JSONObject().put("id", "C1").put("name", JSONObject().put("pl", "Sieci").put("en", "Networks")))
+                    .put("term", JSONObject().put("id", "2026Z").put("name", JSONObject().put("pl", "Zima")))
+            )
+        )
+        assertEquals(1, coord.length())
+        assertEquals("C1", coord.getJSONObject(0).getString("course_id"))
+
+        val roles = LecturerServices.safeSlipRoles(
+            JSONObject()
+                .put("client", JSONObject().put("has_role", true))
+                .put("issuer", JSONObject().put("has_role", false))
+                .put("answerer", JSONObject().put("has_role", true))
+        )
+        assertEquals(2, roles.length())
+        assertEquals("answerer", roles.getString(0))
+        assertEquals("client", roles.getString(1))
+
+        val comms = LecturerServices.safeCommunications(
+            JSONArray().put(
+                JSONObject().put("id", "st-en")
+                    .put("title", JSONObject().put("pl", "PL tytuł").put("en", "EN title"))
+                    .put("content", JSONObject().put("pl", "<p>PL treść</p>").put("en", "<p>EN body</p>"))
+            ),
+            JSONArray(),
+            JSONArray(),
+            JSONArray().put(
+                JSONObject().put("id", "cat-1").put("email", "dziekanat@vistula.edu.pl")
+                    .put("email_description", JSONObject().put("pl", "Sprawy studenckie"))
+            ),
+            JSONArray(),
+            "en"
+        )
+        assertEquals("EN title", comms.getJSONArray("statements").getJSONObject(0).getString("subject"))
+        assertEquals("EN body", comms.getJSONArray("statements").getJSONObject(0).getString("content"))
+        assertEquals(1, comms.getJSONArray("caseCategories").length())
+        assertEquals("dziekanat@vistula.edu.pl", comms.getJSONArray("caseCategories").getJSONObject(0).getString("email"))
+
+        val node = LecturerServices.safeNodeDetail(
+            JSONObject()
+                .put("id", "n1")
+                .put("my_permissions", JSONArray().put("CAN_EDIT").put(JSONObject().put("permission", "can_give_points"))),
+            JSONArray().put(JSONObject().put("value", "5.0").put("number_of_values", 7))
+        )
+        assertEquals(true, node.getJSONObject("permissions").optBoolean("can_edit"))
+        assertEquals(true, node.getJSONObject("permissions").optBoolean("can_give_points"))
+        assertEquals("5.0", node.getJSONArray("histogram").getJSONObject(0).getString("label"))
+        assertEquals(7, node.getJSONArray("histogram").getJSONObject(0).getInt("count"))
+
+        val guide = LecturerServices.safeGuidePage(
+            JSONObject().put("id", "p1").put("entries", JSONArray().put(
+                JSONObject().put("id", "e1").put("title", JSONObject().put("en", "Library"))
+                    .put("content", JSONObject().put("pl", "<p>Biblioteka</p>").put("en", "<p>Open 9-17</p>"))
+            )),
+            "en"
+        )
+        assertEquals("Open 9-17", guide.getJSONArray("entries").getJSONObject(0).getString("content"))
+    }
 }

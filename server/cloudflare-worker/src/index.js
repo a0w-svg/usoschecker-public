@@ -19,12 +19,9 @@ export function percentEncode(value) {
 }
 
 export function buildSortedQuery(params) {
-  const pairs = [];
-  for (const [k, v] of Object.entries(params)) {
-    pairs.push(`${percentEncode(k)}=${percentEncode(v)}`);
-  }
-  pairs.sort();
-  return pairs.join("&");
+  const pairs = Object.entries(params).map(([k, v]) => [percentEncode(k), percentEncode(v)]);
+  pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+  return pairs.map(([k, v]) => `${k}=${v}`).join("&");
 }
 
 export function isAllowedEndpoint(endpoint) {
@@ -121,7 +118,7 @@ export async function signOAuthParams({
 }
 
 function parseFormBody(text) {
-  const params = {};
+  const params = Object.create(null);
   if (!text) return params;
   for (const part of text.split("&")) {
     if (!part) continue;
@@ -138,7 +135,7 @@ function parseFormBody(text) {
 }
 
 function collectSafeParams(sourceParams, endpoint) {
-  const result = {};
+  const result = Object.create(null);
   for (const [name, value] of Object.entries(sourceParams)) {
     if (name.startsWith("oauth_")) {
       const allowedCallback = endpoint === "services/oauth/request_token" && name === "oauth_callback";
@@ -150,6 +147,49 @@ function collectSafeParams(sourceParams, endpoint) {
     result[name] = value;
   }
   return result;
+}
+
+class PayloadTooLargeError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PayloadTooLargeError";
+  }
+}
+
+async function readBodyLimited(source, maxBytes) {
+  const declared = Number(source.headers?.get("Content-Length") || "");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new PayloadTooLargeError("Payload exceeds limit.");
+  }
+  if (!source.body || typeof source.body.getReader !== "function") {
+    const buf = new Uint8Array(await source.arrayBuffer());
+    if (buf.byteLength > maxBytes) throw new PayloadTooLargeError("Payload exceeds limit.");
+    return buf;
+  }
+  const reader = source.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new PayloadTooLargeError("Payload exceeds limit.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 export async function handleRequest(request, env, fetcher = fetch) {
@@ -249,11 +289,16 @@ export async function handleRequest(request, env, fetcher = fetch) {
 
   try {
     if (isMultipart) {
-      const rawBytes = await request.arrayBuffer();
-      if (rawBytes.byteLength > MAX_BODY_BYTES) {
-        return jsonResponse({ code: "payload_too_large", message: "Upload exceeds 8 MB limit." }, 413);
+      let rawBytes;
+      try {
+        rawBytes = await readBodyLimited(request, MAX_BODY_BYTES);
+      } catch (err) {
+        if (err instanceof PayloadTooLargeError) {
+          return jsonResponse({ code: "payload_too_large", message: "Upload exceeds 8 MB limit." }, 413);
+        }
+        throw err;
       }
-      const queryParams = {};
+      const queryParams = Object.create(null);
       for (const [k, v] of reqUrl.searchParams.entries()) {
         queryParams[k] = v;
       }
@@ -280,9 +325,17 @@ export async function handleRequest(request, env, fetcher = fetch) {
       }
       upstreamBody = rawBytes;
     } else if (request.method === "POST") {
-      const rawBytes = await request.arrayBuffer();
-      if (rawBytes.byteLength > MAX_BODY_BYTES) {
-        return jsonResponse({ code: "payload_too_large", message: "Request body exceeds 8 MB limit." }, 413);
+      if ([...reqUrl.searchParams.keys()].length > 0) {
+        return jsonResponse({ code: "invalid_request", message: "Unexpected query parameters on POST request." }, 400);
+      }
+      let rawBytes;
+      try {
+        rawBytes = await readBodyLimited(request, MAX_BODY_BYTES);
+      } catch (err) {
+        if (err instanceof PayloadTooLargeError) {
+          return jsonResponse({ code: "payload_too_large", message: "Request body exceeds 8 MB limit." }, 413);
+        }
+        throw err;
       }
       const bodyText = new TextDecoder().decode(rawBytes);
       const rawParams = parseFormBody(bodyText);
@@ -299,7 +352,7 @@ export async function handleRequest(request, env, fetcher = fetch) {
       upstreamHeaders["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8";
       upstreamBody = buildSortedQuery(signed);
     } else {
-      const rawParams = {};
+      const rawParams = Object.create(null);
       for (const [k, v] of reqUrl.searchParams.entries()) {
         rawParams[k] = v;
       }
@@ -345,9 +398,14 @@ export async function handleRequest(request, env, fetcher = fetch) {
     outHeaders.set("Retry-After", retryAfter);
   }
 
-  const responseBytes = await upstream.arrayBuffer();
-  if (responseBytes.byteLength > MAX_BODY_BYTES) {
-    return jsonResponse({ code: "upstream_too_large", message: "USOS response exceeds 8 MB limit." }, 502);
+  let responseBytes;
+  try {
+    responseBytes = await readBodyLimited(upstream, MAX_BODY_BYTES);
+  } catch (err) {
+    if (err instanceof PayloadTooLargeError) {
+      return jsonResponse({ code: "upstream_too_large", message: "USOS response exceeds 8 MB limit." }, 502);
+    }
+    return jsonResponse({ code: "upstream_read_failed", message: "Could not read USOS response." }, 502);
   }
 
   return new Response(responseBytes, {

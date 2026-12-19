@@ -19,7 +19,9 @@ object ApiErrorUi {
         val label = when (cause) {
             is pl.vistula.checker.MobileCardActions.Uncertain -> R.string.service_action_uncertain
             is pl.vistula.checker.MobileCardActions.ConfirmedRefreshFailed -> R.string.cards_confirmed_refresh_failed
-            is UsosClient.ApiException -> http(cause.status, cause.authorization)
+            is pl.vistula.checker.LecturerWriteActions.Uncertain -> R.string.service_action_uncertain
+            is pl.vistula.checker.LecturerWriteActions.ConfirmedRefreshFailed -> R.string.cards_confirmed_refresh_failed
+            is UsosClient.ApiException -> http(cause.status, cause.authorization, cause.code)
             is SocketTimeoutException -> R.string.error_timeout
             is JSONException -> R.string.error_format
             is pl.vistula.checker.VaultUnreadableException -> R.string.error_storage
@@ -34,11 +36,13 @@ object ApiErrorUi {
         "format" -> R.string.error_format
         "network" -> R.string.error_network
         "storage" -> R.string.error_storage
-        "http" -> http(entry.optInt("httpStatus"), entry.optBoolean("authorizationError"))
+        "http" -> http(entry.optInt("httpStatus"), entry.optBoolean("authorizationError"), entry.optString("errorCode"))
         else -> if (entry.optBoolean("authorizationError")) R.string.account_session_expired else R.string.error_operation
     })
 
-    private fun http(status: Int, authorization: Boolean): Int = when {
+    private fun http(status: Int, authorization: Boolean, code: String = ""): Int = when {
+        code == "proxy_unauthorized" -> R.string.external_key_host_unauthorized
+        code == "proxy_misconfigured" -> R.string.external_key_host_misconfigured
         authorization -> R.string.account_session_expired
         status == 401 -> R.string.error_signature
         status == 403 -> R.string.error_access

@@ -75,7 +75,7 @@ object LecturerWriteActions {
         require(ID_PATTERN.matches(nodeId)) { "Invalid node_id" }
         val current = JSONObject(client.get("services/crstests/node2", mapOf(
             "node_id" to nodeId,
-            "fields" to "id|type|results_visible_to_students|my_permissions|task_node_details|grade_node_details"
+            "fields" to "id|type|results_visible_to_students|my_permissions|task_node_details[points_min|points_max|points_precision]|grade_node_details[grade_type]"
         )))
         check(StudentServices.text(current, "id") == nodeId) { "Node verification failed" }
         if (expectedType != null) {
@@ -90,7 +90,7 @@ object LecturerWriteActions {
     private fun precheckAttendanceList(client: UsosClient, listId: String): JSONObject {
         require(ID_PATTERN.matches(listId)) { "Invalid list_id" }
         val current = JSONObject(client.get("services/attendance/attendance_list", mapOf(
-            "id" to listId,
+            "list_id" to listId,
             "fields" to "id|course_unit|group_number|date|mode"
         )))
         check(StudentServices.text(current, "id") == listId) { "Attendance list verification failed" }
@@ -101,7 +101,7 @@ object LecturerWriteActions {
         try {
             val updated = JSONObject(client.get("services/crstests/node2", mapOf(
                 "node_id" to nodeId,
-                "fields" to "id|parent_id|order|name|description|results_visible_to_students|type|my_permissions|stats|grade_node_details|task_node_details"
+                "fields" to "id|parent_id|order|name|description|results_visible_to_students|type|my_permissions|stats|grade_node_details[grade_type]|task_node_details[points_min|points_max|points_precision]"
             )))
             check(StudentServices.text(updated, "id") == nodeId) { "Authoritative re-read id mismatch" }
             return LecturerServices.safeNodeDetail(updated)
@@ -113,13 +113,13 @@ object LecturerWriteActions {
     private fun authoritativeAttendanceReread(client: UsosClient, listId: String): JSONObject {
         try {
             val meta = JSONObject(client.get("services/attendance/attendance_list", mapOf(
-                "id" to listId,
+                "list_id" to listId,
                 "fields" to "id|course_unit|group_number|date|mode"
             )))
             check(StudentServices.text(meta, "id") == listId) { "Authoritative attendance list id mismatch" }
             val entriesRaw = JSONArray(client.get("services/attendance/attendance", mapOf(
                 "list_id" to listId,
-                "fields" to "student|attendance_mode|comment"
+                "fields" to "student[id|first_name|last_name|student_number]|attendance_mode|comment"
             )))
             return LecturerServices.safeAttendanceEntries(meta, entriesRaw)
         } catch (e: Exception) {
@@ -262,7 +262,7 @@ object LecturerWriteActions {
                 "node_id" to nodeId,
                 "name_pl" to namePl.trim(),
                 "name_en" to nameEn.trim(),
-                "visible_for_students" to visibleForStudents.toString()
+                "results_visible_to_students" to visibleForStudents.toString()
             ),
             checkAccount = checkAccount
         )
@@ -301,7 +301,7 @@ object LecturerWriteActions {
                 "node_id" to nodeId,
                 "name_pl" to namePl.trim(),
                 "name_en" to nameEn.trim(),
-                "visible_for_students" to visibleForStudents.toString(),
+                "results_visible_to_students" to visibleForStudents.toString(),
                 "points_min" to String.format(Locale.US, "%.2f", pointsMin),
                 "points_max" to String.format(Locale.US, "%.2f", pointsMax),
                 "points_precision" to pointsPrecision.toString()
@@ -382,18 +382,20 @@ object LecturerWriteActions {
 
     private fun recordAudit(preferences: KeyValueStore?, action: String, nodeId: String, targetId: String) {
         if (preferences == null) return
-        val existing = try { JSONArray(preferences.getString(PREF_AUDIT_LOG, "[]")) } catch (_: Exception) { JSONArray() }
-        val next = JSONArray()
-        next.put(
-            JSONObject()
-                .put("at", System.currentTimeMillis())
-                .put("action", action)
-                .put("nodeId", nodeId)
-                .put("targetId", targetId)
-        )
-        for (i in 0 until minOf(existing.length(), 49)) {
-            existing.optJSONObject(i)?.let { next.put(it) }
+        runCatching {
+            val existing = try { JSONArray(preferences.getString(PREF_AUDIT_LOG, "[]")) } catch (_: Exception) { JSONArray() }
+            val next = JSONArray()
+            next.put(
+                JSONObject()
+                    .put("at", System.currentTimeMillis())
+                    .put("action", action)
+                    .put("nodeId", nodeId)
+                    .put("targetId", targetId)
+            )
+            for (i in 0 until minOf(existing.length(), 49)) {
+                existing.optJSONObject(i)?.let { next.put(it) }
+            }
+            preferences.putString(PREF_AUDIT_LOG, next.toString())
         }
-        preferences.putString(PREF_AUDIT_LOG, next.toString())
     }
 }

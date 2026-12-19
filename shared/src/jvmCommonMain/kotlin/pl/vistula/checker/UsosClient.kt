@@ -108,6 +108,7 @@ class UsosClient @JvmOverloads constructor(
             else -> "USOS odrzucił żądanie (HTTP $status, ${failure.code}). Sprawdź parametry i uprawnienia."
         }
     ) {
+        @JvmField val code: String = failure.code
         @JvmField val authorization: Boolean = failure.authorization
         @JvmField val retryable: Boolean = failure.retryable
         @JvmField val retryAt: Long = failure.retryAt
@@ -146,7 +147,10 @@ class UsosClient @JvmOverloads constructor(
         suppliedSecret: String,
         file: ByteArray?,
         filename: String?
-    ): Response = requestDataWithBudget(method, endpoint, params, signed, suppliedToken, suppliedSecret, file, filename, RequestBudget())
+    ): Response = requestDataWithBudget(
+        method, endpoint, params, signed, suppliedToken, suppliedSecret, file, filename, RequestBudget(),
+        retryable = !endpoint.startsWith("services/oauth/")
+    )
 
     private var pause: (Long) -> Unit = { Thread.sleep(it) }
 
@@ -155,7 +159,8 @@ class UsosClient @JvmOverloads constructor(
 
     private fun requestDataWithBudget(
         method: String, endpoint: String, params: Map<String, String>, signed: Boolean,
-        suppliedToken: String, suppliedSecret: String, file: ByteArray?, filename: String?, budget: RequestBudget
+        suppliedToken: String, suppliedSecret: String, file: ByteArray?, filename: String?, budget: RequestBudget,
+        retryable: Boolean = true
     ): Response {
         var attempt = 0
         while (true) {
@@ -163,7 +168,7 @@ class UsosClient @JvmOverloads constructor(
                 // Every attempt signs afresh, so the OAuth nonce and timestamp are never reused.
                 return requestOnce(method, endpoint, params, signed, suppliedToken, suppliedSecret, file, filename, budget)
             } catch (e: Exception) {
-                if (!RetryPolicy.retryableNetworkError(e) || !RetryPolicy.allows(method, attempt) || budget.expired() || Thread.currentThread().isInterrupted) throw e
+                if (!retryable || !RetryPolicy.retryableNetworkError(e) || !RetryPolicy.allows(method, attempt) || budget.expired() || Thread.currentThread().isInterrupted) throw e
                 pause(RetryPolicy.delayMillis(attempt, Math.random()))
                 attempt++
             }
@@ -431,15 +436,18 @@ class UsosClient @JvmOverloads constructor(
         }
         if (auth.optString("consumer") == "required") sign = true
         val useToken = auth.optString("token") != "ignored"
-        return requestData(
+        val target = metadata.getString("name")
+        return requestDataWithBudget(
             if (file == null) method else "POST",
-            metadata.getString("name"),
+            target,
             params,
             sign,
             if (useToken) token else "",
             if (useToken) tokenSecret else "",
             file,
-            filename
+            filename,
+            RequestBudget(),
+            retryable = !target.startsWith("services/oauth/") && target in pl.vistula.checker.core.ApiReadMethods.names
         )
     }
 
@@ -546,7 +554,7 @@ class UsosClient @JvmOverloads constructor(
             if (terms.isNotEmpty()) {
                 val termsRaw = get(
                     "services/terms/terms",
-                    mapOf("term_ids" to terms.joinToString("|"), "fields" to "id|name|start_date|end_date|finish_date")
+                    mapOf("term_ids" to terms.joinToString("|"))
                 )
                 parseLanguages(s) { variant -> variant.terms.putAll(UsosParser.academicTerms(JSONObject(termsRaw))) }
             }
@@ -742,10 +750,12 @@ class UsosClient @JvmOverloads constructor(
     /** The nested selector exposes only primary fields; retrieve visible result details separately. */
     private fun enrichCourseTestNodes(tests: JSONArray) {
         val budget = RequestBudget(durationMs = 20_000L)
-        val wanted = LinkedHashMap<String, MutableList<JSONObject>>()
+        val wantedByTerm = ArrayList<Pair<String, Pair<String, JSONObject>>>()
         var totalNodes = 0
         for (i in 0 until tests.length()) {
-            val root = tests.getJSONObject(i).getJSONObject("root")
+            val testObj = tests.getJSONObject(i)
+            val termId = StudentServices.text(testObj.optJSONObject("course_edition")?.optJSONObject("term"), "id")
+            val root = testObj.getJSONObject("root")
             val rootId = StudentServices.text(root, "id")
             if (rootId.isBlank()) throw JSONException("Missing course-test root ID")
             if (root.has("type") && StudentServices.text(root, "type") != "root") throw JSONException("Invalid course-test root type")
@@ -791,10 +801,19 @@ class UsosClient @JvmOverloads constructor(
                     current = nodes[parent] ?: throw JSONException("Missing course-test ancestor")
                     if (parent != rootId && current.optString("type") != "folder") throw JSONException("Invalid course-test parent")
                 }
-                if (visible && type in setOf("task", "grade")) wanted.getOrPut(id) { ArrayList() }.add(node)
+                if (visible && type in setOf("task", "grade")) wantedByTerm.add(termId to (id to node))
             }
         }
-        if (wanted.size > 50) throw JSONException("Too many course-test nodes to load safely")
+        val wanted = LinkedHashMap<String, MutableList<JSONObject>>()
+        // Prioritize newest academic terms and cap detail fetches gracefully instead of discarding all coursework.
+        for ((_, pair) in wantedByTerm.sortedByDescending { it.first }) {
+            val (id, node) = pair
+            if (id !in wanted && wanted.size >= 50) {
+                node.put("visible_for_students", false)
+                continue
+            }
+            wanted.getOrPut(id) { ArrayList() }.add(node)
+        }
         val detailFields = "id|parent_id|type|results_visible_to_students|task_node_details[points_max|students_points[points|last_changed]]|grade_node_details[students_grade[grade_value[symbol]|last_changed]]"
         fun fetchNodeDetail(id: String): JSONObject {
             if (budget.expired()) throw JSONException("Course-test detail time limit exceeded")
@@ -873,11 +892,15 @@ class UsosClient @JvmOverloads constructor(
             { pageStart, days ->
                 JSONArray(
                     get(
-                        if (lecturer) "services/tt/user" else "services/tt/student",
+                        when {
+                            lecturerOnly || (lecturer && !StudentServices.hasScope(scopes, "studies")) -> "services/tt/staff"
+                            lecturer -> "services/tt/user"
+                            else -> "services/tt/student"
+                        },
                         mapOf(
                             "start" to pageStart.toString(),
                             "days" to days.toString(),
-                            "fields" to "type|start_time|end_time|name|course_id|unit_id|group_number|cgwm_id|sm_id|room_number|room_id|building_name|building_id|classtype_name|classtype_id|lecturer_ids|frequency|url|classgroup_profile_url"
+                            "fields" to "type|start_time|end_time|name|course_name|course_id|unit_id|group_number|cgwm_id|sm_id|room_number|room_id|building_name|building_id|classtype_name|classtype_id|lecturer_ids|frequency|url|classgroup_profile_url"
                         )
                     )
                 )

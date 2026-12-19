@@ -18,6 +18,8 @@ import pl.vistula.checker.core.UsosParser
 /** Independent, localized read models; only parsed fields enter the encrypted service cache. */
 object ToolServiceData {
     private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
+    private fun isValidUsosId(id: String): Boolean =
+        id.isNotBlank() && id.length <= 128 && id.none { it.isISOControl() } && !id.contains("..") && !id.contains('\\')
     /** `room` is a `services/geo/room` reference, so only its number is requested. */
     private const val STAFF_FIELDS = "id|first_name|last_name|titles|office_hours|room[number]"
 
@@ -77,11 +79,15 @@ object ToolServiceData {
                 )))
                 diag.recordSuccess()
                 val coordinated = diag.guard("coordinator", JSONArray()) {
-                    val coordRaw = JSONObject(client.get("services/courses/coordinator", mapOf(
+                    val raw = JSONTokener(client.get("services/courses/coordinator", mapOf(
                         "active_terms_only" to "false",
                         "fields" to "course|term"
-                    )))
-                    LecturerServices.safeCoordinatedCourses(coordRaw)
+                    ))).nextValue()
+                    when (raw) {
+                        is JSONArray -> LecturerServices.safeCoordinatedCourses(raw)
+                        is JSONObject -> LecturerServices.safeCoordinatedCourses(raw)
+                        else -> JSONArray()
+                    }
                 }
                 return diag.attachTo(
                     JSONObject()
@@ -121,10 +127,17 @@ object ToolServiceData {
             }
             "lecturerAttendance" -> {
                 check(AccountRole.lecturer(state)) { "Lecturer account required" }
-                val lists = JSONArray(client.get("services/attendance/user", mapOf(
-                    "fields" to "id|course_unit|group_number|owner|date|mode"
-                )))
-                return JSONObject().put("lists", LecturerServices.safeAttendanceLists(lists))
+                val scopes = state.optString("scopes")
+                val diag = ServiceDiagnostics()
+                val lists = if (StudentServices.hasScope(scopes, "staff_perspective")) {
+                    JSONArray(client.get("services/attendance/user", mapOf(
+                        "fields" to "id|course_unit|group_number|owner|date|mode"
+                    )))
+                } else {
+                    diag.recordMissingScope("staff_perspective")
+                    JSONArray()
+                }
+                return diag.attachTo(JSONObject().put("lists", LecturerServices.safeAttendanceLists(lists)))
             }
             "lecturerReports" -> {
                 check(AccountRole.lecturer(state)) { "Lecturer account required" }
@@ -133,7 +146,7 @@ object ToolServiceData {
                 val surveys = if (StudentServices.hasScope(scopes, "surveys_reports")) {
                     diag.guard("surveys", JSONArray()) {
                         JSONArray(client.get("services/surveys/surveys_about_me2", mapOf(
-                            "fields" to "id|name|headline_html|start_date|end_date|filled_out_count|group"
+                            "fields" to "id|name|headline_html|start_date|end_date|filled_out_count|group[course_unit_id|group_number|course_name]"
                         )))
                     }
                 } else {
@@ -225,7 +238,7 @@ object ToolServiceData {
                         )))
                     }
                 } else JSONArray()
-                val customGroups = if (hasStudies) {
+                val customGroups = if (hasStudies && StudentServices.hasScope(state.optString("scopes"), "mailclient")) {
                     diag.guard("customGroups", JSONArray()) {
                         JSONArray(client.get("services/csgroups/user", mapOf(
                             "fields" to "id|name"
@@ -248,20 +261,15 @@ object ToolServiceData {
                 val studentMobs = if (!AccountRole.lecturerOnly(state)) {
                     diag.guard("studentMobilities", JSONArray()) {
                         JSONArray(client.get("services/mobility/student", mapOf(
-                            "fields" to "id|role|student_programme|receiving_institution|term|start_date|end_date|state"
+                            "fields" to "id|role|receiving_institution|term|start_date|end_date|state"
                         )))
                     }
                 } else JSONArray()
                 val coordMobs = if (AccountRole.lecturer(state)) {
-                    if (StudentServices.hasScope(scopes, "staff_perspective")) {
-                        diag.guard("coordinatedMobilities", JSONArray()) {
-                            JSONArray(client.get("services/mobility/coordinator", mapOf(
-                                "fields" to "id|role|student_programme|receiving_institution|term|start_date|end_date|state"
-                            )))
-                        }
-                    } else {
-                        diag.recordMissingScope("staff_perspective")
-                        JSONArray()
+                    diag.guard("coordinatedMobilities", JSONArray()) {
+                        JSONArray(client.get("services/mobility/coordinator", mapOf(
+                            "fields" to "id|role|receiving_institution|term|start_date|end_date|state"
+                        )))
                     }
                 } else JSONArray()
                 return diag.attachTo(
@@ -298,7 +306,7 @@ object ToolServiceData {
                     JSONArray()
                 }
                 val roles = diag.guard("slipRoles", JSONArray()) {
-                    JSONArray(client.get("services/slips/user_roles", emptyMap()))
+                    LecturerServices.safeSlipRoles(JSONTokener(client.get("services/slips/user_roles", emptyMap())).nextValue())
                 }
                 return diag.attachTo(LecturerServices.safePlacementAndSlips(tests, slips, roles))
             }
@@ -354,11 +362,11 @@ object ToolServiceData {
                     diag.recordMissingScope("mailclient")
                     JSONArray()
                 }
-                val categories = if (StudentServices.hasScope(scopes, "mailclient")) {
-                    diag.guard("mailCategories", JSONObject()) {
-                        JSONObject(client.get("services/mailclient/cases_categories", emptyMap()))
+                val categories: Any = if (StudentServices.hasScope(scopes, "mailclient")) {
+                    diag.guard("mailCategories", JSONArray()) {
+                        JSONTokener(client.get("services/mailclient/cases_categories", emptyMap())).nextValue()
                     }
-                } else JSONObject()
+                } else JSONArray()
                 val surveys = if (StudentServices.hasScope(scopes, "surveys_filling")) {
                     diag.guard("surveys", JSONArray()) {
                         JSONArray(client.get("services/surveys/surveys_to_fill2", mapOf(
@@ -418,12 +426,11 @@ object ToolServiceData {
 
     @JvmStatic
     fun fetchSurveyDetail(client: UsosClient, surveyId: String): JSONObject {
-        require(ID_PATTERN.matches(surveyId)) { "Invalid survey_id" }
+        require(isValidUsosId(surveyId)) { "Invalid survey_id" }
         val survey = JSONObject(client.get("services/surveys/survey2", mapOf(
             "survey_id" to surveyId,
             "fields" to "id|survey_type|name|headline_html|start_date|end_date|can_i_fill_out|did_i_fill_out|has_final_comment|can_i_view_results|filled_out_count|entitled_count|" +
-                "group[course_name]|lecturer[first_name|last_name]|faculty[name]|programme[name]|" +
-                "questions[number|level|display_text_html|possible_answers[display_text_html]|allow_comment]"
+                "group[course_name]|lecturer[first_name|last_name]|faculty[name]|programme[name]|questions"
         )))
         return StudentExtras.safeSurveyDetail(survey)
     }
@@ -444,7 +451,7 @@ object ToolServiceData {
         require(messageIds.all { ID_PATTERN.matches(it) }) { "Invalid message_ids" }
         val raw = JSONObject(client.get("services/mailclient/messages", mapOf(
             "message_ids" to messageIds.joinToString("|"),
-            "fields" to "id|subject|status|date|content|content_format|recipients_count|attachments[id|filename|size|description|url]"
+            "fields" to "id|from_inst_address|subject|status|date"
         )))
         return StudentExtras.safeMailMessages(raw)
     }
@@ -478,7 +485,7 @@ object ToolServiceData {
         val raw = JSONObject(client.get("services/groups/group", mapOf(
             "course_unit_id" to courseUnitId,
             "group_number" to groupNumber,
-            "fields" to "course_unit_id|group_number|class_type|course_id|course_name|term_id|lecturers|participants"
+            "fields" to "course_unit_id|group_number|class_type|course_id|course_name|term_id|lecturers|participants[id|first_name|last_name|student_number]"
         )))
         return LecturerServices.safeGroupDetail(raw)
     }
@@ -489,10 +496,10 @@ object ToolServiceData {
         require(ID_PATTERN.matches(nodeId)) { "Invalid node_id" }
         val node = JSONObject(client.get("services/crstests/node2", mapOf(
             "node_id" to nodeId,
-            "fields" to "id|parent_id|order|name|description|results_visible_to_students|type|my_permissions|stats|grade_node_details|task_node_details"
+            "fields" to "id|parent_id|order|name|description|results_visible_to_students|type|my_permissions|stats|grade_node_details[grade_type]|task_node_details[points_min|points_max|points_precision]"
         )))
         val stats = try {
-            JSONObject(client.get("services/crstests/node_stats", mapOf("node_id" to nodeId)))
+            JSONTokener(client.get("services/crstests/node_stats", mapOf("node_id" to nodeId))).nextValue()
         } catch (e: UsosClient.ApiException) {
             if (e.authorization || e.retryable || e.status == 401) throw e
             null
@@ -507,12 +514,12 @@ object ToolServiceData {
         check(AccountRole.lecturer(state)) { "Lecturer account required" }
         require(ID_PATTERN.matches(listId)) { "Invalid list_id" }
         val meta = JSONObject(client.get("services/attendance/attendance_list", mapOf(
-            "id" to listId,
+            "list_id" to listId,
             "fields" to "id|course_unit|group_number|date|mode"
         )))
         val entries = JSONArray(client.get("services/attendance/attendance", mapOf(
             "list_id" to listId,
-            "fields" to "student|attendance_mode|comment"
+            "fields" to "student[id|first_name|last_name|student_number]|attendance_mode|comment"
         )))
         return LecturerServices.safeAttendanceEntries(meta, entries)
     }
@@ -564,7 +571,7 @@ object ToolServiceData {
 
     @JvmStatic
     fun fetchRegistrationRounds(client: UsosClient, registrationId: String): JSONArray {
-        require(ID_PATTERN.matches(registrationId)) { "Invalid registration_id" }
+        require(isValidUsosId(registrationId)) { "Invalid registration_id" }
         val rows = JSONArray(client.get("services/registrations/course_registration_rounds", mapOf(
             "registration_id" to registrationId,
             "fields" to "id|name|status|registration_mode|start_date|end_date"
@@ -639,10 +646,11 @@ object ToolServiceData {
     }
 
     @JvmStatic
-    fun searchCourses(client: UsosClient, query: String): JSONObject {
+    @JvmOverloads
+    fun searchCourses(client: UsosClient, query: String, language: String = ApiLanguage.current()): JSONObject {
         val clean = query.trim()
         require(clean.length in 2..80) { "Search query must be 2..80 characters" }
-        val lang = if (ApiLanguage.current() == "pl") "pl" else "en"
+        val lang = if (ApiLanguage.normalize(language) == "pl") "pl" else "en"
         val raw = JSONObject(client.get("services/courses/search", mapOf(
             "lang" to lang,
             "name" to clean,
@@ -757,7 +765,7 @@ object ToolServiceData {
 
     @JvmStatic
     fun fetchBuildingRooms(client: UsosClient, buildingId: String): JSONArray {
-        require(ID_PATTERN.matches(buildingId)) { "Invalid building_id" }
+        require(isValidUsosId(buildingId)) { "Invalid building_id" }
         val building = JSONObject(client.get("services/geo/building2", mapOf(
             "building_id" to buildingId, "fields" to "id|rooms[id|number|type|capacity]"
         )))
@@ -854,21 +862,23 @@ object ToolServiceData {
     }
 
     @JvmStatic
-    fun fetchGuidePage(client: UsosClient, pageId: String): JSONObject {
+    @JvmOverloads
+    fun fetchGuidePage(client: UsosClient, pageId: String, language: String = ApiLanguage.current()): JSONObject {
         require(ID_PATTERN.matches(pageId)) { "Invalid page_id" }
-        val lang = if (ApiLanguage.current() == "pl") "pl" else "en"
+        val normalized = ApiLanguage.normalize(language)
+        val lang = if (normalized == "pl") "pl" else "en"
         val raw = JSONObject(client.get("services/guide/page", mapOf(
             "page_id" to pageId,
             "lang" to lang,
             "fields" to "id|title|entries[id|title|content]"
         )))
-        return LecturerServices.safeGuidePage(raw)
+        return LecturerServices.safeGuidePage(raw, normalized)
     }
 
     @JvmStatic
     fun fetchCourseEdition(client: UsosClient, courseId: String, termId: String): JSONObject {
-        require(ID_PATTERN.matches(courseId)) { "Invalid course_id" }
-        require(ID_PATTERN.matches(termId)) { "Invalid term_id" }
+        require(isValidUsosId(courseId)) { "Invalid course_id" }
+        require(isValidUsosId(termId)) { "Invalid term_id" }
         val raw = JSONObject(client.get("services/courses/course_edition", mapOf(
             "course_id" to courseId,
             "term_id" to termId,

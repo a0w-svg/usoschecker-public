@@ -21,9 +21,19 @@ import pl.vistula.checker.ui.Language
 
 class QuickStatusWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (appWidgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, appWidgetId)
+        val pending = goAsync()
+        val app = context.applicationContext
+        val ids = appWidgetIds.copyOf()
+        val work = Runnable {
+            try {
+                for (appWidgetId in ids) {
+                    updateWidget(app, appWidgetManager, appWidgetId)
+                }
+            } finally {
+                pending?.finish()
+            }
         }
+        if (pending != null) WIDGET_IO.execute(work) else work.run()
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -35,6 +45,7 @@ class QuickStatusWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH: String = "pl.vistula.checker.widget.REFRESH_QUICK_STATUS"
+        private val WIDGET_IO = java.util.concurrent.Executors.newSingleThreadExecutor()
 
         @JvmStatic
         fun updateAll(context: Context) {
@@ -96,18 +107,28 @@ class QuickStatusWidget : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_status_refresh, refreshPi)
 
-            var state: JSONObject = try {
+            val widgetLocale: Locale = Language.currentLocale(context)
+            val textContext = Language.localizedContext(context)
+            var storageError = false
+            val state: JSONObject = try {
                 Repository(context).read()
-            } catch (e: Exception) {
+            } catch (_: pl.vistula.checker.VaultUnreadableException) {
+                storageError = true
+                JSONObject()
+            } catch (_: Exception) {
+                storageError = true
                 JSONObject()
             }
-            val demo = state.optString("token").isEmpty()
-            if (demo) {
-                try {
-                    state = Demo.state(false)
-                } catch (e: Exception) {
-                    pl.vistula.checker.Diagnostics.swallowed("QuickStatusWidget", e)
-                }
+            val token = state.optString("token")
+            if (storageError || token.isEmpty()) {
+                views.setTextViewText(R.id.widget_status_name, textContext.getString(R.string.widget_status_brand))
+                views.setTextViewText(R.id.widget_status_album, textContext.getString(if (storageError) R.string.widget_storage_error else R.string.widget_connect_prompt))
+                views.setTextViewText(R.id.widget_status_grade_value, "—")
+                views.setTextViewText(R.id.widget_status_grade_sub, "")
+                views.setTextViewText(R.id.widget_status_payment_value, "—")
+                views.setTextViewText(R.id.widget_status_payment_sub, "")
+                manager.updateAppWidget(appWidgetId, views)
+                return
             }
             val raw = state.optJSONObject("snapshot")
             var snapshot: Snapshot? = null
@@ -119,55 +140,55 @@ class QuickStatusWidget : AppWidgetProvider() {
                 }
             }
 
+            val demo = token == "demo"
             val user = state.optString("user", if (demo) "Jan Kowalski" else "Student USOS")
             views.setTextViewText(R.id.widget_status_name, user)
             val album = state.optString("studentNumber", if (demo) "34589" else "")
             val program = state.optString("programme", state.optString("program", if (demo) "Finanse i Rachunkowość" else ""))
             views.setTextViewText(
                 R.id.widget_status_album,
-                (if (album.isNotEmpty()) "Nr albumu: $album" else "") +
+                (if (album.isNotEmpty()) textContext.getString(R.string.cards_student_number, album) else "") +
                     (if (program.isNotEmpty()) (if (album.isNotEmpty()) " · " else "") + program else "")
             )
 
             // Grade calculation
-            val widgetLocale: Locale = Language.currentLocale(context)
             if (snapshot != null && snapshot.records.isNotEmpty()) {
                 val summary = GradeSummary.of(snapshot.records.values)
                 if (!summary.ectsAverage.isNaN()) {
                     views.setTextViewText(R.id.widget_status_grade_value, String.format(widgetLocale, "%.2f", summary.ectsAverage))
                     val sub = if (summary.ectsAverage >= 4.50) {
-                        context.getString(R.string.widget_grade_sub_stipend, summary.totalEcts)
+                        textContext.getString(R.string.widget_grade_sub_stipend, summary.totalEcts)
                     } else {
-                        context.getString(R.string.widget_grade_sub_weighted, summary.totalEcts)
+                        textContext.getString(R.string.widget_grade_sub_weighted, summary.totalEcts)
                     }
                     views.setTextViewText(R.id.widget_status_grade_sub, sub)
                 } else if (!summary.average.isNaN()) {
                     views.setTextViewText(R.id.widget_status_grade_value, String.format(widgetLocale, "%.2f", summary.average))
-                    views.setTextViewText(R.id.widget_status_grade_sub, context.getString(R.string.widget_grade_sub_simple))
+                    views.setTextViewText(R.id.widget_status_grade_sub, textContext.getString(R.string.widget_grade_sub_simple))
                 } else {
                     views.setTextViewText(R.id.widget_status_grade_value, "—")
-                    views.setTextViewText(R.id.widget_status_grade_sub, context.getString(R.string.widget_grade_sub_none))
+                    views.setTextViewText(R.id.widget_status_grade_sub, textContext.getString(R.string.widget_grade_sub_none))
                 }
             } else {
                 views.setTextViewText(R.id.widget_status_grade_value, "—")
-                views.setTextViewText(R.id.widget_status_grade_sub, context.getString(R.string.widget_grade_sub_none))
+                views.setTextViewText(R.id.widget_status_grade_sub, textContext.getString(R.string.widget_grade_sub_none))
             }
 
             // Payments
-            val p = snapshot?.payments
+            val payEntry = state.optJSONObject("studentServices")?.optJSONObject("payments") ?: org.json.JSONObject()
+            val p = pl.vistula.checker.PaymentSource(state, payEntry, widgetLocale.language).payments ?: snapshot?.payments
             if (p != null) {
-                val unpaid = p.totalUnpaidAmount()
                 views.setTextViewText(R.id.widget_status_payment_value, if (p.scopeMissing || p.hasUnknownSettlement()) "—" else pl.vistula.checker.core.PaymentAmounts.unpaid(p, widgetLocale.language))
                 when {
-                    p.scopeMissing -> views.setTextViewText(R.id.widget_status_payment_sub, context.getString(R.string.widget_payment_unavailable))
-                    p.hasOverdue() -> views.setTextViewText(R.id.widget_status_payment_sub, context.getString(R.string.widget_payment_overdue))
-                    p.hasUnknownSettlement() -> views.setTextViewText(R.id.widget_status_payment_sub, context.getString(R.string.payment_status_unknown))
-                    unpaid == 0.0 -> views.setTextViewText(R.id.widget_status_payment_sub, context.getString(R.string.widget_payment_none))
-                    else -> views.setTextViewText(R.id.widget_status_payment_sub, context.getString(R.string.widget_payment_to_pay))
+                    p.scopeMissing -> views.setTextViewText(R.id.widget_status_payment_sub, textContext.getString(R.string.widget_payment_unavailable))
+                    p.hasOverdue() -> views.setTextViewText(R.id.widget_status_payment_sub, textContext.getString(R.string.widget_payment_overdue))
+                    p.hasUnknownSettlement() -> views.setTextViewText(R.id.widget_status_payment_sub, textContext.getString(R.string.payment_status_unknown))
+                    !p.hasUnpaid() -> views.setTextViewText(R.id.widget_status_payment_sub, textContext.getString(R.string.widget_payment_none))
+                    else -> views.setTextViewText(R.id.widget_status_payment_sub, textContext.getString(R.string.widget_payment_to_pay))
                 }
             } else {
                 views.setTextViewText(R.id.widget_status_payment_value, "—")
-                views.setTextViewText(R.id.widget_status_payment_sub, context.getString(R.string.widget_payment_unavailable))
+                views.setTextViewText(R.id.widget_status_payment_sub, textContext.getString(R.string.widget_payment_unavailable))
             }
 
             manager.updateAppWidget(appWidgetId, views)

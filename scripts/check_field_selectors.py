@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "app/src/main/assets/api"
 SOURCES = [ROOT / "shared/src/jvmCommonMain/kotlin", ROOT / "app/src/main/java", ROOT / "shared/src/desktopMain/kotlin"]
 METHOD = re.compile(r'"(services/(?:[a-z0-9_]+/)+[a-z0-9_]+)"')
-FIELDS = re.compile(r'"fields"\s+to\s+"([^"$]*)"')
+FIELDS = re.compile(r'"fields"\s+to\s+"([^"$]*)"(?:\s*\+\s*"([^"$]*)")*')
+FIELDS_CONCAT_PART = re.compile(r'"([^"$]*)"')
 CONST_FIELDS = re.compile(r'"fields"\s+to\s+([A-Za-z_][A-Za-z0-9_.]*)')
 STRING_CONST = re.compile(r'(?:const\s+)?val\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*=\s*"([^"$]*)"')
 
@@ -84,16 +85,51 @@ def top_level(selector):
     return [name for name in names if name]
 
 
-def declared(method):
+def spec_for(method):
     path = API / (method.replace("/", "__") + ".json")
     if not path.exists():
         return None
-    fields = {field["name"] for field in json.loads(path.read_text(encoding="utf-8")).get("result_fields") or []}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def declared(method):
+    spec = spec_for(method)
+    if spec is None:
+        return None
+    fields = {field["name"] for field in spec.get("result_fields") or []}
     if method in NESTED_SELECTOR:
         return set()
     if not fields and method in ELEMENT_METHOD:
         return declared(ELEMENT_METHOD[method]) or set()
     return fields
+
+
+def secondary_fields(method):
+    spec = spec_for(method)
+    if spec is None:
+        return set()
+    result_fields = spec.get("result_fields") or []
+    if not result_fields and method in ELEMENT_METHOD:
+        return secondary_fields(ELEMENT_METHOD[method])
+    return {field["name"] for field in result_fields if field.get("is_secondary")}
+
+
+def fields_argument(method):
+    spec = spec_for(method)
+    if spec is None:
+        return None
+    for arg in spec.get("arguments") or []:
+        if arg.get("name") == "fields":
+            return arg
+    return None
+
+
+def primary_only_selector(method):
+    arg = fields_argument(method)
+    if not arg:
+        return False
+    desc = (arg.get("description") or "").lower()
+    return "<b>primary</b>" in desc or "only primary" in desc
 
 
 def calls():
@@ -110,7 +146,10 @@ def calls():
                     if following:
                         window = window[:following.start()]
                     match = FIELDS.search(window)
-                    selector = match.group(1) if match else None
+                    if match:
+                        selector = "".join(FIELDS_CONCAT_PART.findall(match.group(0)[match.group(0).find(" to ") + 4:]))
+                    else:
+                        selector = None
                     if selector is None:
                         named = CONST_FIELDS.search(window)
                         if named:
@@ -126,13 +165,22 @@ def main():
         fields = declared(method)
         if fields is None:
             problems.append(f"{file}:{line}: {method} is not in the bundled catalog")
+        elif fields_argument(method) is None:
+            problems.append(f"{file}:{line}: {method} does not accept a fields argument")
         elif not fields:
             unchecked.add(method)
         else:
             checked += 1
-            unknown = [name for name in top_level(selector) if name not in fields]
+            selected = top_level(selector)
+            unknown = [name for name in selected if name not in fields]
             if unknown:
                 problems.append(f"{file}:{line}: {method} has no field {', '.join(unknown)}")
+            elif primary_only_selector(method):
+                disallowed = [name for name in selected if name in secondary_fields(method)]
+                if disallowed:
+                    problems.append(f"{file}:{line}: {method} only allows primary fields, not {', '.join(disallowed)}")
+                elif verbose:
+                    print(f"ok {file}:{line} {method}")
             elif verbose:
                 print(f"ok {file}:{line} {method}")
     for problem in problems:

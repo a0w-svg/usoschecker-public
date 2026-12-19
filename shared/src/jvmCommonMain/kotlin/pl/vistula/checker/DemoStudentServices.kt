@@ -871,12 +871,14 @@ object DemoStudentServices {
     )
 
     @JvmStatic
-    fun demoCourseEdition(courseId: String, termId: String): JSONObject = JSONObject()
-        .put("course_id", courseId.ifEmpty { "INF-201" })
-        .put("term_id", termId.ifEmpty { "2026Z" })
+    fun demoCourseEdition(courseId: String, termId: String): JSONObject = pl.vistula.checker.core.LecturerServices.safeCourseEdition(
+        JSONObject()
+            .put("course_id", courseId.ifEmpty { "INF-201" })
+            .put("term_id", termId.ifEmpty { "2026Z" })
+            .put("coordinators", JSONArray().put(JSONObject().put("id", "staff-1").put("first_name", "Anna").put("last_name", "Kowalska")))
+            .put("lecturers", JSONArray().put(JSONObject().put("id", "staff-1").put("first_name", "Anna").put("last_name", "Kowalska")))
+    )
         .put("course_name", JSONObject().put("pl", "Programowanie obiektowe").put("en", "Object-Oriented Programming"))
         .put("term_name", JSONObject().put("pl", "Semestr zimowy 2026/2027").put("en", "Winter semester 2026/2027"))
-        .put("coordinators", JSONArray().put(JSONObject().put("id", "staff-1").put("first_name", "Anna").put("last_name", "Kowalska")))
-        .put("lecturers", JSONArray().put(JSONObject().put("id", "staff-1").put("first_name", "Anna").put("last_name", "Kowalska")))
 
 }

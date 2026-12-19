@@ -137,8 +137,8 @@ class NotificationHelper private constructor() {
                     .setContentIntent(pending)
                     .setAutoCancel(true)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .addAction(R.drawable.ic_nav_grades, "Zobacz oceny", pending)
-                    .addAction(R.drawable.ic_nav_history, "Historia zmian", pendingHistory)
+                    .addAction(R.drawable.ic_nav_grades, textContext.getString(R.string.notification_action_grades), pending)
+                    .addAction(R.drawable.ic_nav_history, textContext.getString(R.string.notification_action_history), pendingHistory)
 
                 if (gradeChanges.size == 1) {
                     val single = gradeChanges[0]
@@ -152,8 +152,8 @@ class NotificationHelper private constructor() {
                     builder.setStyle(
                         NotificationCompat.BigTextStyle().bigText(
                             text +
-                                (if (formattedDate.isNotEmpty()) "\nData wpisania: $formattedDate" else "") +
-                                (if (single.sourceTime.isEmpty() || single.sourceTime == dateText) "" else "\nCzas w USOS: ${single.sourceTime}")
+                                (if (formattedDate.isNotEmpty()) "\n" + textContext.getString(R.string.notification_grade_entered, formattedDate) else "") +
+                                (if (single.sourceTime.isEmpty() || single.sourceTime == dateText) "" else "\n" + textContext.getString(R.string.notification_usos_time, single.sourceTime))
                         )
                     )
                 } else {

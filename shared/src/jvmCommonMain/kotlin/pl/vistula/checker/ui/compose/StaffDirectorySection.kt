@@ -190,32 +190,30 @@ internal fun StaffDirectorySection(
             }
         }
         staffSchedule?.let { (teacherName, lessons) ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("Plan 7-dniowy: ", "7-day schedule: ", "7-денний розклад: ") + teacherName, style = MaterialTheme.typography.titleMedium)
-                        OutlinedButton(onClick = { staffSchedule = null; staffProfile = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
-                    }
-                    val office = StudentServices.localized(staffProfile?.opt("office_hours"), language)
-                    val room = staffProfile?.optString("room").orEmpty()
-                    if (room.isNotBlank()) Text(tr("Pokój: ", "Office: ", "Кабінет: ") + room)
-                    if (office.isNotBlank()) Text(office)
-                    if (lessons.length() == 0) {
-                        Text(tr("Brak zaplanowanych zajęć w najbliższych 7 dniach.", "No classes scheduled in the next 7 days.", "Немає занять у найближчі 7 днів."))
-                    } else {
-                        for (i in 0 until lessons.length()) {
-                            val l = lessons.getJSONObject(i)
-                            val title = StudentServices.localized(l.opt("name"), language)
-                            val roomNum = l.optString("room_number")
-                            val classType = StudentServices.localized(l.opt("classtype_name"), language)
-                            val head = listOf(title, classType.takeIf { it.isNotBlank() && !title.contains(it, ignoreCase = true) }.orEmpty())
-                                .filter { it.isNotEmpty() }.joinToString(" · ")
-                            Text("$head · ${LecturerServices.lessonSpan(l.optString("start_time"), l.optString("end_time"), language)}" + (if (roomNum.isNotEmpty()) " ($roomNum)" else ""))
-                        }
+            VistulaCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        tr("Plan 7-dniowy: ", "7-day schedule: ", "7-денний розклад: ") + teacherName,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    OutlinedButton(onClick = { staffSchedule = null; staffProfile = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+                }
+                val office = StudentServices.localized(staffProfile?.opt("office_hours"), language)
+                val room = staffProfile?.optString("room").orEmpty()
+                if (room.isNotBlank()) Text(tr("Pokój: ", "Office: ", "Кабінет: ") + room)
+                if (office.isNotBlank()) Text(office)
+                if (lessons.length() == 0) {
+                    Text(tr("Brak zaplanowanych zajęć w najbliższych 7 dniach.", "No classes scheduled in the next 7 days.", "Немає занять у найближчі 7 днів."))
+                } else {
+                    for (i in 0 until lessons.length()) {
+                        val l = lessons.getJSONObject(i)
+                        val title = StudentServices.localized(l.opt("name"), language)
+                        val roomNum = l.optString("room_number")
+                        val classType = StudentServices.localized(l.opt("classtype_name"), language)
+                        val head = listOf(title, classType.takeIf { it.isNotBlank() && !title.contains(it, ignoreCase = true) }.orEmpty())
+                            .filter { it.isNotEmpty() }.joinToString(" · ")
+                        Text("$head · ${LecturerServices.lessonSpan(l.optString("start_time"), l.optString("end_time"), language)}" + (if (roomNum.isNotEmpty()) " ($roomNum)" else ""))
                     }
                 }
             }

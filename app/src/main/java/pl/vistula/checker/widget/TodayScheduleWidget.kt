@@ -27,9 +27,19 @@ import pl.vistula.checker.ui.Language
 
 class TodayScheduleWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (appWidgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, appWidgetId)
+        val pending = goAsync()
+        val app = context.applicationContext
+        val ids = appWidgetIds.copyOf()
+        val work = Runnable {
+            try {
+                for (appWidgetId in ids) {
+                    updateWidget(app, appWidgetManager, appWidgetId)
+                }
+            } finally {
+                pending?.finish()
+            }
         }
+        if (pending != null) WIDGET_IO.execute(work) else work.run()
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -41,6 +51,7 @@ class TodayScheduleWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH: String = "pl.vistula.checker.widget.REFRESH_TODAY_SCHEDULE"
+        private val WIDGET_IO = java.util.concurrent.Executors.newSingleThreadExecutor()
 
         @JvmStatic
         fun updateAll(context: Context) {
@@ -78,19 +89,26 @@ class TodayScheduleWidget : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_refresh_button, refreshPi)
 
-            // Read snapshot
-            var state: JSONObject = try {
+            val textContext = Language.localizedContext(context)
+            var storageError = false
+            val state: JSONObject = try {
                 Repository(context).read()
-            } catch (e: Exception) {
+            } catch (_: pl.vistula.checker.VaultUnreadableException) {
+                storageError = true
+                JSONObject()
+            } catch (_: Exception) {
+                storageError = true
                 JSONObject()
             }
-            val demo = state.optString("token").isEmpty()
-            if (demo) {
-                try {
-                    state = Demo.state(false)
-                } catch (e: Exception) {
-                    pl.vistula.checker.Diagnostics.swallowed("TodayScheduleWidget", e)
-                }
+            val token = state.optString("token")
+            val demo = token == "demo"
+            if (storageError || token.isEmpty()) {
+                views.setTextViewText(R.id.widget_lesson_time, "—")
+                views.setTextViewText(R.id.widget_lesson_title, textContext.getString(if (storageError) R.string.widget_storage_error else R.string.widget_connect_prompt))
+                views.setTextViewText(R.id.widget_lesson_room, "")
+                views.setTextViewText(R.id.widget_lesson_extra, "")
+                manager.updateAppWidget(appWidgetId, views)
+                return
             }
             val raw = state.optJSONObject("snapshot")
             var snapshot: Snapshot? = null
@@ -121,7 +139,7 @@ class TodayScheduleWidget : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_term_text, snapshot.terms.values.iterator().next().name)
                 }
             } else {
-                views.setTextViewText(R.id.widget_term_text, context.getString(R.string.app_full_university_name))
+                views.setTextViewText(R.id.widget_term_text, textContext.getString(R.string.app_full_university_name))
             }
 
             if (snapshot == null || snapshot.records.isEmpty()) {
@@ -129,7 +147,7 @@ class TodayScheduleWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_empty_text, View.VISIBLE)
                 views.setTextViewText(
                     R.id.widget_empty_text,
-                    if (demo) context.getString(R.string.widget_empty_demo) else context.getString(R.string.widget_empty_connect)
+                    if (demo) textContext.getString(R.string.widget_empty_demo) else textContext.getString(R.string.widget_empty_connect)
                 )
                 manager.updateAppWidget(appWidgetId, views)
                 return
@@ -184,16 +202,16 @@ class TodayScheduleWidget : AppWidgetProvider() {
                     val dayStr = highlight.start.toLocalDate()
                         .format(DateTimeFormatter.ofPattern("EEE, d.MM", widgetLocale))
                         .uppercase(widgetLocale)
-                    views.setTextViewText(R.id.widget_lesson_status, context.getString(R.string.widget_status_next, dayStr))
+                    views.setTextViewText(R.id.widget_lesson_status, textContext.getString(R.string.widget_status_next, dayStr))
                 } else {
                     views.setTextViewText(
                         R.id.widget_lesson_status,
                         if (isCurrent) {
-                            context.getString(R.string.widget_status_ongoing)
+                            textContext.getString(R.string.widget_status_ongoing)
                         } else if (highlight.start.toInstant().isAfter(now)) {
-                            context.getString(R.string.widget_status_upcoming_today)
+                            textContext.getString(R.string.widget_status_upcoming_today)
                         } else {
-                            context.getString(R.string.widget_status_ended_today)
+                            textContext.getString(R.string.widget_status_ended_today)
                         }
                     )
                 }
@@ -206,7 +224,7 @@ class TodayScheduleWidget : AppWidgetProvider() {
 
                 val room = highlight.record.optMeta("room")
                 val building = highlight.record.optMeta("building")
-                var location = (if (room.isNotEmpty()) "Sala $room" else "") +
+                var location = (if (room.isNotEmpty()) textContext.getString(R.string.lesson_room_label, room) else "") +
                     (if (building.isNotEmpty()) (if (room.isNotEmpty()) " · " else "") + building else "")
                 if (location.isEmpty()) location = "Vistula"
                 views.setTextViewText(R.id.widget_lesson_room, location)
@@ -215,18 +233,18 @@ class TodayScheduleWidget : AppWidgetProvider() {
                 if (isFutureUpcoming) {
                     views.setTextViewText(
                         R.id.widget_lesson_extra,
-                        lecturers.ifEmpty { context.getString(R.string.widget_extra_day_off) }
+                        lecturers.ifEmpty { textContext.getString(R.string.widget_extra_day_off) }
                     )
                 } else {
                     views.setTextViewText(
                         R.id.widget_lesson_extra,
-                        lecturers.ifEmpty { context.getString(R.string.widget_extra_today_classes, todayLessons.size) }
+                        lecturers.ifEmpty { textContext.getString(R.string.widget_extra_today_classes, todayLessons.size) }
                     )
                 }
             } else {
                 views.setViewVisibility(R.id.widget_lesson_card, View.GONE)
                 views.setViewVisibility(R.id.widget_empty_text, View.VISIBLE)
-                views.setTextViewText(R.id.widget_empty_text, context.getString(R.string.widget_empty_no_more))
+                views.setTextViewText(R.id.widget_empty_text, textContext.getString(R.string.widget_empty_no_more))
             }
 
             manager.updateAppWidget(appWidgetId, views)

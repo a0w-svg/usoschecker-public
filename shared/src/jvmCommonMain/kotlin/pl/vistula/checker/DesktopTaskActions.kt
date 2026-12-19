@@ -22,10 +22,10 @@ object DesktopTaskActions {
     fun toggle(source: JSONArray?, target: JSONObject): JSONArray {
         val rows = JSONArray(source?.toString() ?: "[]")
         for (i in 0 until rows.length()) {
-            val row = rows.getJSONObject(i)
+            val row = rows.optJSONObject(i) ?: continue
             if (!same(row, target)) continue
             if (row.optString("id").isEmpty()) row.put("id", UUID.randomUUID().toString())
-            val nextDone = !target.optBoolean("done")
+            val nextDone = !row.optBoolean("done")
             row.put("done", nextDone)
             row.put("progress", if (nextDone) 100 else 0)
             return rows
@@ -37,7 +37,7 @@ object DesktopTaskActions {
         val result = JSONArray()
         var removed = false
         if (source != null) for (i in 0 until source.length()) {
-            val row = source.getJSONObject(i)
+            val row = source.optJSONObject(i) ?: continue
             if (!removed && same(row, target)) removed = true else result.put(JSONObject(row.toString()))
         }
         return result

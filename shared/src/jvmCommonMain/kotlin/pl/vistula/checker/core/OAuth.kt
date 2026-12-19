@@ -24,10 +24,10 @@ object OAuth {
 
     @JvmStatic
     fun query(params: Map<String, String>): String {
-        val pairs = ArrayList<String>(params.size)
-        params.forEach { (k, v) -> pairs.add("${encode(k)}=${encode(v)}") }
-        pairs.sort()
-        return pairs.joinToString("&")
+        val pairs = ArrayList<Pair<String, String>>(params.size)
+        params.forEach { (k, v) -> pairs.add(encode(k) to encode(v)) }
+        pairs.sortWith(compareBy<Pair<String, String>>({ it.first }, { it.second }))
+        return pairs.joinToString("&") { "${it.first}=${it.second}" }
     }
 
     @JvmStatic

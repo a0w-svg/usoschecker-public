@@ -96,14 +96,15 @@ class PaymentInfo @JvmOverloads constructor(
 
         fun isUnpaid(): Boolean = !isPaid() && !isCancelled() && !isSettlementUnknown()
 
-        fun isOverdue(): Boolean {
+        @JvmOverloads
+        fun isOverdue(today: LocalDate = LocalDate.now(LessonTime.ZONE)): Boolean {
             if (!isUnpaid()) return false
             if ("overdue".equals(status, ignoreCase = true) || "przeterminowana".equals(status, ignoreCase = true) ||
                 "po terminie".equals(status, ignoreCase = true) || "прострочено".equals(status, ignoreCase = true)) return true
             if (deadline.isNotEmpty()) {
                 try {
                     val d = if (deadline.length > 10) deadline.substring(0, 10) else deadline
-                    return LocalDate.parse(d).isBefore(LocalDate.now())
+                    return LocalDate.parse(d).isBefore(today)
                 } catch (ignored: Exception) {
                 }
             }
@@ -122,6 +123,19 @@ class PaymentInfo @JvmOverloads constructor(
                 )
             }
         }
+    }
+
+    fun hasUnpaid(): Boolean = installments.any { it.isUnpaid() && it.amount > 0 }
+
+    fun unpaidByCurrency(): Map<String, Double> {
+        val totals = LinkedHashMap<String, Double>()
+        for (inst in installments) {
+            if (inst.isUnpaid() && inst.amount > 0) {
+                val cur = inst.currency.trim().uppercase()
+                totals[cur] = (totals[cur] ?: 0.0) + inst.amount
+            }
+        }
+        return totals
     }
 
     fun totalUnpaidAmount(): Double {

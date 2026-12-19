@@ -21,7 +21,7 @@ class UsosClientTest {
         val calls = AtomicInteger()
         val state = credentials().put("staffStatus", 2).put("studentStatusCode", 0).put("scopes", "offline_access")
         val client = UsosClient(state, {}) { address ->
-            assertTrue(address, address.contains("/tt/user?"))
+            assertTrue(address, address.contains("/tt/staff?"))
             calls.incrementAndGet()
             Connection().apply { body = "[]" }
         }
@@ -760,6 +760,49 @@ class UsosClientTest {
         val res = client.finish(state, " 1234 5678 \n")
         assertEquals("accTok", res["oauth_token"])
         assertTrue(captured[0].contains("oauth_verifier=12345678"))
+    }
+
+    @Test
+    fun finishDoesNotRetryOnSocketTimeout() {
+        var calls = 0
+        val client = UsosClient(credentials(), {}) {
+            calls++
+            throw java.net.SocketTimeoutException("simulated timeout")
+        }.withRetryPause {}
+        val state = JSONObject().put("requestToken", "reqT").put("requestSecret", "reqS")
+        assertThrows(java.net.SocketTimeoutException::class.java) { client.finish(state, "1234") }
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun termsRequestOmitsFieldsAndLecturerOnlyUsesStaffTimetable() {
+        val requested = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val studentState = credentials()
+        val studentClient = UsosClient(studentState, {}) { address ->
+            requested.add(address)
+            val c = snapshotConnection(address)
+            if (address.contains("services/courses/user?")) {
+                c.body = """{"course_editions":{"2026Z":[{"course_id":"C1","course_name":{"pl":"Math"}}]}}"""
+            }
+            c
+        }
+        studentClient.snapshot()
+        val termsCall = synchronized(requested) { requested.firstOrNull { it.contains("services/terms/terms?") } }
+        assertNotNull(termsCall)
+        assertFalse("terms/terms must not send fields=: $termsCall", termsCall!!.contains("fields="))
+
+        val lecturerUrls = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val lecturerOnlyState = JSONObject()
+            .put("key", "k").put("secret", "s")
+            .put("token", "t").put("tokenSecret", "ts")
+            .put("staffStatus", 2).put("studentStatusCode", 0)
+            .put("scopes", "offline_access")
+        UsosClient(lecturerOnlyState, {}) { address ->
+            lecturerUrls.add(address)
+            Connection().apply { body = if (address.contains("services/tt/")) "[]" else "{}" }
+        }.snapshot()
+        assertTrue(lecturerUrls.any { it.contains("services/tt/staff?") })
+        assertFalse(lecturerUrls.any { it.contains("services/tt/user?") })
     }
     @Test
     fun parallelAndSequentialSyncsProduceTheSameSnapshot() {

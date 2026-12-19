@@ -100,8 +100,11 @@ object TaskTools {
     @Throws(JSONException::class)
     fun sorted(source: JSONArray?, order: String?): List<JSONObject> {
         val rows = ArrayList<JSONObject>()
-        if (source != null) for (i in 0 until source.length()) rows.add(source.getJSONObject(i))
-        val byDue = Comparator.comparing<JSONObject, String> { it.optString("due") }
+        if (source != null) for (i in 0 until source.length()) source.optJSONObject(i)?.let(rows::add)
+        val byDue = Comparator.comparing<JSONObject, LocalDate?>(
+            { dueDate(it) },
+            Comparator.nullsLast(Comparator.naturalOrder())
+        )
         val byPriority = Comparator.comparingInt<JSONObject> { priority(it) }.reversed()
         val byTitle = Comparator.comparing<JSONObject, String> { it.optString("title").lowercase(Locale.ROOT) }
         val selected = when (order) {
@@ -117,7 +120,7 @@ object TaskTools {
     @Throws(JSONException::class)
     fun restore(source: JSONArray?, deleted: JSONObject): JSONArray {
         val result = if (source == null) JSONArray() else JSONArray(source.toString())
-        for (i in 0 until result.length()) if (result.getJSONObject(i).optString("id") == deleted.getString("id")) return result
+        for (i in 0 until result.length()) if (result.optJSONObject(i)?.optString("id") == deleted.getString("id")) return result
         if (result.length() >= 200) throw IllegalStateException("Limit 200 zadań. Usuń inny wpis, aby przywrócić zadanie.")
         result.put(JSONObject(deleted.toString()))
         return result

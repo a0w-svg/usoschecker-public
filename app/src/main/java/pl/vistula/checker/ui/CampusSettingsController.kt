@@ -42,7 +42,8 @@ object CampusSettingsController {
             }.setNegativeButton(R.string.btn_cancel, null).show()
     }
 
-    fun campusInformation(activity: MainActivity, content: LinearLayout, state: JSONObject) {
+    @JvmOverloads
+    fun campusInformation(activity: MainActivity, content: LinearLayout, state: JSONObject, hasBuiltInGuide: Boolean = false) {
         val selected = CampusAffiliation.selected(state)
         if (selected.isEmpty()) {
             UiHelper.empty(activity, content, activity.getString(R.string.campus_unknown), activity.getString(R.string.campus_automatic_hint))
@@ -80,12 +81,14 @@ object CampusSettingsController {
                     }))
                 }
             }
-            if (!hasContacts) UiHelper.note(activity, content, activity.getString(R.string.campus_contacts_unavailable), Tone.MUTED)
-            content.addView(UiHelper.actionRow(activity, activity.getString(R.string.campus_student_portal), {
-                UiHelper.browser(activity, "https://usosweb.vistula.edu.pl/")
-            }))
-            CampusAffiliation.website(selected)?.let { website ->
-                content.addView(UiHelper.button(activity, activity.getString(R.string.campus_official_site), { UiHelper.browser(activity, website) }, true))
+            if (!hasContacts && !hasBuiltInGuide) UiHelper.note(activity, content, activity.getString(R.string.campus_contacts_unavailable), Tone.MUTED)
+            if (!hasBuiltInGuide) {
+                content.addView(UiHelper.actionRow(activity, activity.getString(R.string.campus_student_portal), {
+                    UiHelper.browser(activity, "https://usosweb.vistula.edu.pl/")
+                }))
+                CampusAffiliation.website(selected)?.let { website ->
+                    content.addView(UiHelper.button(activity, activity.getString(R.string.campus_official_site), { UiHelper.browser(activity, website) }, true))
+                }
             }
         }
         if (activity.connected() && !activity.isDemo()) content.addView(UiHelper.button(activity,

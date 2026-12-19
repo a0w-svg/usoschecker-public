@@ -41,5 +41,15 @@ class ApiFailureTest {
             assertFalse(failure.code.contains("secret"))
         }
         assertTrue(ApiFailure(400, "{\"code\":\"invalid_token\"}", null, 1000).authorization)
+        assertTrue(ApiFailure(401, "oauth_problem=token_revoked", null, 1000).authorization)
+        assertFalse(ApiFailure(401, "oauth_problem=token_revoked", null, 1000).retryable)
+    }
+
+    @Test
+    fun retryDelayIsCappedToSixHours() {
+        val sixHoursMs = java.util.concurrent.TimeUnit.HOURS.toMillis(6)
+        val now = 1_700_000_000_000L
+        assertEquals(now + sixHoursMs, ApiFailure(429, "{}", "86400", now).retryAt)
+        assertEquals(now + sixHoursMs, ApiFailure(503, "{}", "Wed, 31 Dec 2036 23:59:59 GMT", now).retryAt)
     }
 }

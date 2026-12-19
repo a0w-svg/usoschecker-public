@@ -53,7 +53,7 @@ class SettingsPages(private val activity: MainActivity, private val content: Lin
         }
 
         activity.rememberAccountPage(selected.key)
-        content.removeAllViews()
+        UiHelper.clearPreservingBanner(content)
         val back = UiHelper.actionRow(activity, activity.getString(R.string.settings_back)) {
             activity.openAccountPage(null)
         } as MaterialButton

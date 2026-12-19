@@ -132,6 +132,7 @@ internal fun StudentDashboard(
                     Text(
                         text = eta,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = t.accent
@@ -250,7 +251,7 @@ internal fun StudentDashboard(
                 val exam = exams.optJSONObject(i) ?: continue
                 val due = runCatching { LocalDate.parse(exam.optString("registration_end").take(10)) }.getOrNull() ?: continue
                 if (due.isBefore(today)) continue
-                val course = ApiLanguage.text(exam.opt("course_name")).ifEmpty { exam.optString("code") }
+                val course = ApiLanguage.text(exam.opt("course_name"), language).ifEmpty { exam.optString("code") }
                 if (course.isNotEmpty()) {
                     all.add(DashDeadline(tr("Zapisy: $course", "Exam signup: $course", "Запис на іспит: $course"), due, "exams"))
                 }
@@ -291,7 +292,9 @@ internal fun StudentDashboard(
     val conflicts = remember(snapshot) {
         snapshot?.let { ScheduleConflictDetector.findConflicts(it.records.values) } ?: emptyList()
     }
-    val payments = snapshot?.payments
+    val payments = remember(state, snapshot, language) {
+        ToolReadModels.payments(state, snapshot, language)
+    }
 
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 0.dp else 16.dp)
@@ -335,7 +338,8 @@ internal fun StudentDashboard(
                             } else {
                                 val days = ChronoUnit.DAYS.between(today, due).toInt()
                                 val span = when {
-                                    days < 0 -> tr("${-days} dni temu", "${-days}d overdue", "${-days} дн. тому")
+                                    days == -1 -> tr("1 dzień temu", "1d overdue", "1 дн. тому")
+                                    days < -1 -> tr("${-days} dni temu", "${-days}d overdue", "${-days} дн. тому")
                                     days == 0 -> tr("Dzisiaj", "Today", "Сьогодні")
                                     days == 1 -> tr("Jutro", "Tomorrow", "Завтра")
                                     else -> tr("Za $days dni", "In $days days", "Через $days дн.")
@@ -384,8 +388,8 @@ internal fun StudentDashboard(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                         .clickable(role = Role.Button) { onOpenScheduleDate(conflictDate) },
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    border = BorderStroke(1.dp, t.line)
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
@@ -396,12 +400,12 @@ internal fun StudentDashboard(
                             ),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = t.text
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                         Text(
                             text = firstConflict.description(),
                             fontSize = 13.sp,
-                            color = t.muted
+                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                         )
                     }
                 }

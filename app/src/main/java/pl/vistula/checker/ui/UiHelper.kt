@@ -86,7 +86,7 @@ class UiHelper private constructor() {
             }
             if (!isDark(context)) return color
             // Keep status colors distinguishable and legible on dark cards.
-            val surface = Color.rgb(24, 24, 24)
+            val surface = context.getColor(R.color.app_card)
             for (i in 0..20) {
                 val candidate = ColorUtils.blendARGB(color, Color.WHITE, i / 20f)
                 if (ColorUtils.calculateContrast(candidate, surface) >= 4.5) return candidate
@@ -580,7 +580,7 @@ class UiHelper private constructor() {
                     .setShowTitle(true)
                     .setDefaultColorSchemeParams(
                         CustomTabColorSchemeParams.Builder()
-                            .setToolbarColor(GREEN)
+                            .setToolbarColor(context.getColor(R.color.app_card))
                             .build()
                     )
                     .build()
@@ -591,6 +591,14 @@ class UiHelper private constructor() {
                 } catch (_: Exception) {
                     Toast.makeText(context, R.string.toast_cant_open_browser, Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+
+        @JvmStatic
+        fun clearPreservingBanner(container: LinearLayout) {
+            for (i in container.childCount - 1 downTo 0) {
+                val child = container.getChildAt(i)
+                if (child.tag != "demo_banner") container.removeViewAt(i)
             }
         }
 

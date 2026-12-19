@@ -151,6 +151,7 @@ fun VistulaApp(
     onOpenUrl: (String) -> Unit = {},
     onExportText: (filename: String, mimeType: String, content: String) -> Boolean = { _, _, _ -> false },
     onExportBytes: (String, ByteArray) -> Boolean = { _, _ -> false },
+    loadAsset: ((String) -> String?)? = null,
     externalTabTrigger: VistulaTab? = null,
     externalSyncTrigger: Int = 0,
     externalDemoTrigger: Int = 0,
@@ -171,7 +172,7 @@ fun VistulaApp(
     var homeScheduleDate by remember { mutableStateOf<LocalDate?>(null) }
     var themeMode by remember {
         mutableStateOf(
-            preferences.getString("ui_theme_mode", preferences.getString("theme", "dark"))
+            preferences.getString("ui_theme_mode", preferences.getString("theme", "system"))
         )
     }
     var language by remember {
@@ -206,6 +207,17 @@ fun VistulaApp(
                 state = withContext(Dispatchers.IO) { demoWorkspace.repository.read(language) }
             } else state = loaded
             vaultUnreadable = false
+            if (activeRepository === repository) {
+                val connected = loaded.optString("token").isNotEmpty() && loaded.optString("token") != "demo"
+                val periodicEnabled = connected && loaded.optBoolean("enabled", false)
+                val snap = if (connected) parseSnapshot(loaded, language) else null
+                withContext(Dispatchers.IO) {
+                    syncScheduler?.schedulePeriodicSync(periodicEnabled)
+                    val remindersEnabled = preferences.getBoolean("class_reminders_enabled", true)
+                    val leadMinutes = preferences.getLong("class_reminders_lead", 15L).toInt()
+                    syncScheduler?.scheduleNextReminder(snap, connected && remindersEnabled, leadMinutes)
+                }
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             if (activeRepository === repository && e is pl.vistula.checker.VaultUnreadableException) vaultUnreadable = true
@@ -375,6 +387,7 @@ fun VistulaApp(
                                     onEnableDemo = toggleDemo,
                                     onOpenUrl = openUrl,
                                     onExportBytes = onExportBytes,
+                                    loadAsset = loadAsset,
                                     onExportText = onExportText,
                                     onReloadState = reloadState,
                                     onStatusMessage = setStatus,
@@ -500,6 +513,7 @@ private fun TabContent(
     onEnableDemo: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onExportBytes: (String, ByteArray) -> Boolean,
+    loadAsset: ((String) -> String?)? = null,
     onExportText: (String, String, String) -> Boolean,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
@@ -572,7 +586,8 @@ private fun TabContent(
             onReloadState = onReloadState,
             onStatusMessage = onStatusMessage,
             runAsync = runAsync,
-            onExportBytes = onExportBytes
+            onExportBytes = onExportBytes,
+            loadAsset = loadAsset
         )
     }
 }
@@ -754,7 +769,7 @@ internal fun NewsListCard(
                             .padding(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(article.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(pl.vistula.checker.core.StudentExtras.plainTextIfHtml(article.title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         val meta = listOfNotNull(
                             article.author.takeIf { it.isNotEmpty() },
                             article.publicationDate.takeIf { it.isNotEmpty() }
@@ -762,7 +777,7 @@ internal fun NewsListCard(
                         if (meta.isNotEmpty()) {
                             Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
-                        val body = article.headline.ifEmpty { article.content }
+                        val body = pl.vistula.checker.core.StudentExtras.plainTextIfHtml(article.headline.ifEmpty { article.content })
                         if (body.isNotEmpty()) {
                             Text(
                                 text = body,
@@ -996,7 +1011,7 @@ fun DayTimelineCompose(
 
     val outlineColor = MaterialTheme.colorScheme.outlineVariant
     val breakColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
-    val nowColor = Color(0xFFC03131)
+    val nowColor = MaterialTheme.colorScheme.error
     val isToday = day == LocalDate.now(LessonTime.ZONE)
     val nowTime = LocalTime.now(LessonTime.ZONE)
     val nowMinutes = nowTime.hour * 60 + nowTime.minute
@@ -1114,7 +1129,7 @@ fun DayTimelineCompose(
                             )
                             if (blockHeight >= 40.dp) {
                                 Text(
-                                    text = if (room.isNotEmpty()) "$timeRange · Sala $room" else timeRange,
+                                    text = if (room.isNotEmpty()) "$timeRange · ${toolText(strings.languageCode, "Sala $room", "Room $room", "Аудиторія $room")}" else timeRange,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (lt.tentative()) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
                                     maxLines = 1,
@@ -1259,10 +1274,19 @@ fun GradesScreen(
         if (showOptions) Tray {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val avg = if (!summary.ectsAverage.isNaN()) summary.ectsAverage else summary.average
-                Text(if (!avg.isNaN()) String.format(Locale.US, "GPA: %.2f", avg) else "GPA: —", fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (!avg.isNaN()) String.format(Locale.forLanguageTag(strings.languageCode), "GPA: %.2f", avg) else "GPA: —",
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("all" to strings.filterAllGrades, "numeric" to strings.filterNumeric,
-                        "labs" to strings.filterLabs, "exercises" to strings.filterExercises, "retakes" to strings.filterRetakes
+                    listOf(
+                        "all" to strings.filterAllGrades,
+                        "numeric" to strings.filterNumeric,
+                        "other" to toolText(strings.languageCode, "Inne", "Other", "Інші"),
+                        "labs" to strings.filterLabs,
+                        "exercises" to strings.filterExercises,
+                        "retakes" to strings.filterRetakes
                     ).forEach { (id, label) -> FilterChip(selected = filterMode == id, onClick = { filterMode = id }, label = { Text(label) }) }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1317,14 +1341,17 @@ fun GradesScreen(
 
         if (showOptions && snapshot?.serviceErrors?.containsKey("crstests") == true) {
             val missingScope = snapshot.serviceErrors["crstests"] == "crstests"
-            Text(if (missingScope) toolText(strings.languageCode,
+            val msg = if (missingScope) toolText(strings.languageCode,
                 "Aby pobrać sprawdziany, dodaj zgodę crstests i połącz konto ponownie.",
                 "To load course tests, grant the crstests permission and reconnect your account.",
                 "Щоб завантажити тести, надайте дозвіл crstests і повторно підключіть обліковий запис.")
             else toolText(strings.languageCode,
                 "Nie udało się w całości pobrać sprawdzianów. Spróbuj ponownie później.",
                 "Course tests could not be loaded completely. Try again later.",
-                "Не вдалося повністю завантажити тести. Спробуйте пізніше."), color = MaterialTheme.colorScheme.error)
+                "Не вдалося повністю завантажити тести. Спробуйте пізніше.")
+            VistulaCard {
+                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
         }
         if (showOptions && crstests.isNotEmpty()) {
             Card(
@@ -1474,10 +1501,13 @@ fun HistoryScreen(state: JSONObject, strings: UiStrings = UiStrings.PL) {
     var searchQuery by remember { mutableStateOf("") }
     var expandedIndex by remember { mutableStateOf(-1) }
     val grades = remember(all) { all.count { it.kind == "ocena" } }
+    val timetableCount = remember(all) { all.count { it.kind == "plan" } }
+    val platonCount = remember(all) { all.count { it.kind == "platon" } }
     val picked = remember(all, filter, searchQuery) {
         val byKind = when (filter) {
             "grades" -> all.filter { it.kind == "ocena" }
-            "timetable" -> all.filter { it.kind != "ocena" }
+            "timetable" -> all.filter { it.kind == "plan" }
+            "platon" -> all.filter { it.kind == "platon" }
             else -> all
         }
         if (searchQuery.isBlank()) byKind
@@ -1499,11 +1529,12 @@ fun HistoryScreen(state: JSONObject, strings: UiStrings = UiStrings.PL) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         PillSegment(
-            listOf(
-                "all" to tr("Wszystkie", "All", "Усі"),
-                "grades" to tr("Oceny", "Grades", "Оцінки") + " $grades",
-                "timetable" to tr("Plan", "Timetable", "Розклад") + " ${all.size - grades}"
-            ),
+            buildList {
+                add("all" to tr("Wszystkie", "All", "Усі"))
+                add("grades" to tr("Oceny", "Grades", "Оцінки") + " $grades")
+                add("timetable" to tr("Plan", "Timetable", "Розклад") + " $timetableCount")
+                if (platonCount > 0) add("platon" to "Platon $platonCount")
+            },
             filter, { filter = it; expandedIndex = -1 }
         )
         if (all.isNotEmpty()) {
@@ -1584,7 +1615,8 @@ fun MoreScreen(
     runAsync: (() -> Unit) -> Unit,
     initialSection: String = "",
     onNavigateTab: (VistulaTab) -> Unit = {},
-    onExportBytes: (String, ByteArray) -> Boolean = { _, _ -> false }
+    onExportBytes: (String, ByteArray) -> Boolean = { _, _ -> false },
+    loadAsset: ((String) -> String?)? = null
 ) {
     val t = VistulaDesign.tokens
     val tr = Translator(language)
@@ -1651,12 +1683,17 @@ fun MoreScreen(
                     Tray {
                         items.forEachIndexed { i, (id, itemTitle, sub) ->
                             if (i > 0) TrayDivider()
-                            ItemRow(itemTitle, sub, onClick = {
-                                when (id) {
-                                    "history" -> onNavigateTab(VistulaTab.HISTORY)
-                                    else -> activeSection = id
-                                }
-                            })
+                            ItemRow(
+                                itemTitle,
+                                sub,
+                                onClick = {
+                                    when (id) {
+                                        "history" -> onNavigateTab(VistulaTab.HISTORY)
+                                        else -> activeSection = id
+                                    }
+                                },
+                                end = { Text("›", fontSize = 18.sp, color = t.quiet) }
+                            )
                         }
                     }
                 }
@@ -1670,7 +1707,7 @@ fun MoreScreen(
 
         when (activeSection) {
             "" -> Unit
-            "campus" -> CampusSection(state, repository, language, onOpenUrl, onReloadState, onStatusMessage, runAsync)
+            "campus" -> CampusSection(state, repository, language, onOpenUrl, onReloadState, onStatusMessage, runAsync, showTitle = false)
             "teaching", "lecturerGroups", "lecturerTests", "lecturerMeetings", "lecturerAttendance", "lecturerReports" -> LecturerWorkspaceSection(state, repository, preferences, language, activeSection, onOpenUrl, onReloadState, onStatusMessage, runAsync)
             "staffDirectory" -> StaffDirectorySection(state, repository, language, onReloadState, onStatusMessage, runAsync)
             "registrations", "exams", "theses", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications" -> AcademicExtrasSection(state, repository, language, activeSection, onReloadState, onStatusMessage, runAsync, onOpenUrl)
@@ -1686,9 +1723,11 @@ fun MoreScreen(
                 onOpenUrl = onOpenUrl,
                 onReloadState = onReloadState,
                 onStatusMessage = onStatusMessage,
-                runAsync = runAsync
+                runAsync = runAsync,
+                syncScheduler = syncScheduler,
+                showTitle = false
             )
-            "gpa" -> GpaSimulatorSection(snapshot, language)
+            "gpa" -> GpaSimulatorSection(snapshot, language, showTitle = false)
             "catalog" -> ApiCatalogSection(
                 state = state,
                 repository = repository,
@@ -1698,9 +1737,10 @@ fun MoreScreen(
                 onExportBytes = onExportBytes,
                 onReloadState = onReloadState,
                 onStatusMessage = onStatusMessage,
-                runAsync = runAsync
+                runAsync = runAsync,
+                loadAsset = loadAsset
             )
-            "tasks" -> TasksSection(state, repository, language, onReloadState, runAsync)
+            "tasks" -> TasksSection(state, repository, language, onReloadState, runAsync, showTitle = false)
             "news" -> NewsListCard(
                 news = ToolReadModels.news(state, snapshot, language).take(25),
                 strings = strings,
@@ -1718,7 +1758,8 @@ fun MoreScreen(
                 snapshot = snapshot,
                 preferences = preferences,
                 strings = strings,
-                onStatusMessage = onStatusMessage
+                onStatusMessage = onStatusMessage,
+                showTitle = false
             )
             "services", "cards", "documents", "payments" -> PaymentsAndServicesSection(
                 state = state,
@@ -1729,7 +1770,8 @@ fun MoreScreen(
                 onReloadState = onReloadState,
                 onStatusMessage = onStatusMessage,
                 runAsync = runAsync,
-                section = activeSection
+                section = activeSection,
+                showTitle = false
             )
         }
     }

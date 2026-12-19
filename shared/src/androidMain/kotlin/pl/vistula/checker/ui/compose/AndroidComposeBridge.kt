@@ -13,15 +13,34 @@ import pl.vistula.checker.Vault
 
 object AndroidComposeBridge {
     @JvmStatic
+    @JvmOverloads
     fun createComposeView(
         context: Context,
         notifier: ChangeNotifier? = null,
-        syncScheduler: SyncScheduler? = null
+        syncScheduler: SyncScheduler? = null,
+        languageProvider: () -> String = { "pl" }
     ): View {
-        val repository = SharedRepository(Vault(context.applicationContext))
+        val appContext = context.applicationContext
+        val attendancePrefs = appContext.getSharedPreferences("attendance_tracker", Context.MODE_PRIVATE)
         val preferences = AndroidKeyValueStore(
-            context.applicationContext.getSharedPreferences("vistula_ui_prefs", Context.MODE_PRIVATE)
+            appContext.getSharedPreferences("student_tools", Context.MODE_PRIVATE)
         )
+        val repository = SharedRepository(
+            vault = Vault(appContext),
+            languageProvider = java.util.function.Supplier { languageProvider() },
+            onClearAttendance = Runnable {
+                attendancePrefs.edit().clear().apply()
+                preferences.putString("attendance_data", "{}")
+            },
+            changeNotifier = notifier ?: ChangeNotifier {}
+        )
+        val assetLoader: (String) -> String? = { path ->
+            try {
+                appContext.assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } catch (_: Exception) {
+                null
+            }
+        }
         return ComposeView(context).apply {
             setContent {
                 VistulaApp(
@@ -29,6 +48,7 @@ object AndroidComposeBridge {
                     preferences = preferences,
                     notifier = notifier,
                     syncScheduler = syncScheduler,
+                    loadAsset = assetLoader,
                     onOpenUrl = { url ->
                         try {
                             require(pl.vistula.checker.core.WebLinks.isWebUrl(url))

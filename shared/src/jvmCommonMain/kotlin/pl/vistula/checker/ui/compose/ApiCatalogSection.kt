@@ -79,15 +79,15 @@ private fun loadCatalogAsset(relativePath: String): String? {
     return null
 }
 
-private fun loadCatalogIndex(): JSONArray? = try {
-    loadCatalogAsset("api/index.json")?.let(::JSONArray)
+private fun loadCatalogIndex(loadAsset: (String) -> String?): JSONArray? = try {
+    loadAsset("api/index.json")?.let(::JSONArray)
 } catch (_: Exception) {
     null
 }
 
-private fun loadMethodMetadata(methodName: String): JSONObject? = try {
+private fun loadMethodMetadata(methodName: String, loadAsset: (String) -> String?): JSONObject? = try {
     val safeName = methodName.replace("/", "__")
-    loadCatalogAsset("api/$safeName.json")?.let(::JSONObject)
+    loadAsset("api/$safeName.json")?.let(::JSONObject)
 } catch (_: Exception) {
     null
 }
@@ -123,10 +123,12 @@ internal fun ApiCatalogSection(
     onExportBytes: (String, ByteArray) -> Boolean,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
-    runAsync: (() -> Unit) -> Unit
+    runAsync: (() -> Unit) -> Unit,
+    loadAsset: ((String) -> String?)? = null
 ) {
     val tr = { pl: String, en: String, uk: String -> trCat(language, pl, en, uk) }
-    val catalog = remember { loadCatalogIndex() }
+    val assetLoader = loadAsset ?: ::loadCatalogAsset
+    val catalog = remember(assetLoader) { loadCatalogIndex(assetLoader) }
     if (catalog == null) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -190,19 +192,27 @@ internal fun ApiCatalogSection(
             onExportBytes = onExportBytes,
             onReloadState = onReloadState,
             onStatusMessage = onStatusMessage,
-            runAsync = runAsync
+            runAsync = runAsync,
+            loadAsset = assetLoader
         )
         return
     }
 
     val methods = remember(catalog, readsOnly) { if (readsOnly) ApiReadMethods.filter(catalog) else catalog }
-    val modules = remember(methods) { ApiCatalog.modules(methods) }
-    val matched = remember(methods, state, selectedModule, searchQuery, favoritesOnly, favorites) {
-        buildList {
+    val visibleMethods = remember(methods, state) {
+        JSONArray().apply {
             for (i in 0 until methods.length()) {
                 val entry = methods.optJSONObject(i) ?: continue
+                if (ApiCatalog.visibleForAccount(entry.optString("name"), state)) put(entry)
+            }
+        }
+    }
+    val modules = remember(visibleMethods) { ApiCatalog.modules(visibleMethods) }
+    val matched = remember(visibleMethods, selectedModule, searchQuery, favoritesOnly, favorites) {
+        buildList {
+            for (i in 0 until visibleMethods.length()) {
+                val entry = visibleMethods.optJSONObject(i) ?: continue
                 val name = entry.optString("name")
-                if (!ApiCatalog.visibleForAccount(name, state)) continue
                 if (favoritesOnly && !favorites.contains(name)) continue
                 if (!ApiCatalog.matches(entry, selectedModule, searchQuery)) continue
                 add(entry)
@@ -213,9 +223,9 @@ internal fun ApiCatalogSection(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             tr(
-                "Moduły: ${modules.size} · metody w katalogu: ${methods.length()}",
-                "Modules: ${modules.size} · methods in catalog: ${methods.length()}",
-                "Модулі: ${modules.size} · методів у каталозі: ${methods.length()}"
+                "Moduły: ${modules.size} · metody w katalogu: ${visibleMethods.length()}",
+                "Modules: ${modules.size} · methods in catalog: ${visibleMethods.length()}",
+                "Модулі: ${modules.size} · методів у каталозі: ${visibleMethods.length()}"
             ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -328,11 +338,12 @@ private fun ApiMethodDetailView(
     onExportBytes: (String, ByteArray) -> Boolean,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
-    runAsync: (() -> Unit) -> Unit
+    runAsync: (() -> Unit) -> Unit,
+    loadAsset: (String) -> String?
 ) {
     val tr = { pl: String, en: String, uk: String -> trCat(language, pl, en, uk) }
     val clipboard = LocalClipboardManager.current
-    val metadata = remember(methodName) { loadMethodMetadata(methodName) }
+    val metadata = remember(methodName, loadAsset) { loadMethodMetadata(methodName, loadAsset) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -377,8 +388,8 @@ private fun ApiMethodDetailView(
     var transport by remember(methodName) {
         mutableStateOf(if (methodName == "services/blobbox/put" || methodName == "services/blobbox/put_unsigned") "POST" else "GET")
     }
-    var showConfirm by remember { mutableStateOf(false) }
-    var sending by remember { mutableStateOf(false) }
+    var showConfirm by remember(methodName) { mutableStateOf(false) }
+    var sending by remember(methodName) { mutableStateOf(false) }
     var telemetry by remember(methodName) { mutableStateOf("") }
     var responseText by remember(methodName) { mutableStateOf("") }
     var responseMime by remember(methodName) { mutableStateOf("application/json") }
@@ -581,7 +592,6 @@ private fun ApiMethodDetailView(
             confirmButton = {
                 Button(onClick = {
                     showConfirm = false
-                    sending = true
                     responseError = ""
                     payload = null
                     rawJson = false
@@ -591,6 +601,7 @@ private fun ApiMethodDetailView(
                     val values = LinkedHashMap<String, String>()
                     paramInputs.forEach { (k, v) -> if (v.trim().isNotEmpty()) values[k] = v }
                     runAsync {
+                        sending = true
                         try {
                             val expected = repository.read()
                             val changed = tr("Konto zmieniło się. Otwórz metodę ponownie.", "Account changed. Reopen the method.", "Обліковий запис змінився. Відкрийте метод знову.")

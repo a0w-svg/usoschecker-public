@@ -106,7 +106,7 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                             } else runAsync {
                                 val creds = repository.read()
                                 check(SharedRepository.sameAccount(state, creds))
-                                val detail = ToolServiceData.fetchGuidePage(UsosClient(creds), pgId)
+                                val detail = ToolServiceData.fetchGuidePage(UsosClient(creds), pgId, language)
                                 check(SharedRepository.sameAccount(creds, repository.read()))
                                 selectedGuidePage = pgTitle to detail
                             }
@@ -268,7 +268,7 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                     val result = if (creds.optString("token") == "demo") {
                         DemoStudentServices.demoCourseSearch(q)
                     } else {
-                        ToolServiceData.searchCourses(UsosClient(creds), q)
+                        ToolServiceData.searchCourses(UsosClient(creds), q, language)
                     }
                     check(SharedRepository.sameAccount(creds, repository.read()))
                     courseSearchResults = result
@@ -354,30 +354,25 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
     }
     roomScheduleResult?.let { roomObj ->
         val lessons = roomObj.optJSONArray("lessons") ?: JSONArray()
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        tr("Sala ", "Room ", "Аудиторія ") + roomObj.optString("number").ifEmpty { roomObj.optString("id") },
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    OutlinedButton(onClick = { roomScheduleResult = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
-                }
-                if (lessons.length() == 0) {
-                    Text(tr("Brak zaplanowanych zajęć w tej sali w najbliższych 7 dniach.", "No classes in this room in the next 7 days.", "Немає занять у цій аудиторії в найближчі 7 днів."))
-                } else {
-                    for (i in 0 until lessons.length()) {
-                        val l = lessons.getJSONObject(i)
-                        val title = StudentServices.localized(l.opt("name"), language)
-                        val classType = StudentServices.localized(l.opt("classtype_name"), language)
-                        val head = listOf(title, classType.takeIf { it.isNotBlank() && !title.contains(it, ignoreCase = true) }.orEmpty())
-                            .filter { it.isNotEmpty() }.joinToString(" · ")
-                        Text("$head · ${LecturerServices.lessonSpan(l.optString("start_time"), l.optString("end_time"), language)}")
-                    }
+        VistulaCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tr("Sala ", "Room ", "Аудиторія ") + roomObj.optString("number").ifEmpty { roomObj.optString("id") },
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                OutlinedButton(onClick = { roomScheduleResult = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+            }
+            if (lessons.length() == 0) {
+                Text(tr("Brak zaplanowanych zajęć w tej sali w najbliższych 7 dniach.", "No classes in this room in the next 7 days.", "Немає занять у цій аудиторії в найближчі 7 днів."))
+            } else {
+                for (i in 0 until lessons.length()) {
+                    val l = lessons.getJSONObject(i)
+                    val title = StudentServices.localized(l.opt("name"), language)
+                    val classType = StudentServices.localized(l.opt("classtype_name"), language)
+                    val head = listOf(title, classType.takeIf { it.isNotBlank() && !title.contains(it, ignoreCase = true) }.orEmpty())
+                        .filter { it.isNotEmpty() }.joinToString(" · ")
+                    Text("$head · ${LecturerServices.lessonSpan(l.optString("start_time"), l.optString("end_time"), language)}")
                 }
             }
         }

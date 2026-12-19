@@ -33,7 +33,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -74,9 +77,12 @@ fun AccountSection(
     onOpenUrl: (String) -> Unit,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
-    runAsync: (() -> Unit) -> Unit
+    runAsync: (() -> Unit) -> Unit,
+    syncScheduler: pl.vistula.checker.SyncScheduler? = null,
+    showTitle: Boolean = true
 ) {
     fun t(pl: String, en: String, uk: String) = toolText(language, pl, en, uk)
+    val uiScope = rememberCoroutineScope()
     val demo = state.optString("token") == "demo"
     val connected = state.optString("token").isNotEmpty() && !demo
     val pendingToken = state.optString("requestToken")
@@ -116,7 +122,7 @@ fun AccountSection(
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(t("Konto USOS i wygląd", "USOS account and appearance", "Обліковий запис USOS і вигляд"), style = MaterialTheme.typography.titleLarge)
+            if (showTitle) Text(t("Konto USOS i wygląd", "USOS account and appearance", "Обліковий запис USOS і вигляд"), style = MaterialTheme.typography.titleLarge)
             when {
                 demo -> {
                     Text(t("Demo nie zmienia zapisanego konta ani jego danych.", "Demo leaves your saved account and its data intact.", "Демо зберігає ваш обліковий запис і його дані без змін."))
@@ -169,7 +175,11 @@ fun AccountSection(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.material3.Switch(checked = state.optBoolean("enabled"), onCheckedChange = { enabled ->
-                            runAsync { repository.update(editSession) { it.put("enabled", enabled) }; onReloadState() }
+                            runAsync {
+                                repository.update(editSession) { it.put("enabled", enabled) }
+                                syncScheduler?.schedulePeriodicSync(enabled)
+                                onReloadState()
+                            }
                         })
                         Text(t("Odświeżanie w tle", "Background refresh", "Фонове оновлення"))
                     }
@@ -203,7 +213,7 @@ fun AccountSection(
                                     return@runAsync
                                 }
                                 // Kept in the fields so a failed sign-in start does not need a second registration.
-                                keyInput = keys.key; secretInput = keys.secret
+                                uiScope.launch(Dispatchers.Main.immediate) { keyInput = keys.key; secretInput = keys.secret }
                                 beginLogin(keys.key, keys.secret, scopes)
                             }
                         }) { Text(t("Pobierz klucz automatycznie", "Get the key automatically", "Отримати ключ автоматично")) }
@@ -338,7 +348,7 @@ fun AccountSection(
                             runAsync {
                                 try {
                                     repository.finish(pin)
-                                    secretInput = ""; showSecret = false
+                                    uiScope.launch(Dispatchers.Main.immediate) { secretInput = ""; showSecret = false }
                                     repository.sync(true)
                                     onStatusMessage(t("Połączono i odświeżono konto.", "Account connected and refreshed.", "Обліковий запис підключено та оновлено."))
                                 } finally { onReloadState() }
@@ -385,7 +395,11 @@ fun AccountSection(
             val revokable = if (revokeKey) state.optString("key") to state.optString("secret") else null
             confirmDisconnect = false
             runAsync {
-                repository.disconnect(); secretInput = ""; pinInput = ""; onReloadState()
+                repository.disconnect()
+                syncScheduler?.schedulePeriodicSync(false)
+                syncScheduler?.scheduleNextReminder(null, false, 15)
+                uiScope.launch(Dispatchers.Main.immediate) { secretInput = ""; pinInput = "" }
+                onReloadState()
                 if (revokable != null) onStatusMessage(
                     try {
                         if (KeyRegistration.revoke(revokable.first, revokable.second))
@@ -408,7 +422,7 @@ fun AccountSection(
 }
 
 @Composable
-fun GpaSimulatorSection(snapshot: Snapshot?, language: String = "pl") {
+fun GpaSimulatorSection(snapshot: Snapshot?, language: String = "pl", showTitle: Boolean = true) {
     fun t(pl: String, en: String, uk: String) = toolText(language, pl, en, uk)
     val summary = remember(snapshot) {
         if (snapshot == null) GradeSummary.of(emptyList()) else GpaCalculator.calculate(snapshot.records.values)
@@ -425,7 +439,7 @@ fun GpaSimulatorSection(snapshot: Snapshot?, language: String = "pl") {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(t("Symulator GPA i stypendium", "GPA and scholarship simulator", "Симулятор GPA та стипендії"), style = MaterialTheme.typography.titleLarge)
+            if (showTitle) Text(t("Symulator GPA i stypendium", "GPA and scholarship simulator", "Симулятор GPA та стипендії"), style = MaterialTheme.typography.titleLarge)
             Text(
                 text = String.format(
                     Locale.forLanguageTag(language),
@@ -471,9 +485,11 @@ fun GpaSimulatorSection(snapshot: Snapshot?, language: String = "pl") {
 @Composable
 fun TasksSection(
     state: JSONObject, repository: SharedRepository, language: String,
-    onReloadState: () -> Unit, runAsync: (() -> Unit) -> Unit
+    onReloadState: () -> Unit, runAsync: (() -> Unit) -> Unit,
+    showTitle: Boolean = true
 ) {
     fun t(pl: String, en: String, uk: String) = toolText(language, pl, en, uk)
+    val uiScope = rememberCoroutineScope()
     var titleInput by remember { mutableStateOf("") }
     var courseInput by remember { mutableStateOf("") }
     var dueInput by remember { mutableStateOf(LocalDate.now(UsosClient.ZONE).plusDays(7).toString()) }
@@ -482,11 +498,13 @@ fun TasksSection(
     val dueValid = dueInput.isBlank() || runCatching { LocalDate.parse(dueInput) }.isSuccess
     val sorted = TaskTools.sorted(state.optJSONArray("tasks"), "due")
         .filter { TaskTools.matches(it, filter, "", LocalDate.now(UsosClient.ZONE)) }
-    val session = repository.editSession(state)
+    val session = remember(repository, state.optString("accountSession"), state.optString("token")) {
+        repository.editSession(state)
+    }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(t("Zadania i terminy", "Tasks and deadlines", "Завдання та терміни"), style = MaterialTheme.typography.titleLarge)
+            if (showTitle) Text(t("Zadania i terminy", "Tasks and deadlines", "Завдання та терміни"), style = MaterialTheme.typography.titleLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("open" to t("Do zrobienia", "To do", "До виконання"), "overdue" to t("Po terminie", "Overdue", "Прострочені"),
                     "done" to t("Ukończone", "Completed", "Виконані"), "all" to t("Wszystkie", "All", "Усі")).forEach { (id, label) ->
@@ -495,31 +513,42 @@ fun TasksSection(
             }
             OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, singleLine = true,
                 label = { Text(t("Nowe zadanie", "New task", "Нове завдання")) }, modifier = Modifier.fillMaxWidth(), isError = titleInput.length > 200)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = courseInput, onValueChange = { courseInput = it }, singleLine = true,
-                    label = { Text(t("Przedmiot", "Course", "Предмет")) }, modifier = Modifier.width(210.dp), isError = courseInput.length > 200)
+                    label = { Text(t("Przedmiot", "Course", "Предмет")) }, modifier = Modifier.weight(1f), isError = courseInput.length > 200)
                 OutlinedTextField(value = dueInput, onValueChange = { dueInput = it }, singleLine = true,
-                    label = { Text(t("Termin (YYYY-MM-DD)", "Due date (YYYY-MM-DD)", "Термін (YYYY-MM-DD)")) }, modifier = Modifier.width(210.dp), isError = !dueValid)
+                    label = { Text(t("Termin (YYYY-MM-DD)", "Due date (YYYY-MM-DD)", "Термін (YYYY-MM-DD)")) }, modifier = Modifier.weight(1f), isError = !dueValid)
             }
             Button(enabled = titleInput.isNotBlank() && titleInput.length <= 200 && courseInput.length <= 200 && dueValid, onClick = {
                 val title = titleInput; val course = courseInput; val due = dueInput
                 runAsync {
                     repository.update(session) { it.put("tasks", pl.vistula.checker.DesktopTaskActions.create(it.optJSONArray("tasks"), title, course, due)) }
-                    if (titleInput == title) titleInput = ""
+                    uiScope.launch(Dispatchers.Main.immediate) { if (titleInput == title) titleInput = "" }
                     onReloadState()
                 }
             }) { Text(t("Dodaj", "Add", "Додати")) }
             if (sorted.isEmpty()) Text(t("Brak zadań w wybranym widoku.", "No tasks in this view.", "У цьому перегляді немає завдань."))
             for (task in sorted) {
+                val isDone = task.optBoolean("done")
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(task.optString("title"), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        task.optString("title"),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            textDecoration = if (isDone) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None
+                        ),
+                        color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                    )
                     Text(listOf(task.optString("course"), task.optString("due")).filter { it.isNotBlank() }.joinToString(" · "))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { runAsync {
                             repository.update(session) { it.put("tasks", pl.vistula.checker.DesktopTaskActions.toggle(it.optJSONArray("tasks"), task)) }
                             onReloadState()
-                        } }) { Text(if (task.optBoolean("done")) t("Cofnij", "Reopen", "Поновити") else t("Gotowe", "Complete", "Виконано")) }
-                        OutlinedButton(onClick = { deleteTarget = task }) { Text(t("Usuń", "Delete", "Видалити")) }
+                        } }) { Text(if (isDone) t("Cofnij", "Reopen", "Поновити") else t("Gotowe", "Complete", "Виконано")) }
+                        OutlinedButton(
+                            onClick = { deleteTarget = task },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
+                        ) { Text(t("Usuń", "Delete", "Видалити")) }
                     }
                 }
             }
@@ -541,7 +570,8 @@ fun AttendanceSection(
     snapshot: Snapshot?,
     preferences: KeyValueStore,
     strings: UiStrings = UiStrings.PL,
-    onStatusMessage: (String) -> Unit = {}
+    onStatusMessage: (String) -> Unit = {},
+    showTitle: Boolean = true
 ) {
     var savedJson by remember(snapshot) {
         val raw = preferences.getString("attendance_data", "{}")
@@ -555,7 +585,7 @@ fun AttendanceSection(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("${strings.sectionAttendance} (limit: ${AttendanceTracker.LIMIT})", style = MaterialTheme.typography.titleLarge)
+            if (showTitle) Text("${strings.sectionAttendance} (limit: ${AttendanceTracker.LIMIT})", style = MaterialTheme.typography.titleLarge)
             val keys = savedJson.keys().asSequence().toList().sorted()
             if (keys.isEmpty()) {
                 Text(toolText(strings.languageCode, "Brak zajęć w planie do śledzenia obecności.", "No classes available for attendance tracking.", "Немає занять для відстеження відвідуваності."), style = MaterialTheme.typography.bodyMedium)
@@ -669,8 +699,11 @@ fun PaymentsAndServicesSection(
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
     runAsync: ((() -> Unit) -> Unit),
-    section: String = "services"
+    section: String = "services",
+    showTitle: Boolean = true
 ) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val uiScope = rememberCoroutineScope()
     fun t(pl: String, en: String, uk: String) = toolText(language, pl, en, uk)
     val live = state.optString("token").isNotEmpty() && state.optString("token") != "demo" && !state.optBoolean("authorizationError")
     val payments = ToolReadModels.payments(state, snapshot, language)
@@ -683,7 +716,7 @@ fun PaymentsAndServicesSection(
             check(SharedRepository.sameAccount(state, creds))
             val detail = ToolServiceData.fetchRemittanceDetail(UsosClient(creds), id)
             check(SharedRepository.sameAccount(creds, repository.read()))
-            remittanceDetail = detail
+            uiScope.launch(Dispatchers.Main.immediate) { remittanceDetail = detail }
         }
     }
     LaunchedEffect(section, state.optString("accountSession"), live) {
@@ -709,127 +742,159 @@ fun PaymentsAndServicesSection(
         }
         if (toFetch.isNotEmpty()) {
             runAsync {
-                for (sec in toFetch) runCatching { StudentServiceLoader.refresh(repository, sec) }
+                for (sec in toFetch) runCatching { StudentServiceLoader.refresh(repository, sec, language = language) }
                 onReloadState()
             }
         }
     }
 
     remittanceDetail?.let { rem ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(StudentServices.localized(rem.opt("description"), language).ifEmpty { t("Szczegóły wpłaty / zwrotu", "Remittance details", "Деталі платежу / повернення") }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { remittanceDetail = null }) { Text(t("Zamknij", "Close", "Закрити")) }
-                }
-                val cur = pl.vistula.checker.core.PaymentAmounts.currencyCode(rem.opt("currency"))
-                Text(pl.vistula.checker.core.PaymentAmounts.format(rem.opt("amount"), cur, language), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                val lines = mutableListOf<String>()
-                val d = StudentServices.text(rem, "date")
-                if (d.isNotEmpty()) lines.add(t("Data: ", "Date: ", "Дата: ") + d)
-                if (rem.has("is_settled") && !rem.isNull("is_settled")) {
-                    lines.add(if (rem.optBoolean("is_settled")) t("Rozliczona", "Settled", "Розраховано") else t("Nierozliczona", "Not settled", "Не розраховано"))
-                }
-                if (rem.has("remaining") && !rem.isNull("remaining")) {
-                    lines.add(t("Pozostało: ", "Remaining: ", "Залишилось: ") + pl.vistula.checker.core.PaymentAmounts.format(rem.opt("remaining"), cur, language))
-                }
-                val st = StudentServices.text(rem, "status")
-                if (st.isNotEmpty()) lines.add(t("Status: ", "Status: ", "Статус: ") + st)
-                val fac = StudentServices.localized(rem.opt("faculty_name"), language)
-                if (fac.isNotEmpty()) lines.add(t("Wydział: ", "Faculty: ", "Факультет: ") + fac)
-                lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        VistulaCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(StudentServices.localized(rem.opt("description"), language).ifEmpty { t("Szczegóły wpłaty / zwrotu", "Remittance details", "Деталі платежу / повернення") }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                OutlinedButton(onClick = { remittanceDetail = null }) { Text(t("Zamknij", "Close", "Закрити")) }
             }
+            val cur = pl.vistula.checker.core.PaymentAmounts.currencyCode(rem.opt("currency"))
+            Text(pl.vistula.checker.core.PaymentAmounts.format(rem.opt("amount"), cur, language), style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
+            val lines = mutableListOf<String>()
+            val d = StudentServices.text(rem, "date")
+            if (d.isNotEmpty()) lines.add(t("Data: ", "Date: ", "Дата: ") + d)
+            if (rem.has("is_settled") && !rem.isNull("is_settled")) {
+                lines.add(if (rem.optBoolean("is_settled")) t("Rozliczona", "Settled", "Розраховано") else t("Nierozliczona", "Not settled", "Не розраховано"))
+            }
+            if (rem.has("remaining") && !rem.isNull("remaining")) {
+                lines.add(t("Pozostało: ", "Remaining: ", "Залишилось: ") + pl.vistula.checker.core.PaymentAmounts.format(rem.opt("remaining"), cur, language))
+            }
+            val st = StudentServices.text(rem, "status")
+            if (st.isNotEmpty()) lines.add(t("Status: ", "Status: ", "Статус: ") + st)
+            val fac = StudentServices.localized(rem.opt("faculty_name"), language)
+            if (fac.isNotEmpty()) lines.add(t("Wydział: ", "Faculty: ", "Факультет: ") + fac)
+            lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 
     documentDetail?.let { doc ->
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(doc.name.ifEmpty { t("Dokument", "Document", "Документ") }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { documentDetail = null }) { Text(t("Zamknij", "Close", "Закрити")) }
-                }
-                if (doc.typeName.isNotEmpty()) Text(t("Typ: ", "Type: ", "Тип: ") + doc.typeName, style = MaterialTheme.typography.bodyMedium)
-                if (doc.status.isNotEmpty()) Text(t("Status: ", "Status: ", "Статус: ") + doc.status, style = MaterialTheme.typography.bodyMedium)
-                if (doc.published.isNotEmpty()) Text(t("Data wystawienia: ", "Published: ", "Дата видачі: ") + doc.published, style = MaterialTheme.typography.bodySmall)
-                if (doc.delivered.isNotEmpty()) Text(t("Data doręczenia: ", "Delivered: ", "Дата вручення: ") + doc.delivered, style = MaterialTheme.typography.bodySmall)
+        VistulaCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(doc.name.ifEmpty { t("Dokument", "Document", "Документ") }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                OutlinedButton(onClick = { documentDetail = null }) { Text(t("Zamknij", "Close", "Закрити")) }
             }
+            if (doc.typeName.isNotEmpty()) Text(t("Typ: ", "Type: ", "Тип: ") + doc.typeName, style = MaterialTheme.typography.bodyMedium)
+            if (doc.status.isNotEmpty()) Text(t("Status: ", "Status: ", "Статус: ") + doc.status, style = MaterialTheme.typography.bodyMedium)
+            if (doc.published.isNotEmpty()) Text(t("Data wystawienia: ", "Published: ", "Дата видачі: ") + doc.published, style = MaterialTheme.typography.bodySmall)
+            if (doc.delivered.isNotEmpty()) Text(t("Data doręczenia: ", "Delivered: ", "Дата вручення: ") + doc.delivered, style = MaterialTheme.typography.bodySmall)
         }
     }
 
-    if (section == "services" || section == "payments") Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(t("Płatności i subkonta USOS", "USOS payments and accounts", "Платежі та рахунки USOS"), style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = live && StudentServices.hasScope(state.optString("scopes"), "payments"), onClick = {
-                    runAsync { StudentServiceLoader.refresh(repository, "payments"); onReloadState() }
-                }) { Text(t("Odśwież płatności", "Refresh payments", "Оновити платежі")) }
-                OutlinedButton(enabled = live && StudentServices.hasScope(state.optString("scopes"), "payments"), onClick = {
-                    runAsync { StudentServiceLoader.refresh(repository, "remittances"); onReloadState() }
-                }) { Text(t("Odśwież historię wpłat", "Refresh history", "Оновити історію")) }
+    if (section == "services" || section == "payments") VistulaCard {
+        if (showTitle) Text(t("Płatności i subkonta USOS", "USOS payments and accounts", "Платежі та рахунки USOS"), style = MaterialTheme.typography.titleLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = live && StudentServices.hasScope(state.optString("scopes"), "payments"), onClick = {
+                runAsync { StudentServiceLoader.refresh(repository, "payments"); onReloadState() }
+            }) { Text(t("Odśwież płatności", "Refresh payments", "Оновити платежі")) }
+            OutlinedButton(enabled = live && StudentServices.hasScope(state.optString("scopes"), "payments"), onClick = {
+                runAsync { StudentServiceLoader.refresh(repository, "remittances"); onReloadState() }
+            }) { Text(t("Odśwież historię wpłat", "Refresh history", "Оновити історію")) }
+        }
+        val paymentEntry = state.optJSONObject("studentServices")?.optJSONObject("payments")
+        ServiceStatusBanner(paymentEntry, language, requiredScope = "payments", grantedScopes = state.optString("scopes"))
+        if (payments == null) {
+            Text(t("Brak danych o płatnościach. Zsynchronizuj konto.", "No payment data. Refresh your account.", "Немає даних про платежі. Оновіть обліковий запис."), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            if (payments.installments.isNotEmpty()) {
+                Text(
+                    text = t("Do zapłaty: ", "Total due: ", "До сплати: ") + pl.vistula.checker.core.PaymentAmounts.unpaid(payments, language),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = if (payments.hasOverdue()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                )
             }
-            val paymentError = state.optJSONObject("studentServices")?.optJSONObject("payments")
-            if (!paymentError?.optString("error").isNullOrEmpty()) Text(pl.vistula.checker.core.SyncProgress.cachedError(paymentError, language), color = MaterialTheme.colorScheme.error)
-            if (payments == null) {
-                Text(t("Brak danych o płatnościach. Zsynchronizuj konto.", "No payment data. Refresh your account.", "Немає даних про платежі. Оновіть обліковий запис."), style = MaterialTheme.typography.bodyMedium)
-            } else {
-                if (payments.statusNotice.isNotEmpty()) {
-                    Text(payments.statusNotice, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodyMedium)
-                }
-                payments.accounts.forEach { acc ->
-                    val formattedIban = acc.bankAccountNumber.replace(" ", "").chunked(4).joinToString(" ")
+            if (payments.statusNotice.isNotEmpty()) {
+                Text(payments.statusNotice, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodyMedium)
+            }
+            payments.accounts.forEach { acc ->
+                val formattedIban = pl.vistula.checker.core.PaymentAmounts.formatIban(acc.bankAccountNumber)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         "${acc.name}: $formattedIban · ${pl.vistula.checker.core.PaymentAmounts.format(acc.balance, acc.currency, language)}",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
-                }
-                if (payments.hasUnknownSettlement()) Text(t("Nie można ustalić rozliczenia wszystkich pozycji. Sprawdź saldo w USOSweb.", "Settlement is not known for every item. Check your balance in USOSweb.", "Статус оплати деяких позицій невідомий. Перевірте баланс у USOSweb."))
-                payments.installments.forEach { inst ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(inst.name, style = MaterialTheme.typography.titleMedium)
-                            val status = if (inst.isSettlementUnknown()) t("Rozliczenie nieznane", "Settlement unknown", "Статус оплати невідомий") else inst.status
-                            Text("${inst.deadline.ifEmpty { "—" }} · $status", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Text(pl.vistula.checker.core.PaymentAmounts.format(inst.amount, inst.currency, language), fontWeight = FontWeight.Bold)
+                    if (acc.bankAccountNumber.isNotBlank()) {
+                        TextButton(onClick = {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(acc.bankAccountNumber.replace(Regex("\\s+"), "")))
+                            onStatusMessage(t("Skopiowano numer konta", "Account number copied", "Номер рахунку скопійовано"))
+                        }) { Text(t("Kopiuj", "Copy", "Копіювати")) }
                     }
                 }
-                val remittancesEntry = state.optJSONObject("studentServices")?.optJSONObject("remittances")
-                val remittances = remittancesEntry?.optJSONObject("data")?.optJSONArray("items")
-                if (remittances != null && remittances.length() > 0) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(t("Historia wpłat i zwrotów", "Payment history and remittances", "Історія платежів та повернень"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    for (i in 0 until remittances.length()) {
-                        val rem = remittances.optJSONObject(i) ?: continue
-                        val remId = StudentServices.text(rem, "id")
-                        val cur = pl.vistula.checker.core.PaymentAmounts.currencyCode(rem.opt("currency"))
-                        val desc = StudentServices.localized(rem.opt("description"), language).ifEmpty { remId }
-                        val settledLabel = if (rem.has("is_settled") && !rem.isNull("is_settled")) {
-                            if (rem.optBoolean("is_settled")) t("Rozliczona", "Settled", "Розраховано") else t("Nierozliczona", "Not settled", "Не розраховано")
-                        } else StudentServices.text(rem, "status")
-                        val sub = listOf(
-                            StudentServices.text(rem, "date"),
-                            settledLabel
-                        ).filter { it.isNotBlank() }.joinToString(" · ")
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable(enabled = remId.isNotEmpty()) { loadRemittance(remId) }.padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(desc, style = MaterialTheme.typography.bodyLarge)
-                                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text(pl.vistula.checker.core.PaymentAmounts.format(rem.opt("amount"), cur, language), fontWeight = FontWeight.Bold)
+            }
+            if (payments.hasUnknownSettlement()) Text(t("Nie można ustalić rozliczenia wszystkich pozycji. Sprawdź saldo w USOSweb.", "Settlement is not known for every item. Check your balance in USOSweb.", "Статус оплати деяких позицій невідомий. Перевірте баланс у USOSweb."))
+            payments.installments.forEach { inst ->
+                val statusLabel = when {
+                    inst.isPaid() -> t("Opłacona", "Paid", "Оплачено")
+                    inst.isCancelled() -> t("Anulowana", "Cancelled", "Скасовано")
+                    inst.isOverdue() -> t("Po terminie", "Overdue", "Прострочено")
+                    inst.isSettlementUnknown() -> t("Rozliczenie nieznane", "Settlement unknown", "Статус оплати невідомий")
+                    else -> inst.status.ifEmpty { t("Do zapłaty", "To pay", "До сплати") }
+                }
+                val statusColor = when {
+                    inst.isPaid() -> MaterialTheme.colorScheme.onSurface
+                    inst.isCancelled() -> MaterialTheme.colorScheme.onSurfaceVariant
+                    inst.isOverdue() -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.tertiary
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(inst.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${inst.deadline.ifEmpty { "—" }} · $statusLabel", style = MaterialTheme.typography.bodyMedium, color = statusColor)
+                    }
+                    Text(
+                        pl.vistula.checker.core.PaymentAmounts.format(inst.amount, inst.currency, language),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            val remittancesEntry = state.optJSONObject("studentServices")?.optJSONObject("remittances")
+            val remittances = remittancesEntry?.optJSONObject("data")?.optJSONArray("items")
+            if (remittances != null && remittances.length() > 0) {
+                Spacer(Modifier.height(8.dp))
+                Text(t("Historia wpłat i zwrotów", "Payment history and remittances", "Історія платежів та повернень"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                for (i in 0 until remittances.length()) {
+                    val rem = remittances.optJSONObject(i) ?: continue
+                    val remId = StudentServices.text(rem, "id")
+                    val cur = pl.vistula.checker.core.PaymentAmounts.currencyCode(rem.opt("currency"))
+                    val desc = StudentServices.localized(rem.opt("description"), language).ifEmpty { remId }
+                    val settledLabel = if (rem.has("is_settled") && !rem.isNull("is_settled")) {
+                        if (rem.optBoolean("is_settled")) t("Rozliczona", "Settled", "Розраховано") else t("Nierozliczona", "Not settled", "Не розраховано")
+                    } else StudentServices.text(rem, "status")
+                    val sub = listOf(
+                        StudentServices.text(rem, "date"),
+                        settledLabel
+                    ).filter { it.isNotBlank() }.joinToString(" · ")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = remId.isNotEmpty()) { loadRemittance(remId) }.padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(desc, style = MaterialTheme.typography.bodyLarge)
+                            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Text(
+                            pl.vistula.checker.core.PaymentAmounts.format(rem.opt("amount"), cur, language),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -874,7 +939,7 @@ fun PaymentsAndServicesSection(
             }
             for (key in listOf("mcard", "physicalCards", "documents")) {
                 val entry = services?.optJSONObject(key)
-                if (!entry?.optString("error").isNullOrEmpty()) Text(pl.vistula.checker.core.SyncProgress.cachedError(entry, language), color = MaterialTheme.colorScheme.error)
+                ServiceStatusBanner(entry, language)
             }
             if (section != "documents") {
                 Text(t("Karty fizyczne", "Physical cards", "Фізичні картки"), style = MaterialTheme.typography.titleMedium)
@@ -882,7 +947,7 @@ fun PaymentsAndServicesSection(
                 val cardEntry = services?.optJSONObject("physicalCards")
                 val fetchedAt = cardEntry?.optLong("fetchedAt") ?: 0L
                 if (fetchedAt > 0) {
-                    val timestamp = java.time.Instant.ofEpochMilli(fetchedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                    val timestamp = java.time.Instant.ofEpochMilli(fetchedAt).atZone(UsosClient.ZONE).toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
                     Text(t("Pobrano: ", "Fetched: ", "Завантажено: ") + timestamp, style = MaterialTheme.typography.bodySmall)
                 }
                 if (cards != null && !cardEntry?.optString("error").isNullOrEmpty()) Text(t("Pokazano zapisane dane.", "Showing cached data.", "Показано збережені дані."))
@@ -944,7 +1009,7 @@ fun PaymentsAndServicesSection(
     }
 
     if (section == "services") {
-        AcademicExtrasSection(state, repository, language, "services", onReloadState, onStatusMessage, runAsync, onOpenUrl)
+        AcademicExtrasSection(state, repository, language, "services", onReloadState, onStatusMessage, runAsync, onOpenUrl, autoLoad = false)
     }
     if (section == "services") Card(
         modifier = Modifier.fillMaxWidth(),

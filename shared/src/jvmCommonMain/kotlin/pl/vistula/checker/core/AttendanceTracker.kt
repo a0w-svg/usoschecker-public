@@ -117,7 +117,9 @@ object AttendanceTracker {
             .put("absences", max(0, entry.optInt("absences")) + 1)
             .put("limit", LIMIT)
         val notes = entry.optString("notes")
-        entry.put("notes", (if (notes.isEmpty()) "" else "$notes\n") + "Opuszczono: " + lesson.date + " " + lesson.startTime)
+        val whenText = if (lesson.startTime.startsWith(lesson.date)) lesson.startTime.take(16)
+            else listOf(lesson.date, lesson.startTime).filter { it.isNotBlank() }.joinToString(" ")
+        entry.put("notes", (if (notes.isEmpty()) "" else "$notes\n") + "Opuszczono: " + whenText)
         return id
     }
 

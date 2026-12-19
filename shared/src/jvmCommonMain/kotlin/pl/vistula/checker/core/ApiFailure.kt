@@ -10,7 +10,7 @@ import org.json.JSONObject
 class ApiFailure(status: Int, body: String, retryAfter: String?, now: Long) {
     @JvmField val code: String = errorCode(body)
     @JvmField val authorization: Boolean = code == "token_expired" || code == "token_rejected" ||
-        code == "invalid_token" || (status == 401 && code == "api_error")
+        code == "token_revoked" || code == "invalid_token" || (status == 401 && code == "api_error")
     @JvmField val retryable: Boolean = !authorization && (status == 408 || status == 429 || status >= 500)
     @JvmField val retryAt: Long = if (retryable) {
         val serverTime = retryTime(retryAfter, now)
@@ -19,6 +19,7 @@ class ApiFailure(status: Int, body: String, retryAfter: String?, now: Long) {
 
     companion object {
         private val CODE_PATTERN = Regex("[a-zA-Z0-9_]{1,80}")
+        private val MAX_RETRY_DELAY_MS = java.util.concurrent.TimeUnit.HOURS.toMillis(6)
 
         private fun errorCode(body: String): String {
             var value = "api_error"
@@ -43,13 +44,14 @@ class ApiFailure(status: Int, body: String, retryAfter: String?, now: Long) {
 
         private fun retryTime(header: String?, now: Long): Long {
             if (header == null) return 0
+            val ceiling = if (Long.MAX_VALUE - now < MAX_RETRY_DELAY_MS) Long.MAX_VALUE else now + MAX_RETRY_DELAY_MS
             return try {
                 val seconds = header.trim().toLong()
-                if (seconds < 0) 0 else Math.addExact(now, Math.multiplyExact(seconds, 1000))
+                if (seconds < 0) 0 else minOf(Math.addExact(now, Math.multiplyExact(seconds, 1000)), ceiling)
             } catch (ignored: Exception) {
                 try {
                     val date = ZonedDateTime.parse(header.trim(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
-                    maxOf(now, date)
+                    maxOf(now, minOf(date, ceiling))
                 } catch (malformed: Exception) {
                     0
                 }

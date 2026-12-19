@@ -94,11 +94,15 @@ object PlatonState {
         }
         val firstRun = oldGrades.isEmpty()
         val gradeChanges = ArrayList<Pair<String, String>>()
+        val gradeChangeEvents = ArrayList<Event>()
         if (crawled.courses.isNotEmpty()) {
             s.put(StateKeys.PLATON_COURSES, PlatonSync.coursesJson(crawled.courses, now))
             if (!firstRun) for (c in crawled.courses) {
                 val before = oldGrades[c.url]
-                if (before != null && before != c.grade && c.grade.isNotEmpty()) gradeChanges.add(c.title to c.grade)
+                if (before != null && before != c.grade && c.grade.isNotEmpty()) {
+                    gradeChanges.add(c.title to c.grade)
+                    gradeChangeEvents.add(Event("grade", c.title, before, c.grade))
+                }
             }
         }
         val newTitles = if (known.isEmpty() && firstRun) emptyList()
@@ -125,10 +129,7 @@ object PlatonState {
                 events.add(Event("task", task.title, "", listOf(task.course, due).filter { it.isNotEmpty() }.joinToString(" · ")))
             }
         }
-        for ((title, grade) in gradeChanges) {
-            val before = crawled.courses.firstOrNull { it.title == title }?.url?.let { oldGrades[it] }.orEmpty()
-            events.add(Event("grade", title, before, grade))
-        }
+        events.addAll(gradeChangeEvents)
         for (m in crawled.messages) {
             if (m.unread && m.id !in seenMessages && newMessages.contains(m.subject)) events.add(Event("message", m.subject, "", m.sender))
         }

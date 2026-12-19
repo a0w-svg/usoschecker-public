@@ -61,5 +61,7 @@ interface StateRepository {
 
     @Throws(Exception::class)
     fun update(operation: Update)
+
+    fun currentLanguage(): String = pl.vistula.checker.core.ApiLanguage.current()
 }
 

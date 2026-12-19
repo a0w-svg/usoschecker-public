@@ -132,7 +132,14 @@ object KeyRegistration {
             connection.outputStream.use { it.write(form("consumer_key" to key, "consumer_secret" to secret)) }
             val ok = status(connection) in 200..299
             val body = body(connection, ok).trim()
-            if (ok) return body == "true"
+            if (ok) {
+                if (body == "true") return true
+                return try {
+                    JSONObject(body).optBoolean("success", false)
+                } catch (_: JSONException) {
+                    false
+                }
+            }
             val message = try { JSONObject(body).optString("message") } catch (e: JSONException) { "" }
             // The server answers "not found" with a 400, which is the same outcome as `false`.
             if (message.contains("not found", ignoreCase = true)) return false

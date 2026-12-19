@@ -81,13 +81,9 @@ object ApiStatusUi {
             }
             ApiStatusSummary.Level.CACHED_ERROR -> {
                 val errorText = activity.getString(R.string.services_refresh_error, ApiErrorUi.cached(activity, entry))
-                val detail = buildString {
-                    append(activity.getString(R.string.services_cached_note))
-                    if (summary.fetchedAt > 0L) {
-                        append(" · ")
-                        append(activity.getString(R.string.services_last_fetch, UiHelper.timestamp(summary.fetchedAt)))
-                    }
-                }
+                val detail = if (summary.fetchedAt > 0L) {
+                    activity.getString(R.string.services_last_fetch, UiHelper.timestamp(summary.fetchedAt))
+                } else ""
                 addStatusCard(
                     activity = activity,
                     parent = parent,
@@ -122,7 +118,7 @@ object ApiStatusUi {
                 addStatusCard(
                     activity = activity,
                     parent = parent,
-                    title = activity.getString(R.string.api_status_badge_auth),
+                    title = activity.getString(R.string.api_status_auth_title),
                     badgeText = activity.getString(R.string.api_status_badge_auth),
                     isError = true,
                     message = message,
@@ -183,7 +179,7 @@ object ApiStatusUi {
                 addStatusCard(
                     activity = activity,
                     parent = parent,
-                    title = activity.getString(R.string.api_status_badge_auth),
+                    title = activity.getString(R.string.api_status_auth_title),
                     badgeText = activity.getString(R.string.api_status_badge_auth),
                     isError = true,
                     message = message,

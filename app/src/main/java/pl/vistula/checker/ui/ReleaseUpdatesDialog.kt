@@ -80,15 +80,20 @@ class ReleaseUpdatesDialog private constructor() {
                     activity,
                     activity.getString(R.string.updates_notification_settings),
                     {
-                        if (Build.VERSION.SDK_INT >= 33 &&
-                            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 11)
-                        } else {
+                        try {
                             activity.startActivity(
                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                     .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
                             )
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            try {
+                                activity.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                        .setData(android.net.Uri.fromParts("package", activity.packageName, null))
+                                )
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                android.widget.Toast.makeText(activity, R.string.toast_cant_open_browser, android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                     },
                     false

@@ -12,7 +12,7 @@ object CampusAffiliation {
         val found = linkedSetOf<String>()
         val units = JSONArray()
         for (i in 0 until programmes.length()) {
-            val programme = programmes.getJSONObject(i)
+            val programme = programmes.optJSONObject(i) ?: continue
             val status = StudentServices.text(programme, "status")
             if (status.isNotEmpty() && status != "active") continue
             val faculty = programme.optJSONObject("programme")?.optJSONObject("faculty") ?: continue
@@ -48,7 +48,10 @@ object CampusAffiliation {
 
     /** Central public posts are not campus-tagged; show them only for the Warsaw campus. */
     fun canShowPublicNews(state: JSONObject): Boolean = selected(state) == "0000"
-    fun newsMatches(data: JSONObject, state: JSONObject): Boolean = data.optString("campus") == selected(state)
+    fun newsMatches(data: JSONObject, state: JSONObject): Boolean {
+        val campus = selected(state)
+        return campus.isNotEmpty() && data.optString("campus") == campus
+    }
 
     fun website(campus: String): String? = when (campus) {
         "0000" -> "https://vistula.edu.pl/"

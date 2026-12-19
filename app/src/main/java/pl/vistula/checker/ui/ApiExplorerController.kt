@@ -126,7 +126,14 @@ class ApiExplorerController private constructor() {
                 isChecked = readsOnly
                 setOnCheckedChangeListener { _, checked -> onReadsChanged.accept(checked) }
             }
-            val methods = if (readsOnly) ApiReadMethods.filter(catalog) else catalog
+            val account = activity.serviceAccountState()
+            val roleMethods = if (readsOnly) ApiReadMethods.filter(catalog) else catalog
+            val methods = JSONArray().apply {
+                for (i in 0 until roleMethods.length()) {
+                    val entry = roleMethods.optJSONObject(i) ?: continue
+                    if (ApiCatalog.visibleForAccount(entry.optString("name"), account)) put(entry)
+                }
+            }
             val modules = ApiCatalog.modules(methods)
             screen.findViewById<TextView>(R.id.api_modules_note).text =
                 activity.getString(R.string.api_modules_count, modules.size, methods.length())
@@ -157,10 +164,13 @@ class ApiExplorerController private constructor() {
             val search = searchLayout.findViewById<TextInputEditText>(R.id.field_input)
             search.setText(apiQuery)
             val list = screen.findViewById<LinearLayout>(R.id.api_list)
-            populateMethods(activity, list, methods, apiQuery, apiLimit, favoritesOnly, favorites, onShowMethod, onLimitChanged)
+            var currentLimit = apiLimit
+            populateMethods(activity, list, methods, apiQuery, currentLimit, favoritesOnly, favorites, onShowMethod, onLimitChanged)
             UiHelper.watchSearch(search) { value ->
                 onQueryChanged.accept(value)
-                populateMethods(activity, list, methods, value, apiLimit, favoritesOnly, favorites, onShowMethod, onLimitChanged)
+                currentLimit = 60
+                onLimitChanged.accept(currentLimit)
+                populateMethods(activity, list, methods, value, currentLimit, favoritesOnly, favorites, onShowMethod, onLimitChanged)
             }
         }
 
@@ -181,28 +191,26 @@ class ApiExplorerController private constructor() {
             val account = activity.serviceAccountState()
             val module = activity.getApiModule()
             val inflater = LayoutInflater.from(activity)
-            try {
-                for (i in 0 until catalog.length()) {
-                    val entry = catalog.getJSONObject(i)
-                    val name = entry.getString("name")
-                    if (!ApiCatalog.visibleForAccount(name, account) || (favoritesOnly && !favorites.contains(name)) ||
-                        !ApiCatalog.matches(entry, module, search)) continue
-                    count++
-                    if (shown++ >= apiLimit) continue
-                    val row = inflater.inflate(R.layout.item_api_method, list, false)
-                    row.findViewById<TextView>(R.id.api_method_name).text = name.substring("services/".length)
-                    row.findViewById<TextView>(R.id.api_method_brief).apply {
-                        showIfNotEmpty(entry.optString("brief_description").trim())
-                    }
-                    val methodModule = name.removePrefix("services/").substringBefore("/", "")
-                    val favPrefix = if (favorites.contains(name)) "★ · " else ""
-                    row.findViewById<TextView>(R.id.api_method_meta).apply {
-                        showIfNotEmpty("$favPrefix$methodModule")
-                    }
-                    row.findViewById<View>(R.id.api_method_row).setOnClickListener { onShowMethod.accept(name) }
-                    list.addView(row)
+            for (i in 0 until catalog.length()) {
+                val entry = catalog.optJSONObject(i) ?: continue
+                val name = entry.optString("name")
+                if (name.isEmpty()) continue
+                if (!ApiCatalog.visibleForAccount(name, account) || (favoritesOnly && !favorites.contains(name)) ||
+                    !ApiCatalog.matches(entry, module, search)) continue
+                count++
+                if (shown++ >= apiLimit) continue
+                val row = inflater.inflate(R.layout.item_api_method, list, false)
+                row.findViewById<TextView>(R.id.api_method_name).text = name.removePrefix("services/")
+                row.findViewById<TextView>(R.id.api_method_brief).apply {
+                    showIfNotEmpty(entry.optString("brief_description").trim())
                 }
-            } catch (_: JSONException) {
+                val methodModule = name.removePrefix("services/").substringBefore("/", "")
+                val favPrefix = if (favorites.contains(name)) "★ · " else ""
+                row.findViewById<TextView>(R.id.api_method_meta).apply {
+                    showIfNotEmpty("$favPrefix$methodModule")
+                }
+                row.findViewById<View>(R.id.api_method_row).setOnClickListener { onShowMethod.accept(name) }
+                list.addView(row)
             }
 
             UiHelper.note(
@@ -244,7 +252,7 @@ class ApiExplorerController private constructor() {
             callback: ApiCallback
         ) {
             val methodName = metadata.getString("name"); if (!ApiCatalog.visibleForAccount(methodName, activity.serviceAccountState())) { onBack.run(); return }
-            content.removeAllViews()
+            UiHelper.clearPreservingBanner(content)
             scroll.smoothScrollTo(0, 0)
 
             content.addView(UiHelper.button(activity, activity.getString(R.string.api_btn_back_catalog), onBack, false))
@@ -561,7 +569,7 @@ class ApiExplorerController private constructor() {
                                                 activity.getString(R.string.api_preview_limited)
                                         }
                                         val preview = if (!response.binary() && response.bytes.size <= 100000) {
-                                            ApiResultText.readable(formatted, activity.resources.configuration.locales[0].language)
+                                            ApiResultText.readable(formatted, Language.currentLocale(activity).language)
                                         } else null
                                         result.text = preview ?: formatted
                                         if (preview != null) {

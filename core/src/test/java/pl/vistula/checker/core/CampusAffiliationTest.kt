@@ -46,4 +46,12 @@ class CampusAffiliationTest {
         assertTrue(CampusAffiliation.newsMatches(JSONObject().put("campus", "O0000"), state))
         assertFalse(CampusAffiliation.newsMatches(JSONObject(), state))
     }
+
+    @Test fun emptyCampusNeverMatchesUntaggedNewsAndMalformedProgrammesAreSkipped() {
+        val unknown = JSONObject()
+        assertFalse(CampusAffiliation.newsMatches(JSONObject(), unknown))
+        assertFalse(CampusAffiliation.newsMatches(JSONObject().put("campus", ""), unknown))
+        val detected = CampusAffiliation.detect(JSONArray().put(JSONObject.NULL).put(programme("O1234", "O0000")))
+        assertEquals("O0000", detected.getString("detected"))
+    }
 }

@@ -175,9 +175,11 @@ object UsosParser {
         ectsPoints: Map<String, Double> = emptyMap()
     ) {
         for (term in sortedKeys(grades)) {
-            val courses = grades.getJSONObject(term) ?: continue
+            if (grades.isNull(term)) continue
+            val courses = grades.optJSONObject(term) ?: continue
             for (course in sortedKeys(courses)) {
-                val edition = courses.getJSONObject(course) ?: continue
+                if (courses.isNull(course)) continue
+                val edition = courses.optJSONObject(course) ?: continue
                 if (!edition.has("course_grades") || !edition.has("course_units_grades")) {
                     throw JSONException("Niepełne dane ocen.")
                 }
@@ -226,7 +228,8 @@ object UsosParser {
         val ects = ectsPoints["$term\u0000$course"] ?: Double.NaN
 
         for (i in 0 until exams.length()) {
-            val sessions = exams.getJSONObject(i) ?: continue
+            if (exams.isNull(i)) continue
+            val sessions = exams.optJSONObject(i) ?: continue
             for (session in sortedKeys(sessions)) {
                 if (sessions.isNull(session)) continue
                 val g = sessions.getJSONObject(session) ?: continue
@@ -811,7 +814,8 @@ object UsosParser {
 
             val id = optionalText(a, "id")
             val titleObj = a.optJSONObject("title")
-            val title = if (titleObj != null) language(titleObj) else optionalText(a, "title")
+            val rawTitle = if (titleObj != null) language(titleObj) else optionalText(a, "title")
+            val title = StudentExtras.plainText(rawTitle).replace(Regex("\\s+"), " ").trim()
             if (title.isEmpty()) continue
 
             var pubDate = optionalText(a, "publication_date")
@@ -821,7 +825,7 @@ object UsosParser {
             val headlineObj = a.optJSONObject("headline_html") ?: a.optJSONObject("headline")
             var headline = if (headlineObj != null) language(headlineObj) else optionalText(a, "headline_html")
             if (headline.isEmpty()) headline = optionalText(a, "headline")
-            val cleanHeadline = headline.replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
+            val cleanHeadline = StudentExtras.plainText(headline).replace(Regex("\\s+"), " ").trim()
 
             var authorName = ""
             val authorObj = a.optJSONObject("author")

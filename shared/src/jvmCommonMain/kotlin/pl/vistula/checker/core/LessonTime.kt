@@ -57,9 +57,18 @@ class LessonTime private constructor(
         }
 
         @JvmStatic
+        fun ofOrNull(r: Record): LessonTime? = try {
+            of(r)
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: java.time.format.DateTimeParseException) {
+            null
+        }
+
+        @JvmStatic
         fun sorted(rows: Collection<Record>): List<LessonTime> {
             val result = ArrayList<LessonTime>()
-            for (r in rows) if (r.kind == "plan") result.add(of(r))
+            for (r in rows) if (r.kind == "plan") ofOrNull(r)?.let(result::add)
             result.sortWith(Comparator.comparing<LessonTime, Instant> { it.start.toInstant() }.thenComparing { it.record.id })
             return result
         }

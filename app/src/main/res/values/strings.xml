@@ -815,4 +815,23 @@
     <string name="external_key_host_help_message">Możesz wdrożyć gotowy worker z katalogu server/cloudflare-worker na darmowym planie Cloudflare Workers (100 tys. żądań dziennie, automatyczne HTTPS).\n\n1. Zarejestruj klucz w USOSapps Developers.\n2. Uruchom npx wrangler secret put USOS_CONSUMER_KEY oraz USOS_CONSUMER_SECRET.\n3. Opcjonalnie ustaw PROXY_ACCESS_TOKEN.\n4. Wdróż przez npx wrangler deploy i wklej adres HTTPS tutaj.</string>
     <string name="btn_external_key_open_guide">Otwórz instrukcję na GitHubie</string>
     <string name="account_external_host_active">Klucz API obsługiwany przez zewnętrzny serwis HTTPS: %1$s</string>
+    <string name="tasks_filter_reset">Wyczyść filtry zadań</string>
+    <string name="attendance_filter_status">Status obecności</string>
+    <string name="attendance_rule_menu">Zasady limitu</string>
+    <string name="timeline_tentative_prefix">Orientacyjne · </string>
+    <string name="timeline_now_prefix">Teraz. </string>
+    <string name="payments_scopes_none">brak</string>
+    <string name="payments_subaccount_clipboard_label">Subkonto USOS</string>
+    <string name="account_demo_program">Informatyka, studia I stopnia</string>
+    <string name="account_demo_stage">Semestr 5 · Studia stacjonarne</string>
+    <string name="api_status_auth_title">Wymagane ponowne połączenie konta USOS</string>
+    <string name="lecturer_dlg_short_name">Skrót: %1$s</string>
+    <string name="lecturer_dlg_report_hint">Protokoły prac dyplomowych podpisujesz w USOSweb.</string>
+    <string name="external_key_host_misconfigured">Zewnętrzny serwis klucza nie ma jeszcze skonfigurowanych kluczy USOS_CONSUMER_KEY/SECRET.</string>
+    <string name="notification_action_grades">Zobacz oceny</string>
+    <string name="notification_action_history">Historia zmian</string>
+    <string name="notification_grade_entered">Data wpisania: %1$s</string>
+    <string name="notification_usos_time">Czas w USOS: %1$s</string>
+    <string name="widget_connect_prompt">Dotknij, aby połączyć konto USOS</string>
+    <string name="widget_storage_error">Otwórz aplikację, aby odzyskać dane</string>
 </resources>

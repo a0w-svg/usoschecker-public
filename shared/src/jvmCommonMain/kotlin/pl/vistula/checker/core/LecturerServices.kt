@@ -80,6 +80,25 @@ object LecturerServices {
 
     @JvmStatic
     @Throws(JSONException::class)
+    fun safeCoordinatedCourses(source: JSONArray): JSONArray {
+        val result = JSONArray()
+        for (i in 0 until source.length()) {
+            val raw = source.optJSONObject(i) ?: continue
+            val course = raw.optJSONObject("course")
+            val termObj = raw.optJSONObject("term")
+            result.put(
+                JSONObject()
+                    .put("course_id", StudentServices.text(course, "id").ifEmpty { StudentServices.text(raw, "course_id") })
+                    .put("course_name", ApiLanguage.safe(course?.opt("name") ?: raw.opt("course_name")))
+                    .put("term_id", StudentServices.text(termObj, "id").ifEmpty { StudentServices.text(raw, "term_id") })
+                    .put("term_name", ApiLanguage.safe(termObj?.opt("name")))
+            )
+        }
+        return result
+    }
+
+    @JvmStatic
+    @Throws(JSONException::class)
     fun safeCoordinatedCourses(source: JSONObject): JSONArray {
         val result = JSONArray()
         val editions = source.optJSONObject("course_editions") ?: source
@@ -177,43 +196,83 @@ object LecturerServices {
     }
 
     @JvmStatic
+    @JvmOverloads
     @Throws(JSONException::class)
-    fun safeNodeDetail(source: JSONObject, statsSource: JSONObject? = null): JSONObject {
+    fun safeNodeDetail(source: JSONObject, statsSource: Any? = null): JSONObject {
         val taskDetails = source.optJSONObject("task_node_details")
         val gradeDetails = source.optJSONObject("grade_node_details")
-        val permissions = source.optJSONObject("my_permissions")
         val safePerms = JSONObject()
-        if (permissions != null) {
-            for (k in arrayOf("can_view", "can_edit", "can_Give_points", "can_give_points", "can_give_grades")) {
-                if (permissions.has(k)) safePerms.put(k.lowercase(), permissions.optBoolean(k, false))
+        val permissionsObj = source.optJSONObject("my_permissions")
+        if (permissionsObj != null) {
+            for (k in arrayOf("can_view", "can_edit", "can_give_points", "can_give_grades")) {
+                if (permissionsObj.has(k)) safePerms.put(k, permissionsObj.optBoolean(k, false))
+            }
+        } else {
+            val permissionsArr = source.optJSONArray("my_permissions")
+            if (permissionsArr != null) {
+                for (i in 0 until permissionsArr.length()) {
+                    val item = permissionsArr.opt(i) ?: continue
+                    val permName = when (item) {
+                        is String -> item
+                        is JSONObject -> StudentServices.text(item, "permission")
+                            .ifEmpty { StudentServices.text(item, "name") }
+                            .ifEmpty { StudentServices.text(item, "code") }
+                            .ifEmpty { StudentServices.text(item, "id") }
+                        else -> ""
+                    }.trim().lowercase()
+                    if (permName.isNotEmpty()) safePerms.put(permName, true)
+                }
             }
         }
-        val statsObj = statsSource ?: source.optJSONObject("stats")
+        val rawStats = statsSource ?: source.opt("stats")
         val histogram = JSONArray()
-        val rawHist = statsObj?.optJSONArray("histogram")
-        if (rawHist != null) {
-            for (i in 0 until minOf(rawHist.length(), 50)) {
-                val item = rawHist.optJSONObject(i) ?: continue
-                histogram.put(
-                    JSONObject()
-                        .put("label", StudentServices.text(item, "value").ifEmpty { StudentServices.text(item, "label") })
-                        .put("count", item.optInt("number", item.optInt("count", 0)))
-                )
+        when (rawStats) {
+            is JSONArray -> {
+                for (i in 0 until minOf(rawStats.length(), 50)) {
+                    val item = rawStats.optJSONObject(i) ?: continue
+                    histogram.put(
+                        JSONObject()
+                            .put("label", StudentServices.text(item, "value").ifEmpty { StudentServices.text(item, "label") })
+                            .put("count", item.optInt("number_of_values", item.optInt("number", item.optInt("count", 0))))
+                    )
+                }
+            }
+            is JSONObject -> {
+                val rawHist = rawStats.optJSONArray("histogram")
+                if (rawHist != null) {
+                    for (i in 0 until minOf(rawHist.length(), 50)) {
+                        val item = rawHist.optJSONObject(i) ?: continue
+                        histogram.put(
+                            JSONObject()
+                                .put("label", StudentServices.text(item, "value").ifEmpty { StudentServices.text(item, "label") })
+                                .put("count", item.optInt("number_of_values", item.optInt("number", item.optInt("count", 0))))
+                        )
+                    }
+                } else if (rawStats.has("value") || rawStats.has("number_of_values")) {
+                    histogram.put(
+                        JSONObject()
+                            .put("label", StudentServices.text(rawStats, "value").ifEmpty { StudentServices.text(rawStats, "label") })
+                            .put("count", rawStats.optInt("number_of_values", rawStats.optInt("number", rawStats.optInt("count", 0))))
+                    )
+                }
             }
         }
-        return JSONObject()
+        val result = JSONObject()
             .put("id", StudentServices.text(source, "id"))
             .put("parent_id", StudentServices.text(source, "parent_id"))
             .put("name", ApiLanguage.safe(source.opt("name")))
             .put("description", ApiLanguage.safe(source.opt("description")))
             .put("type", StudentServices.text(source, "type"))
             .put("visible_for_students", source.optBoolean("results_visible_to_students", source.optBoolean("visible_for_students", false)))
-            .put("points_min", taskDetails?.optDouble("points_min", 0.0) ?: 0.0)
-            .put("points_max", taskDetails?.optDouble("points_max", 0.0) ?: 0.0)
-            .put("points_precision", taskDetails?.optInt("points_precision", 0) ?: 0)
             .put("grade_type_id", StudentServices.text(gradeDetails?.optJSONObject("grade_type"), "id"))
             .put("permissions", safePerms)
             .put("histogram", histogram)
+        if (taskDetails != null) {
+            result.put("points_min", taskDetails.optDouble("points_min", 0.0))
+                .put("points_max", taskDetails.optDouble("points_max", 0.0))
+                .put("points_precision", taskDetails.optInt("points_precision", 0))
+        }
+        return result
     }
 
     @JvmStatic
@@ -477,7 +536,7 @@ object LecturerServices {
                 JSONObject()
                     .put("id", StudentServices.text(s, "id"))
                     .put("name", ApiLanguage.safe(s.opt("name")))
-                    .put("headline", ApiLanguage.safe(s.opt("headline_html")))
+                    .put("headline", StudentExtras.plainText(StudentServices.text(s, "headline_html")).take(500))
                     .put("start_date", StudentServices.text(s, "start_date"))
                     .put("end_date", StudentServices.text(s, "end_date"))
                     .put("number_of_answers", s.optInt("filled_out_count", s.optInt("number_of_answers", 0)))
@@ -551,12 +610,19 @@ object LecturerServices {
             val prog = studentProgramme?.optJSONObject("programme") ?: m.optJSONObject("programme")
             val inst = m.optJSONObject("receiving_institution") ?: m.optJSONObject("host_institution") ?: m.optJSONObject("institution")
             val state = m.optJSONObject("state")
+            val termObj = m.optJSONObject("term")
+            val termValue = if (termObj != null) {
+                ApiLanguage.safe(termObj.opt("name") ?: termObj.opt("id"))
+            } else {
+                ApiLanguage.safe(m.opt("term"))
+            }
             result.put(
                 JSONObject()
                     .put("id", StudentServices.text(m, "id"))
                     .put("category", ApiLanguage.safe(cat?.opt("name") ?: m.opt("category") ?: m.opt("role")))
                     .put("programme", ApiLanguage.safe(prog?.opt("name") ?: prog?.opt("description") ?: m.opt("programme")))
                     .put("institution", ApiLanguage.safe(inst?.opt("name") ?: m.opt("institution")))
+                    .put("term", termValue)
                     .put("start_date", StudentServices.text(m, "start_date").ifEmpty { StudentServices.text(m, "planned_start_date") })
                     .put("end_date", StudentServices.text(m, "end_date").ifEmpty { StudentServices.text(m, "planned_end_date") })
                     .put("state", ApiLanguage.safe(state?.opt("name") ?: m.opt("state")))
@@ -564,6 +630,36 @@ object LecturerServices {
         }
         return result
     }
+
+    @JvmStatic
+    fun safeSlipRoles(raw: Any?): JSONArray {
+        val safeRoles = JSONArray()
+        when (raw) {
+            is JSONObject -> {
+                val keys = raw.keys().asSequence().toList().sorted()
+                for (key in keys.take(20)) {
+                    val obj = raw.optJSONObject(key)
+                    if (obj != null && obj.optBoolean("has_role", false)) {
+                        safeRoles.put(key)
+                    } else if (raw.opt(key) == true) {
+                        safeRoles.put(key)
+                    }
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until minOf(raw.length(), 20)) {
+                    val r = raw.opt(i)?.toString()?.trim().orEmpty()
+                    if (r.isNotEmpty()) safeRoles.put(r)
+                }
+            }
+        }
+        return safeRoles
+    }
+
+    @JvmStatic
+    @Throws(JSONException::class)
+    fun safePlacementAndSlips(tests: JSONArray, slips: JSONArray, slipRolesRaw: Any?): JSONObject =
+        safePlacementAndSlips(tests, slips, safeSlipRoles(slipRolesRaw))
 
     @JvmStatic
     @Throws(JSONException::class)
@@ -686,23 +782,30 @@ object LecturerServices {
     }
 
     @JvmStatic
+    @JvmOverloads
     @Throws(JSONException::class)
     fun safeCommunications(
         statements: JSONArray,
         notifications: JSONArray,
         messages: JSONArray,
-        caseCategories: JSONObject,
-        surveys: JSONArray = JSONArray()
+        caseCategories: Any,
+        surveys: JSONArray = JSONArray(),
+        language: String = ApiLanguage.current()
     ): JSONObject {
         val safeStatements = JSONArray()
         for (i in 0 until minOf(statements.length(), 30)) {
             val s = statements.optJSONObject(i) ?: continue
+            val rawContent = s.opt("content")
+            val contentText = when (rawContent) {
+                is JSONObject -> ApiLanguage.text(rawContent, language)
+                else -> StudentServices.text(s, "content")
+            }
             safeStatements.put(
                 JSONObject()
                     .put("id", StudentServices.text(s, "id"))
-                    .put("subject", StudentServices.text(s, "subject").ifEmpty { ApiLanguage.text(s.opt("title")) }.take(200))
+                    .put("subject", StudentServices.text(s, "subject").ifEmpty { ApiLanguage.text(s.opt("title"), language) }.take(200))
                     // Title and content are language dictionaries; the screen shows plain text.
-                    .put("content", StudentExtras.plainText(StudentServices.text(s, "content").ifEmpty { ApiLanguage.text(s.opt("content")) }).take(300))
+                    .put("content", StudentExtras.plainText(contentText).take(300))
                     .put("expiration_date", StudentServices.text(s, "expiration_date").ifEmpty { StudentServices.text(s, "end") }.take(10))
             )
         }
@@ -729,21 +832,42 @@ object LecturerServices {
             )
         }
         val safeCategories = JSONArray()
-        val catKeys = caseCategories.keys().asSequence().toList().sorted()
-        for (key in catKeys.take(30)) {
-            val c = caseCategories.optJSONObject(key)
-            if (c != null) {
-                safeCategories.put(
-                    JSONObject()
-                        .put("id", StudentServices.text(c, "id").ifEmpty { key })
-                        .put("name", ApiLanguage.safe(c.opt("name") ?: c.opt("description")))
-                )
-            } else {
-                safeCategories.put(
-                    JSONObject()
-                        .put("id", key)
-                        .put("name", ApiLanguage.safe(caseCategories.opt(key)))
-                )
+        when (caseCategories) {
+            is JSONArray -> {
+                for (i in 0 until minOf(caseCategories.length(), 30)) {
+                    val c = caseCategories.optJSONObject(i) ?: continue
+                    val email = StudentServices.text(c, "email")
+                    val nameSource = c.opt("email_description")
+                        ?: c.optJSONObject("case_category")?.opt("name")
+                        ?: c.opt("name")
+                        ?: c.opt("description")
+                        ?: email
+                    safeCategories.put(
+                        JSONObject()
+                            .put("id", StudentServices.text(c, "id").ifEmpty { i.toString() })
+                            .put("email", email)
+                            .put("name", ApiLanguage.safe(nameSource))
+                    )
+                }
+            }
+            is JSONObject -> {
+                val catKeys = caseCategories.keys().asSequence().toList().sorted()
+                for (key in catKeys.take(30)) {
+                    val c = caseCategories.optJSONObject(key)
+                    if (c != null) {
+                        safeCategories.put(
+                            JSONObject()
+                                .put("id", StudentServices.text(c, "id").ifEmpty { key })
+                                .put("name", ApiLanguage.safe(c.opt("name") ?: c.opt("description")))
+                        )
+                    } else {
+                        safeCategories.put(
+                            JSONObject()
+                                .put("id", key)
+                                .put("name", ApiLanguage.safe(caseCategories.opt(key)))
+                        )
+                    }
+                }
             }
         }
         return JSONObject()
@@ -818,10 +942,23 @@ object LecturerServices {
     @JvmStatic
     @Throws(JSONException::class)
     fun safeThesisDetail(source: JSONObject): JSONObject {
+        val titlesObj = source.opt("titles")
+        val hasTitles = when (titlesObj) {
+            is JSONObject -> titlesObj.length() > 0 && ApiLanguage.safe(titlesObj).let {
+                when (it) {
+                    is JSONObject -> it.length() > 0
+                    is String -> it.isNotBlank()
+                    else -> false
+                }
+            }
+            is String -> titlesObj.isNotBlank()
+            else -> false
+        }
+        val titleValue = if (hasTitles) ApiLanguage.safe(titlesObj) else ApiLanguage.safe(source.opt("title"))
         val result = JSONObject()
             .put("id", StudentServices.text(source, "id"))
             .put("type", StudentServices.text(source, "type"))
-            .put("title", ApiLanguage.safe(source.opt("title") ?: source.opt("titles")))
+            .put("title", titleValue)
             .put("status", StudentServices.text(source, "status"))
         val faculty = source.optJSONObject("faculty")
         result.put("faculty_name", ApiLanguage.safe(faculty?.opt("name") ?: source.opt("faculty_name")))
@@ -866,17 +1003,23 @@ object LecturerServices {
         .put("end_date", StudentServices.text(source, "end_date"))
 
     @JvmStatic
+    @JvmOverloads
     @Throws(JSONException::class)
-    fun safeGuidePage(source: JSONObject): JSONObject {
+    fun safeGuidePage(source: JSONObject, language: String = ApiLanguage.current()): JSONObject {
         val entries = JSONArray()
         val rows = source.optJSONArray("entries") ?: JSONArray()
         for (i in 0 until minOf(rows.length(), 30)) {
             val e = rows.optJSONObject(i) ?: continue
+            val rawContent = e.opt("content")
+            val contentText = when (rawContent) {
+                is JSONObject -> ApiLanguage.text(rawContent, language)
+                else -> StudentServices.text(e, "content")
+            }
             entries.put(
                 JSONObject()
                     .put("id", StudentServices.text(e, "id"))
                     .put("title", ApiLanguage.safe(e.opt("title")))
-                    .put("content", StudentExtras.plainText(StudentServices.text(e, "content")).take(2000))
+                    .put("content", StudentExtras.plainText(contentText).take(2000))
             )
         }
         return JSONObject()

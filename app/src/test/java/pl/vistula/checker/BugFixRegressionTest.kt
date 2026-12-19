@@ -118,4 +118,17 @@ class BugFixRegressionTest {
         author = "99"
         assertEquals("", client.gradesOnly().records["grade:E1:1"]!!.optMeta("modificationAuthorName"))
     }
+
+    @Test
+    fun lessonTimeSortedSkipsMalformedRowsAndPlatonLoginFormHandlesQuery() {
+        val good = Record("g", "plan", "Math", "10:00–11:30", "101", "2026-10-20", "", "2026-10-20 10:00:00", "2026-10-20 11:30:00")
+        val bad = Record("b", "plan", "Broken", "invalid", "101", "2026-10-20", "", "", "")
+        val sorted = pl.vistula.checker.core.LessonTime.sorted(listOf(bad, good))
+        assertEquals(1, sorted.size)
+        assertEquals("g", sorted[0].record.id)
+
+        assertTrue(PlatonLoginActivity.isPlatonLoginForm("https://platon.vistula.edu.pl/Logowanie?ReturnUrl=%2F"))
+        assertTrue(PlatonLoginActivity.isPlatonLoginForm("https://platon.vistula.edu.pl/Zaloguj?foo=1"))
+        assertFalse(PlatonLoginActivity.isPlatonLoginForm("https://evil.example/Logowanie"))
+    }
 }

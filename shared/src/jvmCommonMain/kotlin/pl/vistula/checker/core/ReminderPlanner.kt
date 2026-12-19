@@ -13,11 +13,7 @@ object ReminderPlanner {
         val valid = ArrayList<LessonTime>()
         for (r in snapshot.records.values) {
             if (r.kind != "plan") continue
-            try {
-                valid.add(LessonTime.of(r))
-            } catch (_: Exception) {
-                // Skip malformed plan rows so one bad entry cannot disable reminders.
-            }
+            LessonTime.ofOrNull(r)?.let(valid::add)
         }
         valid.sortWith(Comparator.comparing<LessonTime, Instant> { it.start.toInstant() }.thenComparing { it.record.id })
         for (lesson in valid) {

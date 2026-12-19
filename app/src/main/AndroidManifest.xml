@@ -29,7 +29,7 @@
         <receiver
             android:name=".widget.TodayScheduleWidget"
             android:exported="false"
-            android:label="Plan zajęć na dziś">
+            android:label="@string/widget_schedule_brand">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="pl.vistula.checker.widget.REFRESH_TODAY_SCHEDULE" />
@@ -42,7 +42,7 @@
         <receiver
             android:name=".widget.QuickStatusWidget"
             android:exported="false"
-            android:label="Karta Studenta i Oceny">
+            android:label="@string/widget_status_brand">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="pl.vistula.checker.widget.REFRESH_QUICK_STATUS" />

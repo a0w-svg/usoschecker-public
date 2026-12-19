@@ -30,4 +30,19 @@ class GpaCalculatorTest {
         assertEquals("Kwalifikacja do stypendium Rektora Vistula (min. 4.50)", GpaCalculator.scholarshipStatus(4.55))
         assertTrue(GpaCalculator.scholarshipStatus(4.20).contains("brakuje 0,30"))
     }
+
+    @Test
+    fun testRejectsNonFiniteInputsAndPreservesFractionalEcts() {
+        val nanTarget = GpaCalculator.simulate(4.0, 30.0, Double.NaN, 15.0)
+        assertFalse(nanTarget.achievable)
+        assertFalse(nanTarget.statusMessage.contains("NaN"))
+        val nanRemaining = GpaCalculator.simulate(4.0, 30.0, 4.5, Double.NaN)
+        assertFalse(nanRemaining.achievable)
+        assertFalse(nanRemaining.statusMessage.contains("NaN"))
+        assertEquals(GpaCalculator.scholarshipStatus(Double.NaN), GpaCalculator.scholarshipStatus(Double.POSITIVE_INFINITY))
+        assertEquals(GpaCalculator.honorsStatus(Double.NaN), GpaCalculator.honorsStatus(Double.NEGATIVE_INFINITY))
+        val fractional = GpaCalculator.simulate(4.0, 10.0, 4.2, 2.5)
+        assertTrue(fractional.achievable)
+        assertTrue(fractional.statusMessage.contains("2,5 ECTS") || fractional.statusMessage.contains("2.5 ECTS"))
+    }
 }

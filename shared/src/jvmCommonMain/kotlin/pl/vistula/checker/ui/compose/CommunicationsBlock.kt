@@ -135,7 +135,7 @@ internal fun CommunicationsBlock(env: ExtrasEnv) {
                 ItemRow(
                     title = "${tr("Ankieta", "Survey", "Анкета")}: " + StudentServices.localized(s.opt("name"), language).ifEmpty { id },
                     sub = listOf(status, s.optString("end_date")).filter { it.isNotBlank() }.joinToString(" · "),
-                    onClick = if (id.isNotEmpty()) ({ loadSurvey(id) }) else null
+                    onClick = if (id.isNotEmpty() && (env.live || env.isDemo)) ({ loadSurvey(id) }) else null
                 )
             }
             for (i in 0 until messages.length()) {
@@ -145,7 +145,7 @@ internal fun CommunicationsBlock(env: ExtrasEnv) {
                 ItemRow(
                     title = m.optString("subject").ifEmpty { m.optString("id") },
                     sub = listOf(m.optString("status"), m.optString("date")).filter { it.isNotBlank() }.joinToString(" · "),
-                    onClick = if (m.optString("id").isNotEmpty()) ({ loadMail(m.optString("id")) }) else null
+                    onClick = if (m.optString("id").isNotEmpty() && (env.live || env.isDemo)) ({ loadMail(m.optString("id")) }) else null
                 )
             }
         }

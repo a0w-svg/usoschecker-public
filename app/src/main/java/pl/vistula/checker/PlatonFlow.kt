@@ -97,9 +97,10 @@ class PlatonFlow(private val host: FlowHost) {
                         if (!auto) Toast.makeText(activity, R.string.tasks_platon_none, Toast.LENGTH_LONG).show()
                     }
                     else -> {
+                        prefs.platonSyncedAt = System.currentTimeMillis()
+                        DeadlineWorker.refresh(activity)
                         host.state = fresh
                         host.render()
-                        prefs.platonSyncedAt = System.currentTimeMillis()
                         autoTried = false
                         val text = activity.getString(R.string.tasks_platon_synced, outcome.added, outcome.updated) +
                             if (outcome.skipped > 0) "\n" + activity.getString(R.string.tasks_error_limit) else ""
@@ -128,6 +129,7 @@ class PlatonFlow(private val host: FlowHost) {
                             s.remove(StateKeys.PLATON_MESSAGES)
                             s.remove(StateKeys.PLATON_SEMESTERS)
                         }
+                        DeadlineWorker.refresh(context)
                         repository.read()
                     },
                     { s ->
@@ -198,10 +200,18 @@ class PlatonFlow(private val host: FlowHost) {
     private fun fetchMessage(id: String, url: String) {
         val repository = host.repository
         val session = repository.editSession(host.state)
+        val context = activity.applicationContext
         host.runTask(
             {
                 try {
-                    val detail = PlatonTaskParser.parseMessageDetail(PlatonClient.fetch(url).html)
+                    val html = PlatonRunner.exclusive(wait = true) {
+                        try {
+                            PlatonClient.fetch(url).html
+                        } catch (expired: PlatonClient.SessionExpiredException) {
+                            if (PlatonSession.refresh(context)) PlatonClient.fetch(url).html else throw expired
+                        }
+                    } ?: throw PlatonClient.SessionExpiredException()
+                    val detail = PlatonTaskParser.parseMessageDetail(html)
                     var fresh: JSONObject? = null
                     if (detail != null) {
                         repository.update(session) { s -> PlatonState.markMessageRead(s, id) }

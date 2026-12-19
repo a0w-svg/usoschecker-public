@@ -98,7 +98,12 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
     )
     val examEntry = services?.optJSONObject("exams")
     val calEntry = services?.optJSONObject("academicCalendar")
-    ServiceStatusBanner(examEntry, language)
+    ServiceStatusBanner(
+        examEntry,
+        language,
+        requiredScope = if (AccountRole.lecturerOnly(state)) null else "studies",
+        grantedScopes = state.optString("scopes")
+    )
     ServiceStatusBanner(calEntry, language)
     val calData = calEntry?.optJSONObject("data")
     val exams = examEntry?.optJSONObject("data")?.optJSONArray("exams") ?: JSONArray()
@@ -125,10 +130,14 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
                 val e = exams.getJSONObject(i)
                 val id = e.optString("id")
                 val title = StudentServices.localized(e.opt("course_name"), language).ifEmpty { e.optString("code") }
+                val canInspectExam = id.isNotEmpty() && (live || state.optString("token") == "demo")
                 ItemRow(
                     title = title,
-                    sub = listOf(e.optString("term_id"), tr("Zobacz szczegóły egzaminu", "View exam details", "Переглянути деталі іспиту")).filter { it.isNotBlank() }.joinToString(" · "),
-                    onClick = if (id.isNotEmpty() && (live || state.optString("token") == "demo")) ({
+                    sub = listOf(
+                        e.optString("term_id"),
+                        if (canInspectExam) tr("Zobacz szczegóły egzaminu", "View exam details", "Переглянути деталі іспиту") else ""
+                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                    onClick = if (canInspectExam) ({
                         if (state.optString("token") == "demo") {
                             selectedExam = title to DemoStudentServices.demoExamDetails(id)
                         } else runAsync {
@@ -148,9 +157,10 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
                 val id = ev.optString("id")
                 val title = StudentServices.localized(ev.opt("name"), language).ifEmpty { id }
                 val dayOff = if (ev.optBoolean("is_day_off", false)) tr("dzień wolny", "day off", "вихідний") else ev.optString("type")
+                val dateSpan = listOf(ev.optString("start_date"), ev.optString("end_date")).filter { it.isNotBlank() }.joinToString(" – ")
                 ItemRow(
                     title = title,
-                    sub = "${ev.optString("start_date")} – ${ev.optString("end_date")} · $dayOff",
+                    sub = listOf(dateSpan, dayOff).filter { it.isNotBlank() }.joinToString(" · "),
                     onClick = if (id.isNotBlank() && (live || state.optString("token") == "demo")) ({ loadCalendarEvent(id, title) }) else null
                 )
             }
@@ -161,10 +171,15 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
                 val id = p.optString("programme_id")
                 val studentProgrammeId = p.optString("id")
                 val title = StudentServices.localized(p.opt("programme_name"), language).ifEmpty { id }
+                val canInspectProgramme = id.isNotBlank() && (live || state.optString("token") == "demo")
                 ItemRow(
                     title = title,
-                    sub = listOf(p.optString("status"), p.optString("admission_date"), tr("Zobacz kierunek", "View programme", "Переглянути програму")).filter { it.isNotBlank() }.joinToString(" · "),
-                    onClick = if (id.isNotBlank() && (live || state.optString("token") == "demo")) ({
+                    sub = listOf(
+                        p.optString("status"),
+                        p.optString("admission_date"),
+                        if (canInspectProgramme) tr("Zobacz kierunek", "View programme", "Переглянути програму") else ""
+                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                    onClick = if (canInspectProgramme) ({
                         if (state.optString("token") == "demo") {
                             selectedStudentProgrammeId = studentProgrammeId
                             programmeStages = null; selectedStage = null
@@ -204,7 +219,7 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
     }
     Text(tr("Wyszukaj wydarzenia kalendarza", "Search calendar events", "Пошук подій календаря"), style = MaterialTheme.typography.titleMedium)
     OutlinedTextField(value = calendarFrom, onValueChange = { calendarFrom = it; calendarError = "" },
-        label = { Text(tr("Od (RRRR-MM-DD)", "From (YYYY-MM-DD)", "Від (РРРР-ММ-ДД)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        label = { Text(tr("Od (RRRR-MM-DD)", "From (YYYY-MM-DD)", "Від (РРРР-ММ-ДД)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, isError = calendarError.isNotEmpty())
     OutlinedTextField(value = calendarUntil, onValueChange = { calendarUntil = it; calendarError = "" },
         label = { Text(tr("Przed datą (RRRR-MM-DD)", "Before (YYYY-MM-DD)", "До дати (РРРР-ММ-ДД)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, isError = calendarError.isNotEmpty())
     if (calendarError.isNotEmpty()) Text(calendarError, color = MaterialTheme.colorScheme.error)

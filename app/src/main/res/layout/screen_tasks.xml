@@ -71,7 +71,7 @@
         style="@style/Widget.Vistula.FilterChip"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:contentDescription="@string/grades_filter_reset"
+        android:contentDescription="@string/tasks_filter_reset"
         android:visibility="gone" />
 
     <include

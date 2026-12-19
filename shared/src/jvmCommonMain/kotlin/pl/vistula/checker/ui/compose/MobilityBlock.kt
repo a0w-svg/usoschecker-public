@@ -81,11 +81,18 @@ internal fun MobilityBlock(env: ExtrasEnv) {
                 if (anyRow) TrayDivider()
                 anyRow = true
                 val m = studentMobs.getJSONObject(i)
+                val title = StudentServices.localized(m.opt("institution"), language)
+                    .ifEmpty { StudentServices.localized(m.opt("programme"), language) }
+                    .ifEmpty { StudentServices.localized(m.opt("term"), language) }
+                    .ifEmpty { StudentServices.localized(m.opt("category"), language) }
+                    .ifEmpty { m.optString("id") }
+                val dateRange = listOf(m.optString("start_date"), m.optString("end_date"))
+                    .filter { it.isNotBlank() }.joinToString(" – ")
                 ItemRow(
-                    title = StudentServices.localized(m.opt("institution"), language).ifEmpty { StudentServices.localized(m.opt("programme"), language) },
+                    title = title,
                     sub = listOf(
-                        StudentServices.localized(m.opt("programme"), language),
-                        "${m.optString("start_date")} – ${m.optString("end_date")}",
+                        StudentServices.localized(m.opt("programme"), language).ifEmpty { StudentServices.localized(m.opt("term"), language) },
+                        dateRange,
                         StudentServices.localized(m.opt("state"), language)
                     ).filter { it.isNotBlank() }.joinToString(" · ")
                 )

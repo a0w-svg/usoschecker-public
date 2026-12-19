@@ -98,7 +98,7 @@ class DayTimelineView private constructor(
             val block = TextView(context)
             item.view = block
             val current = item.lesson.current(Instant.now()) && !item.lesson.tentative()
-            block.setTextColor(UiHelper.foreground(context, Color.rgb(20, 64, 49)))
+            block.setTextColor(context.getColor(R.color.app_ink))
             block.textSize = 12f
             block.setPadding(dp(8), dp(4), dp(6), dp(4))
             block.gravity = Gravity.TOP
@@ -110,31 +110,32 @@ class DayTimelineView private constructor(
                 room = context.getString(R.string.lesson_room_label, roomNumber)
             } else {
                 for (line in item.lesson.record.value.split("\n")) {
-                    if (line.startsWith("Sala ")) room = line
+                    if (line.startsWith("Sala ") || line.startsWith("Room ") || line.startsWith("Ауд")) room = line
                 }
             }
-            var label = (if (item.lesson.tentative()) "Orientacyjne · " else "") + item.lesson.record.title
+            var label = (if (item.lesson.tentative()) context.getString(R.string.timeline_tentative_prefix) else "") + item.lesson.record.title
             val height = dp((item.end - item.start) * HOUR_HEIGHT / 60f)
             if (height >= dp(42)) label += "\n$hours"
             if (height >= dp(72) && room.isNotEmpty()) label += "\n$room"
             block.text = label
             block.maxLines = if (height >= dp(72)) 4 else if (height >= dp(42)) 2 else 1
-            block.contentDescription = (if (current) "Teraz. " else "") + item.lesson.record.title + ". " + item.lesson.record.value
+            block.contentDescription = (if (current) context.getString(R.string.timeline_now_prefix) else "") + item.lesson.record.title + ". " + item.lesson.record.value
             val background = GradientDrawable()
             background.setColor(
-                UiHelper.background(
-                    context,
-                    if (current) Color.rgb(190, 232, 211)
-                    else if (item.lesson.tentative()) Color.rgb(251, 240, 217)
-                    else Color.rgb(232, 243, 236)
-                )
+                when {
+                    current -> context.getColor(R.color.app_accent_container)
+                    item.lesson.tentative() -> UiHelper.background(context, Color.rgb(251, 240, 217))
+                    else -> context.getColor(R.color.app_inner_surface)
+                }
             )
             background.cornerRadius = dp(10).toFloat()
             background.setStroke(
                 dp(if (current) 2 else 1),
-                if (current) Color.rgb(23, 107, 87)
-                else if (item.lesson.tentative()) Color.rgb(183, 141, 59)
-                else Color.rgb(186, 210, 195)
+                when {
+                    current -> context.getColor(R.color.app_accent)
+                    item.lesson.tentative() -> context.getColor(R.color.app_warning)
+                    else -> context.getColor(R.color.app_outline_soft)
+                }
             )
             block.background = background
             block.isClickable = true
@@ -177,7 +178,7 @@ class DayTimelineView private constructor(
         private val hourLabels = Array(lastHour - firstHour + 1) { i ->
             String.format(Locale.ROOT, "%02d:00", firstHour + i)
         }
-        private val labelColor = UiHelper.foreground(context, Color.rgb(104, 119, 110))
+        private val labelColor = context.getColor(R.color.app_muted)
         private val outlineColor = context.getColor(R.color.app_outline_soft)
         private val nowColor = UiHelper.foreground(context, Color.rgb(192, 49, 49))
 

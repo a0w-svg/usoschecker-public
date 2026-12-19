@@ -204,7 +204,7 @@ class AttendanceScreenController private constructor() {
                         true
                     }
             }
-            val statuses = menu.addSubMenu(R.string.grades_filter_type)
+            val statuses = menu.addSubMenu(R.string.attendance_filter_status)
             val labels = arrayOf(
                 activity.getString(R.string.attendance_filter_all, data.courses),
                 activity.getString(R.string.attendance_filter_warning, data.warnings),
@@ -218,7 +218,7 @@ class AttendanceScreenController private constructor() {
                     }
             }
             ToolScreenUi.action(menu, R.string.tool_api_methods) { activity.openApiModule("attendance") }
-            ToolScreenUi.action(menu, R.string.attendance_rule_footer) {
+            ToolScreenUi.action(menu, R.string.attendance_rule_menu) {
                 MaterialAlertDialogBuilder(activity)
                     .setMessage(R.string.attendance_rule_footer)
                     .setPositiveButton(R.string.btn_close, null)
@@ -336,6 +336,8 @@ class AttendanceScreenController private constructor() {
             val dialog = builder.create()
             dialog.setOnShowListener {
                 dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                    nameLayout.error = null
+                    termLayout.error = null
                     val name = nameField.text?.toString()?.trim() ?: ""
                     if (name.isEmpty()) {
                         nameLayout.error = activity.getString(R.string.attendance_dialog_error_name)

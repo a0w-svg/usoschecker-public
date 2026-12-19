@@ -67,9 +67,31 @@ internal fun ExperimentalAttendanceWriteCard(
 ) {
     if (!AccountRole.lecturer(state)) return
     val tr = Translator(language)
-    val enabled = preferences == null || LecturerWriteActions.isEnabled(preferences)
-    val acknowledged = preferences == null || LecturerWriteActions.isAcknowledged(preferences)
-    if (!enabled || !acknowledged) return
+    val enabled = remember(preferences) { preferences == null || LecturerWriteActions.isEnabled(preferences) }
+    var acknowledged by remember(preferences) { mutableStateOf(preferences == null || LecturerWriteActions.isAcknowledged(preferences)) }
+    if (!enabled) return
+    if (!acknowledged && preferences != null) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        tr("Aktualizacja obecności w USOS", "Update USOS attendance", "Оновлення присутності в USOS"),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    ExperimentalBadge(language)
+                }
+                ExperimentalAcknowledgementNotice(language) {
+                    LecturerWriteActions.acknowledge(preferences)
+                    acknowledged = true
+                }
+            }
+        }
+        return
+    }
 
     var writeAction by remember { mutableStateOf("entry") } // entry | listMode
     var listId by remember(initialListId) { mutableStateOf(initialListId) }
@@ -113,7 +135,14 @@ internal fun ExperimentalAttendanceWriteCard(
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LecturerWriteActions.ATTENDANCE_MODES.forEach { m ->
-                        FilterChip(selected = attendanceMode == m, onClick = { attendanceMode = m }, label = { Text(m) })
+                        val label = when (m) {
+                            "intramural" -> tr("Obecny (stacjonarnie)", "Present (in-person)", "Присутній (очно)")
+                            "remote" -> tr("Obecny (zdalnie)", "Present (remote)", "Присутній (дистанційно)")
+                            "justified_absence" -> tr("Nieobecność uspr.", "Excused absence", "Поважна причина")
+                            "absence" -> tr("Nieobecny", "Absent", "Відсутній")
+                            else -> m
+                        }
+                        FilterChip(selected = attendanceMode == m, onClick = { attendanceMode = m }, label = { Text(label) })
                     }
                 }
                 OutlinedTextField(
@@ -126,7 +155,13 @@ internal fun ExperimentalAttendanceWriteCard(
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LecturerWriteActions.LIST_MODES.forEach { m ->
-                        FilterChip(selected = listMode == m, onClick = { listMode = m }, label = { Text(m) })
+                        val label = when (m) {
+                            "intramural" -> tr("Stacjonarny", "In-person", "Очний")
+                            "remote" -> tr("Zdalny", "Remote", "Дистанційний")
+                            "hybrid" -> tr("Hybrydowy", "Hybrid", "Гібридний")
+                            else -> m
+                        }
+                        FilterChip(selected = listMode == m, onClick = { listMode = m }, label = { Text(label) })
                     }
                 }
             }
@@ -181,6 +216,10 @@ internal fun ExperimentalAttendanceWriteCard(
                             }
                             onAuthoritativeAttendanceUpdated(updated)
                             onStatusMessage(tr("Zapisano i zweryfikowano listę obecności z USOS.", "Saved and verified attendance list from USOS.", "Збережено та перевірено список присутності з USOS."))
+                        } catch (_: LecturerWriteActions.ConfirmedRefreshFailed) {
+                            onStatusMessage(tr("Zapis potwierdzony, ale ponowny odczyt listy obecności nie powiódł się. Odśwież przed kolejną próbą.", "Write confirmed, but attendance re-read failed. Refresh before trying again.", "Запис підтверджено, але повторне читання списку не вдалося. Оновіть перед повтором."))
+                        } catch (_: LecturerWriteActions.Uncertain) {
+                            onStatusMessage(tr("Wynik zapisu nieznany. Nie ponawiaj automatycznie — sprawdź stan w USOS.", "Write outcome unknown. Do not retry automatically — check status in USOS.", "Результат запису невідомий. Не повторюйте автоматично — перевірте стан у USOS."))
                         } catch (e: Exception) {
                             onStatusMessage(SyncProgress.error(e, language))
                         }
@@ -208,7 +247,7 @@ internal fun ExperimentalLecturerWriteCard(
 ) {
     if (!AccountRole.lecturer(state)) return
     val tr = Translator(language)
-    val enabled = preferences == null || LecturerWriteActions.isEnabled(preferences)
+    val enabled = remember(preferences) { preferences == null || LecturerWriteActions.isEnabled(preferences) }
     var acknowledged by remember(preferences) { mutableStateOf(preferences == null || LecturerWriteActions.isAcknowledged(preferences)) }
     var writeMode by remember { mutableStateOf("points") } // points | grade | taskProps | gradeProps
     var nodeId by remember(initialNodeId) { mutableStateOf(initialNodeId) }
@@ -251,27 +290,9 @@ internal fun ExperimentalLecturerWriteCard(
                 return@Column
             }
             if (!acknowledged && preferences != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            tr(
-                                "Niezweryfikowane na żywym serwerze uczelni. Po każdym zapisie sprawdź wynik w USOS.",
-                                "Not yet verified against the live university server. Check the result in USOS.",
-                                "Ще не перевірено на живому сервері університету. Перевірте результат у USOS."
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Button(onClick = {
-                            LecturerWriteActions.acknowledge(preferences)
-                            acknowledged = true
-                        }) {
-                            Text(tr("Rozumiem, odblokuj zapis eksperymentalny", "I understand, enable experimental writes", "Розумію, увімкнути експериментальний запис"))
-                        }
-                    }
+                ExperimentalAcknowledgementNotice(language) {
+                    LecturerWriteActions.acknowledge(preferences)
+                    acknowledged = true
                 }
                 return@Column
             }
@@ -370,11 +391,18 @@ internal fun ExperimentalLecturerWriteCard(
                         Text(tr("Widoczny dla studentów", "Visible to students", "Видимий для студентів"))
                     }
                     if (writeMode == "taskProps") {
+                        val minParsed = PointsInput.parse(pointsMinInput)
+                        val maxParsed = PointsInput.parse(pointsMaxInput)
+                        val precParsed = pointsPrecisionInput.toIntOrNull()
+                        val minInvalid = minParsed == null || minParsed > 0.0 || (maxParsed != null && minParsed >= maxParsed)
+                        val maxInvalid = maxParsed == null || maxParsed <= 0.0 || (minParsed != null && minParsed >= maxParsed)
+                        val precInvalid = precParsed == null || precParsed !in 0..3
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = pointsMinInput,
                                 onValueChange = { pointsMinInput = it.trim() },
                                 label = { Text(tr("Min. punktów (≤ 0)", "Min points (≤ 0)", "Мін. балів (≤ 0)")) },
+                                isError = minInvalid,
                                 modifier = Modifier.weight(1f),
                                 singleLine = true
                             )
@@ -382,6 +410,7 @@ internal fun ExperimentalLecturerWriteCard(
                                 value = pointsMaxInput,
                                 onValueChange = { pointsMaxInput = it.trim() },
                                 label = { Text(tr("Maks. punktów (> 0)", "Max points (> 0)", "Макс. балів (> 0)")) },
+                                isError = maxInvalid,
                                 modifier = Modifier.weight(1f),
                                 singleLine = true
                             )
@@ -389,6 +418,7 @@ internal fun ExperimentalLecturerWriteCard(
                                 value = pointsPrecisionInput,
                                 onValueChange = { pointsPrecisionInput = it.trim() },
                                 label = { Text(tr("Dokładność (0–3)", "Precision (0–3)", "Точність (0–3)")) },
+                                isError = precInvalid,
                                 modifier = Modifier.weight(1f),
                                 singleLine = true
                             )
@@ -397,10 +427,16 @@ internal fun ExperimentalLecturerWriteCard(
                 }
             }
 
+            val parsedMin = PointsInput.parse(pointsMinInput)
+            val parsedMax = PointsInput.parse(pointsMaxInput)
+            val parsedPrecision = pointsPrecisionInput.toIntOrNull()
+            val taskPropsValid = parsedMin != null && parsedMax != null && parsedMin <= 0.0 && parsedMax > 0.0 &&
+                parsedMin < parsedMax && parsedPrecision != null && parsedPrecision in 0..3
             Button(
                 enabled = nodeId.isNotBlank() && when (writeMode) {
                     "points" -> studentId.isNotBlank() && PointsInput.parse(pointsInput) != null
                     "grade" -> studentId.isNotBlank() && gradeOrderInput.toIntOrNull() != null
+                    "taskProps" -> namePlInput.isNotBlank() && nameEnInput.isNotBlank() && taskPropsValid
                     else -> namePlInput.isNotBlank() && nameEnInput.isNotBlank()
                 },
                 onClick = { confirmDialog = true }
@@ -422,10 +458,15 @@ internal fun ExperimentalLecturerWriteCard(
                 "Node: $nodeId\nStudent ID: $studentId\nGrade order: $gradeOrderInput",
                 "Вузол: $nodeId\nStudent ID: $studentId\nOrder оцінки: $gradeOrderInput"
             )
+            "taskProps" -> tr(
+                "Węzeł: $nodeId\nPL: $namePlInput\nEN: $nameEnInput\nZakres: ${PointsInput.parse(pointsMinInput)}..${PointsInput.parse(pointsMaxInput)} (dokł. ${pointsPrecisionInput.toIntOrNull()})\nWidoczny: $visibleForStudents",
+                "Node: $nodeId\nPL: $namePlInput\nEN: $nameEnInput\nRange: ${PointsInput.parse(pointsMinInput)}..${PointsInput.parse(pointsMaxInput)} (prec. ${pointsPrecisionInput.toIntOrNull()})\nVisible: $visibleForStudents",
+                "Вузол: $nodeId\nPL: $namePlInput\nEN: $nameEnInput\nДіапазон: ${PointsInput.parse(pointsMinInput)}..${PointsInput.parse(pointsMaxInput)} (точн. ${pointsPrecisionInput.toIntOrNull()})\nВидимий: $visibleForStudents"
+            )
             else -> tr(
-                "Węzeł: $nodeId\nPL: $namePlInput\nEN: $nameEnInput",
-                "Node: $nodeId\nPL: $namePlInput\nEN: $nameEnInput",
-                "Вузол: $nodeId\nPL: $namePlInput\nEN: $nameEnInput"
+                "Węzeł: $nodeId\nPL: $namePlInput\nEN: $nameEnInput\nWidoczny: $visibleForStudents",
+                "Node: $nodeId\nPL: $namePlInput\nEN: $nameEnInput\nVisible: $visibleForStudents",
+                "Вузол: $nodeId\nPL: $namePlInput\nEN: $nameEnInput\nВидимий: $visibleForStudents"
             )
         }
         AlertDialog(
@@ -481,9 +522,9 @@ internal fun ExperimentalLecturerWriteCard(
                                     namePl = namePlInput,
                                     nameEn = nameEnInput,
                                     visibleForStudents = visibleForStudents,
-                                    pointsMin = pointsMinInput.toDoubleOrNull() ?: 0.0,
-                                    pointsMax = pointsMaxInput.toDoubleOrNull() ?: 20.0,
-                                    pointsPrecision = pointsPrecisionInput.toIntOrNull() ?: 1,
+                                    pointsMin = checkNotNull(PointsInput.parse(pointsMinInput)),
+                                    pointsMax = checkNotNull(PointsInput.parse(pointsMaxInput)),
+                                    pointsPrecision = checkNotNull(pointsPrecisionInput.toIntOrNull()),
                                     preferences = preferences,
                                     checkAccount = checkSameAccount
                                 )
@@ -504,5 +545,29 @@ internal fun ExperimentalLecturerWriteCard(
                 OutlinedButton(onClick = { confirmDialog = false }) { Text(tr("Anuluj", "Cancel", "Скасувати")) }
             }
         )
+    }
+}
+
+@Composable
+private fun ExperimentalAcknowledgementNotice(language: String, onAcknowledge: () -> Unit) {
+    val tr = Translator(language)
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                tr(
+                    "Niezweryfikowane na żywym serwerze uczelni. Po każdym zapisie sprawdź wynik w USOS.",
+                    "Not yet verified against the live university server. Check the result in USOS.",
+                    "Ще не перевірено на живому сервері університету. Перевірте результат у USOS."
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Button(onClick = onAcknowledge) {
+                Text(tr("Rozumiem, odblokuj zapis eksperymentalny", "I understand, enable experimental writes", "Розумію, увімкнути експериментальний запис"))
+            }
+        }
     }
 }

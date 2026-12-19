@@ -243,4 +243,21 @@ class PlatonMessageTest {
         assertTrue(PlatonTaskParser.parseMessages("").isEmpty())
         assertEquals(2, PlatonSync.messagesJson(rows).length())
     }
+
+    @Test
+    fun parsesNestedDivMessageBodyAndStripsEnglishUnread() {
+        val html = """<div class="mail-box-header"><div class="text">Hello</div><span>2026-10-01</span></div>
+            <div class="user-text">Lecturer</div>
+            <div class="mail-body"><div class="inner"><p>First line</p></div><p>Second line</p></div>"""
+        val detail = PlatonTaskParser.parseMessageDetail(html)
+        assertNotNull(detail)
+        assertTrue(detail!!.body.contains("First line"))
+        assertTrue(detail.body.contains("Second line"))
+
+        val inbox = """<table><tbody><tr data-wiadomoscId="9"><td><a href="#">Teacher Unread</a></td>
+            <td class="mail-subject"><a href="#">Notice</a></td><td>2026-10-01</td></tr></tbody></table>"""
+        val parsed = PlatonTaskParser.parseMessages(inbox)
+        assertEquals("Teacher", parsed[0].sender)
+        assertTrue(parsed[0].unread)
+    }
 }

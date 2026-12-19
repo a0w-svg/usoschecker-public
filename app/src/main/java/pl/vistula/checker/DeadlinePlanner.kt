@@ -10,7 +10,7 @@ import pl.vistula.checker.core.TaskTools
 /** The payments tab and reminders must agree after a payments-only refresh. */
 internal class PaymentSource(display: JSONObject, entry: JSONObject, language: String) {
     private val snapshot = display.optJSONObject("snapshot")
-    private val cached = entry.optJSONObject("data")?.optJSONObject(language)
+    private val cached = entry.optJSONObject("data")?.optJSONObject(pl.vistula.checker.core.ApiLanguage.normalize(language))
     val useCache = cached != null && (snapshot == null || entry.optLong("fetchedAt") >= display.optLong("successAt"))
     val payments = (if (useCache) cached else snapshot?.optJSONObject("payments"))?.let { PaymentInfo.from(it) }
 }

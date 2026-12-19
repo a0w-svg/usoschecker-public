@@ -579,11 +579,11 @@ The filter excludes admin operations, writes and credential flows. Form coverage
 | `services/tt/course_edition` | `tt` | consumer:ignored, token:ignored | `none` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
 | `services/tt/course_editions` | `tt` | consumer:ignored, token:ignored | `none` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
 | `services/tt/room` | `tt` | consumer:required, token:ignored | `none` | No | Yes | Campus Guide (Room Schedule) | Yes | No | Form | Dedicated UI |
-| `services/tt/staff` | `tt` | consumer:optional, token:optional | `none` | No | Yes | Schedule / Lecturer Panel / Staff Directory | Yes | No | Form | Dedicated UI |
+| `services/tt/staff` | `tt` | consumer:optional, token:optional | `none` | No | Yes | Schedule / Lecturer Panel / Staff Directory | Yes | No | Named fixture | Dedicated UI |
 | `services/tt/student` | `tt` | consumer:required, token:required | `studies` | No | Yes | Schedule / Home | Yes | No | Form | Dedicated UI |
 | `services/tt/upcoming_ical` | `tt` | consumer:optional, token:optional | `none` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
 | `services/tt/upcoming_share` | `tt` | consumer:required, token:required | `studies` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
-| `services/tt/user` | `tt` | consumer:required, token:required | `studies` | No | Yes | Schedule / Home (Lecturer) | Yes | No | Form | Dedicated UI |
+| `services/tt/user` | `tt` | consumer:required, token:required | `studies` | No | Yes | Schedule / Home (Lecturer) | Yes | No | Named fixture | Dedicated UI |
 | `services/uprefs/change_preference` | `uprefs` | consumer:required, token:required | `change_all_preferences` | No | No | API Explorer | No | No | Metadata | Outside read filter |
 | `services/uprefs/preference` | `uprefs` | consumer:required, token:required | `none` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
 | `services/uprefs/preferences` | `uprefs` | consumer:required, token:optional | `none` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |

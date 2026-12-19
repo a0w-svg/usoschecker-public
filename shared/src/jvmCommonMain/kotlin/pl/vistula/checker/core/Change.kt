@@ -121,25 +121,30 @@ class Change {
                 val op = old.metadata.optBoolean("passes")
                 val cp = current.metadata.optBoolean("passes")
                 if (op != cp) {
-                    try { meta.put("diffPasses", (if (op) "Zaliczono" else "Brak zaliczenia") + " → " + (if (cp) "Zaliczono" else "Brak zaliczenia")) } catch (ignored: JSONException) {}
+                    val yes = ApiLanguage.label("Zaliczono", "Passed", "Зараховано")
+                    val no = ApiLanguage.label("Brak zaliczenia", "Not passed", "Не зараховано")
+                    try { meta.put("diffPasses", (if (op) yes else no) + " → " + (if (cp) yes else no)) } catch (ignored: JSONException) {}
                 }
             }
             if (old.metadata.has("countsIntoAverage") && current.metadata.has("countsIntoAverage")) {
                 val oc = old.metadata.optBoolean("countsIntoAverage")
                 val cc = current.metadata.optBoolean("countsIntoAverage")
                 if (oc != cc) {
-                    try { meta.put("diffCountsIntoAverage", (if (oc) "Wliczana do średniej" else "Niewliczana do średniej") + " → " + (if (cc) "Wliczana do średniej" else "Niewliczana do średniej")) } catch (ignored: JSONException) {}
+                    val yes = ApiLanguage.label("Wliczana do średniej", "Counts toward GPA", "Враховується в середній бал")
+                    val no = ApiLanguage.label("Niewliczana do średniej", "Excluded from GPA", "Не враховується в середній бал")
+                    try { meta.put("diffCountsIntoAverage", (if (oc) yes else no) + " → " + (if (cc) yes else no)) } catch (ignored: JSONException) {}
                 }
             }
+            val none = ApiLanguage.label("(brak)", "(none)", "(немає)")
             val oldDesc = old.metadata.optString("valueDescription", "").trim()
             val curDesc = current.metadata.optString("valueDescription", "").trim()
             if (oldDesc != curDesc && (oldDesc.isNotEmpty() || curDesc.isNotEmpty())) {
-                try { meta.put("diffValueDescription", (if (oldDesc.isEmpty()) "(brak)" else oldDesc) + " → " + (if (curDesc.isEmpty()) "(brak)" else curDesc)) } catch (ignored: JSONException) {}
+                try { meta.put("diffValueDescription", (if (oldDesc.isEmpty()) none else oldDesc) + " → " + (if (curDesc.isEmpty()) none else curDesc)) } catch (ignored: JSONException) {}
             }
             val oldCom = old.metadata.optString("comment", "").trim()
             val curCom = current.metadata.optString("comment", "").trim()
             if (oldCom != curCom && (oldCom.isNotEmpty() || curCom.isNotEmpty())) {
-                try { meta.put("diffComment", (if (oldCom.isEmpty()) "(brak)" else oldCom) + " → " + (if (curCom.isEmpty()) "(brak)" else curCom)) } catch (ignored: JSONException) {}
+                try { meta.put("diffComment", (if (oldCom.isEmpty()) none else oldCom) + " → " + (if (curCom.isEmpty()) none else curCom)) } catch (ignored: JSONException) {}
             }
             var od = old.metadata.optString("date", old.date).trim()
             if (od.isEmpty() && bDate.length >= 10) od = bDate.substring(0, 10)
@@ -248,8 +253,10 @@ class Change {
     fun getComment(): String = optMeta("comment")
 
     companion object {
-        private fun changedText(before: String, after: String): String =
-            (if (before.isEmpty()) "(brak)" else before) + " → " + (if (after.isEmpty()) "(brak)" else after)
+        private fun changedText(before: String, after: String): String {
+            val none = ApiLanguage.label("(brak)", "(none)", "(немає)")
+            return (if (before.isEmpty()) none else before) + " → " + (if (after.isEmpty()) none else after)
+        }
 
         private fun cloneJson(o: JSONObject?): JSONObject {
             if (o == null) return JSONObject()

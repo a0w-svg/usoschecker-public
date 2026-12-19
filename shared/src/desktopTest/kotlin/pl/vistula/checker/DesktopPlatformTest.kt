@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import org.json.JSONObject
 
 class DesktopPlatformTest {
@@ -111,6 +112,25 @@ class DesktopPlatformTest {
 
             repo.disconnect()
             assertEquals(0, repo.read().length())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun desktopKeyValueStorePreservesCorruptFileInsteadOfOverwriting() {
+        val tempDir = Files.createTempDirectory("vistula_kv_preserve").toFile()
+        try {
+            val file = tempDir.resolve("preferences.json")
+            file.writeText("{corrupt")
+            val store = DesktopKeyValueStore(file)
+            assertEquals("fallback", store.getString("missing", "fallback"))
+            try {
+                store.putString("a", "b")
+                fail("Expected IOException when overwriting unreadable preferences")
+            } catch (_: java.io.IOException) {
+                assertEquals("{corrupt", file.readText())
+            }
         } finally {
             tempDir.deleteRecursively()
         }

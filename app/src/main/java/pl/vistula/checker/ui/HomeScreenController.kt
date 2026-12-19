@@ -46,7 +46,7 @@ class HomeScreenController private constructor() {
             if (!demo) ApiStatusUi.renderSyncHealth(activity, content, state, demo) { activity.sync() }
             renderDeadlinesPreview(activity, content, if (demo) demoTasks else state.optJSONArray("tasks"), if (demo) null else state.optJSONObject("studentServices"))
             snapshot ?: return
-            renderPaymentsAlert(activity, content, snapshot)
+            renderPaymentsAlert(activity, content, d, snapshot)
             renderConflictAlert(activity, content, snapshot)
             if (d.optLong("successAt") > 0) {
                 val stamp = inflate(activity, R.layout.home_updated, content) as TextView
@@ -98,11 +98,13 @@ class HomeScreenController private constructor() {
             return card
         }
 
-        private fun renderPaymentsAlert(activity: MainActivity, content: LinearLayout, snapshot: Snapshot) {
-            val payments = snapshot.payments ?: return
+        private fun renderPaymentsAlert(activity: MainActivity, content: LinearLayout, display: JSONObject, snapshot: Snapshot) {
+            val entry = display.optJSONObject("studentServices")?.optJSONObject("payments") ?: JSONObject()
+            val language = Language.currentLocale(activity).language
+            val payments = pl.vistula.checker.PaymentSource(display, entry, language).payments ?: snapshot.payments ?: return
             if (!payments.hasOverdue()) return
             val title = if (payments.hasUnknownSettlement()) activity.getString(R.string.payments_settlement_unknown)
-                else activity.getString(R.string.home_payments_due, PaymentAmounts.unpaid(payments, Language.currentLocale(activity).language))
+                else activity.getString(R.string.home_payments_due, PaymentAmounts.unpaid(payments, language))
             val card = alert(
                 activity, content,
                 activity.getString(R.string.home_payments_attention),

@@ -292,6 +292,12 @@ class LecturerTest {
         val updatedAtt = LecturerWriteActions.updateAttendance(attClient, lecturerCreds, "att-1", "301", "remote", "Online", store)
         assertEquals("att-1", updatedAtt.getString("id"))
         assertEquals(1, attCalls.count { it.contains("update_attendance") })
+        val listCalls = attCalls.filter { it.contains("services/attendance/attendance_list") }
+        assertTrue(listCalls.isNotEmpty())
+        for (call in listCalls) {
+            assertTrue("Expected list_id= in $call", call.contains("list_id=att-1"))
+            assertFalse("Unexpected id= in $call", call.contains("?id=") || call.contains("&id="))
+        }
         val updatedMode = LecturerWriteActions.changeAttendanceListMode(attClient, lecturerCreds, "att-1", "remote", store)
         assertEquals("remote", updatedMode.getString("mode"))
     }
@@ -375,6 +381,88 @@ class LecturerTest {
         } catch (_: LecturerWriteActions.Uncertain) {
             assertEquals(1, dropCalls.count { it.contains("update_points") })
         }
+    }
+
+    @Test
+    fun nodePropertyWritesSendResultsVisibleToStudents() {
+        val store = MapStore()
+        LecturerWriteActions.setEnabled(store, true)
+        LecturerWriteActions.acknowledge(store)
+        val lecturerCreds = JSONObject()
+            .put("key", "k").put("secret", "s")
+            .put("token", "t").put("tokenSecret", "ts")
+            .put("staffStatus", 2).put("studentStatus", 0)
+            .put("scopes", "staff_perspective|crstests")
+        val postedBodies = mutableListOf<String>()
+        val client = UsosClient(lecturerCreds, {}, { uri ->
+            when {
+                uri.contains("services/crstests/node2") ->
+                    FakeHttpConnection(uri, 200, """{"id":"101","type":"task","results_visible_to_students":true}""")
+                uri.contains("change_grade_node_properties") || uri.contains("change_task_node_properties") ->
+                    object : HttpURLConnection(URI(uri).toURL()) {
+                        private val out = object : ByteArrayOutputStream() {
+                            override fun close() {
+                                super.close()
+                                postedBodies.add(toString("UTF-8"))
+                            }
+                        }
+                        override fun connect() {}
+                        override fun disconnect() {}
+                        override fun usingProxy(): Boolean = false
+                        override fun getResponseCode(): Int = 200
+                        override fun getContentType(): String = "application/json"
+                        override fun getOutputStream(): OutputStream = out
+                        override fun getInputStream(): InputStream = ByteArrayInputStream("""{"success":true}""".toByteArray(Charsets.UTF_8))
+                        override fun getErrorStream(): InputStream = inputStream
+                    }
+                else -> FakeHttpConnection(uri, 404, "{}")
+            }
+        })
+        LecturerWriteActions.changeTaskNodeProperties(client, lecturerCreds, "101", "PL", "EN", false, 0.0, 20.0, 1, store)
+        val gradeClient = UsosClient(lecturerCreds, {}, { uri ->
+            when {
+                uri.contains("services/crstests/node2") ->
+                    FakeHttpConnection(uri, 200, """{"id":"102","type":"grade","results_visible_to_students":true}""")
+                uri.contains("change_grade_node_properties") ->
+                    object : HttpURLConnection(URI(uri).toURL()) {
+                        private val out = object : ByteArrayOutputStream() {
+                            override fun close() {
+                                super.close()
+                                postedBodies.add(toString("UTF-8"))
+                            }
+                        }
+                        override fun connect() {}
+                        override fun disconnect() {}
+                        override fun usingProxy(): Boolean = false
+                        override fun getResponseCode(): Int = 200
+                        override fun getContentType(): String = "application/json"
+                        override fun getOutputStream(): OutputStream = out
+                        override fun getInputStream(): InputStream = ByteArrayInputStream("""{"success":true}""".toByteArray(Charsets.UTF_8))
+                        override fun getErrorStream(): InputStream = inputStream
+                    }
+                else -> FakeHttpConnection(uri, 404, "{}")
+            }
+        })
+        LecturerWriteActions.changeGradeNodeProperties(gradeClient, lecturerCreds, "102", "PL", "EN", true, store)
+        assertEquals(2, postedBodies.size)
+        for (body in postedBodies) {
+            assertTrue("Expected results_visible_to_students in $body", body.contains("results_visible_to_students="))
+            assertFalse("Unexpected visible_for_students in $body", body.contains("visible_for_students="))
+        }
+    }
+
+    @Test
+    fun featureAccessPreservesSharedCrstestsScope() {
+        val both = FeatureAccess.change(FeatureAccess.change("grades|studies|offline_access", "tests", true), "lecturer", true)
+        assertTrue(FeatureAccess.selected(both, "tests"))
+        assertTrue(FeatureAccess.selected(both, "lecturer"))
+        val withoutTests = FeatureAccess.change(both, "tests", false)
+        assertTrue(FeatureAccess.selected(withoutTests, "lecturer"))
+        assertTrue(StudentServices.hasScope(withoutTests, "crstests"))
+        val withoutLecturer = FeatureAccess.change(both, "lecturer", false)
+        assertTrue(FeatureAccess.selected(withoutLecturer, "tests"))
+        assertTrue(StudentServices.hasScope(withoutLecturer, "crstests"))
+        assertFalse(StudentServices.hasScope(withoutLecturer, "staff_perspective"))
     }
 
     private class MapStore : KeyValueStore {

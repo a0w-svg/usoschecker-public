@@ -88,7 +88,7 @@ data class UiStrings(
             tabMore = "Więcej",
             statusDemoMode = "Tryb Demo",
             statusConnected = "Połączono z USOS",
-            statusDisconnected = "Niepołączono z USOS",
+            statusDisconnected = "Nie połączono z USOS",
             statusReady = "Gotowy do pracy offline/online",
             btnDemo = "Demo",
             btnSync = "Synchronizuj",

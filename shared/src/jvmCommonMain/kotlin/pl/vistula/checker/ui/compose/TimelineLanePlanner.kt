@@ -16,13 +16,15 @@ data class PlacedLesson(
 object TimelineLanePlanner {
     @JvmStatic
     fun hourBounds(lessons: List<LessonTime>, day: LocalDate): IntArray {
+        val dayLessons = lessons.filter { it.intersects(day) }
         var first = 8
         var last = 20
-        for (lesson in lessons) {
+        for (lesson in dayLessons) {
             val startMin = if (lesson.start.toLocalDate().isBefore(day)) 0 else lesson.start.hour * 60 + lesson.start.minute
             val endMin = if (lesson.end.toLocalDate().isAfter(day)) 1440 else lesson.end.hour * 60 + lesson.end.minute
+            val effectiveEnd = min(1440, max(startMin + 15, endMin))
             first = min(first, startMin / 60)
-            last = max(last, (endMin + 59) / 60)
+            last = max(last, (effectiveEnd + 59) / 60)
         }
         val clampedFirst = first.coerceIn(0, 22)
         val clampedLast = last.coerceIn(clampedFirst + 1, 24)
@@ -31,7 +33,8 @@ object TimelineLanePlanner {
 
     @JvmStatic
     fun placeLessons(lessons: List<LessonTime>, day: LocalDate): List<PlacedLesson> {
-        if (lessons.isEmpty()) return emptyList()
+        val dayLessons = lessons.filter { it.intersects(day) }
+        if (dayLessons.isEmpty()) return emptyList()
         class MutableItem(
             val lesson: LessonTime,
             val start: Int,
@@ -40,10 +43,11 @@ object TimelineLanePlanner {
             var columnCount: Int = 1
         )
 
-        val items = lessons.map { lesson ->
+        val items = dayLessons.map { lesson ->
             val startMin = if (lesson.start.toLocalDate().isBefore(day)) 0 else lesson.start.hour * 60 + lesson.start.minute
             val endMin = if (lesson.end.toLocalDate().isAfter(day)) 1440 else lesson.end.hour * 60 + lesson.end.minute
-            MutableItem(lesson, startMin, max(startMin + 15, endMin))
+            val effectiveEnd = min(1440, max(startMin + 15, endMin))
+            MutableItem(lesson, startMin, effectiveEnd)
         }.sortedBy { it.start }
 
         val activeGroup = ArrayList<MutableItem>()

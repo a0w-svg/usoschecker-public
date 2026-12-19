@@ -303,9 +303,12 @@ class GradesScreenController private constructor() {
                         }
                         section.addView(headings)
                     }
-                    UiHelper.tray(activity, section).addView(table, LinearLayout.LayoutParams(-1, -2))
-                    for (group in courseGroups) {
-                        renderCourseGroup(activity, table, group, snapshot, renderedTestIds, listener, columns, widths, stacked)
+                    if (courseGroups.isNotEmpty()) {
+                        val tableContainer = UiHelper.tray(activity, section)
+                        tableContainer.addView(table, LinearLayout.LayoutParams(-1, -2))
+                        for (group in courseGroups) {
+                            renderCourseGroup(activity, table, group, snapshot, renderedTestIds, listener, columns, widths, stacked)
+                        }
                     }
                     for (course in pendingCourses) {
                         renderUngradedCourse(activity, section, course)
@@ -355,7 +358,7 @@ class GradesScreenController private constructor() {
                                 val testBox = UiHelper.section(activity, testsSection)
                                 UiHelper.add(activity, testBox, ctr.testName, 17, Tone.INK, true)
                                 UiHelper.add(activity, testBox, ctr.courseName, 13, Tone.INK, true)
-                                if (ctr.maxPoints > 0) {
+                                if (ctr.maxPoints > 0 && ctr.hasPoints) {
                                     UiHelper.add(
                                         activity,
                                         testBox,
@@ -370,7 +373,7 @@ class GradesScreenController private constructor() {
                                         Tone.INK,
                                         false
                                     )
-                                } else if (!ctr.points.isNaN() && ctr.points > 0) {
+                                } else if (ctr.hasPoints && !ctr.points.isNaN()) {
                                     UiHelper.add(
                                         activity,
                                         testBox,
@@ -674,7 +677,7 @@ class GradesScreenController private constructor() {
                 ) {
                     UiHelper.heading(activity, body, test.testName)
                     try {
-                        if (test.maxPoints > 0) {
+                        if (test.maxPoints > 0 && test.hasPoints) {
                             UiHelper.add(
                                 activity,
                                 body,
@@ -689,7 +692,7 @@ class GradesScreenController private constructor() {
                                 Tone.INK,
                                 false
                             )
-                        } else if (test.hasPoints) {
+                        } else if (test.hasPoints && !test.points.isNaN()) {
                             UiHelper.add(activity, body, activity.getString(R.string.grades_points_without_max, test.points), 15, Tone.INK, false)
                         }
                         if (test.grade.isNotEmpty()) {
@@ -878,8 +881,8 @@ class GradesScreenController private constructor() {
                     val count = countField.text.toString().toInt()
                     val reqSimple = summary.requiredAverage(target, count)
 
-                    val ectsPoints = ectsField.text.toString().replace(',', '.').toDouble()
-                    val reqEcts = summary.requiredEctsGrade(target, ectsPoints)
+                    val ectsPoints = ectsField.text.toString().replace(',', '.').toDoubleOrNull()
+                    val reqEcts = if (ectsPoints != null && ectsPoints > 0.0) summary.requiredEctsGrade(target, ectsPoints) else Double.NaN
 
                     val sb = StringBuilder()
                     if (!reqSimple.isNaN()) {
@@ -894,7 +897,7 @@ class GradesScreenController private constructor() {
                         if (reqSimple > 5.0) sb.append(activity.getString(R.string.grades_sim_impossible))
                         else if (reqSimple <= 3.0) sb.append(activity.getString(R.string.grades_sim_already_reached))
                     }
-                    if (!reqEcts.isNaN() && !summary.ectsAverage.isNaN()) {
+                    if (!reqEcts.isNaN() && !summary.ectsAverage.isNaN() && ectsPoints != null) {
                         if (sb.isNotEmpty()) sb.append("\n\n")
                         sb.append(
                             String.format(
@@ -907,7 +910,7 @@ class GradesScreenController private constructor() {
                         if (reqEcts > 5.0) sb.append(activity.getString(R.string.grades_sim_impossible))
                         else if (reqEcts <= 3.0) sb.append(activity.getString(R.string.grades_sim_already_reached))
                     }
-                    resultView.text = sb.toString()
+                    resultView.text = if (sb.isEmpty()) activity.getString(R.string.grades_sim_input_error) else sb.toString()
                 } catch (_: Exception) {
                     resultView.text = activity.getString(R.string.grades_sim_input_error)
                 }

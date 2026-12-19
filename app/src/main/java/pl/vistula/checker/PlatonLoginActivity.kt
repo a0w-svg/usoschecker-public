@@ -155,8 +155,18 @@ class PlatonLoginActivity : AppCompatActivity() {
             false
         }
 
-        internal fun isPlatonLoginForm(url: String?): Boolean =
-            url != null && url.lowercase().trimEnd('/').let { it.endsWith("platon.vistula.edu.pl/logowanie") || it.endsWith("/zaloguj") }
+        internal fun isPlatonLoginForm(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            return try {
+                val uri = java.net.URI(url)
+                if (!"https".equals(uri.scheme, ignoreCase = true)) return false
+                if (!"platon.vistula.edu.pl".equals(uri.host, ignoreCase = true)) return false
+                val path = uri.path?.lowercase(java.util.Locale.ROOT)?.trimEnd('/').orEmpty()
+                path == "/logowanie" || path.endsWith("/zaloguj")
+            } catch (_: Exception) {
+                false
+            }
+        }
 
         /** Microsoft's form or Platon's own sign-in page, where the local-account button is useful. */
         private fun onLoginPage(url: String?): Boolean =

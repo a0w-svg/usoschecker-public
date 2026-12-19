@@ -68,13 +68,17 @@ internal fun RegistrationsBlock(env: ExtrasEnv) {
     SectionHead(
         title = tr("Rejestracje i koszyk zapisów (tylko odczyt)", "Course registrations & cart (read-only)", "Реєстрації та кошик записів (лише читання)"),
         onClick = env.refreshOrNull {
-            StudentServiceLoader.refresh(repository, "registrations")
-            StudentServiceLoader.refresh(repository, "tokenRegistrations")
+            if (!AccountRole.lecturerOnly(state) && StudentServices.hasScope(state.optString("scopes"), "studies")) {
+                runCatching { StudentServiceLoader.refresh(repository, "registrations", language = language) }
+                runCatching { StudentServiceLoader.refresh(repository, "tokenRegistrations", language = language) }
+            }
         },
         modifier = Modifier
     )
+    val studiesScope = if (AccountRole.lecturerOnly(state)) null else "studies"
+    val grantedScopes = state.optString("scopes")
     val regEntry = services?.optJSONObject("registrations")
-    ServiceStatusBanner(regEntry, language)
+    ServiceStatusBanner(regEntry, language, requiredScope = studiesScope, grantedScopes = grantedScopes)
     val regData = regEntry?.optJSONObject("data")
     val regs = regData?.optJSONArray("registrations") ?: JSONArray()
     val cart = regData?.optJSONArray("cart") ?: JSONArray()
@@ -113,7 +117,11 @@ internal fun RegistrationsBlock(env: ExtrasEnv) {
                 val places = if (limits > 0) "$count/$limits" else "$count"
                 ItemRow(
                     title = StudentServices.localized(c.opt("course_name"), language).ifEmpty { c.optString("course_id") },
-                    sub = "${c.optString("term_id")} · ${c.optString("user_registration_status")} · ${tr("miejsca", "places", "місця")}: $places"
+                    sub = listOf(
+                        c.optString("term_id"),
+                        c.optString("user_registration_status"),
+                        "${tr("miejsca", "places", "місця")}: $places"
+                    ).filter { it.isNotBlank() }.joinToString(" · ")
                 )
             }
         }
@@ -132,7 +140,7 @@ internal fun RegistrationsBlock(env: ExtrasEnv) {
     }
     Text(tr("Rejestracje żetonowe", "Token registrations", "Реєстрації за токенами"), style = MaterialTheme.typography.titleMedium)
     val tokenEntry = services?.optJSONObject("tokenRegistrations")
-    ServiceStatusBanner(tokenEntry, language)
+    ServiceStatusBanner(tokenEntry, language, requiredScope = studiesScope, grantedScopes = grantedScopes)
     val tokenRows = tokenEntry?.optJSONObject("data")?.optJSONArray("registrations") ?: JSONArray()
     if (tokenRows.length() == 0 && (tokenEntry?.optLong("fetchedAt") ?: 0L) > 0L) {
         QuietLine(tr("Brak rejestracji żetonowych.", "No token registrations.", "Немає реєстрацій за токенами."))
@@ -143,9 +151,11 @@ internal fun RegistrationsBlock(env: ExtrasEnv) {
                 val row = tokenRows.getJSONObject(i)
                 val id = row.optString("id")
                 val title = StudentServices.localized(row.opt("description"), language).ifEmpty { id }
+                val canInspectToken = id.isNotBlank() && (live || state.optString("token") == "demo")
                 ItemRow(title = title,
-                    sub = listOf(row.optString("status"), StudentServices.localized(row.opt("message"), language), tr("Zobacz tury", "View rounds", "Переглянути тури")).filter { it.isNotBlank() }.joinToString(" · "),
-                    onClick = if (id.isNotBlank() && (live || state.optString("token") == "demo")) ({
+                    sub = listOf(row.optString("status"), StudentServices.localized(row.opt("message"), language),
+                        if (canInspectToken) tr("Zobacz tury", "View rounds", "Переглянути тури") else "").filter { it.isNotBlank() }.joinToString(" · "),
+                    onClick = if (canInspectToken) ({
                         if (state.optString("token") == "demo") tokenDetails = title to DemoStudentServices.demoTokenRegistrationDetails(id)
                         else runAsync {
                             val creds = repository.read()

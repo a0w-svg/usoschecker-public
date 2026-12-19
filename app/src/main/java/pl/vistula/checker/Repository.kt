@@ -101,6 +101,8 @@ class Repository(c: Context, clients: SharedRepository.ClientFactory) : StateRep
 
     fun refreshGrades(progress: Consumer<String>): List<Change> = delegate.refreshGrades(progress)
 
+    override fun currentLanguage(): String = delegate.currentLanguage()
+
     fun disconnect() {
         delegate.disconnect()
     }

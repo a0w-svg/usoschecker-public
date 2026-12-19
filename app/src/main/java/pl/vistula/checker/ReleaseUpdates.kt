@@ -120,11 +120,12 @@ class ReleaseUpdates private constructor() {
                 manager.cancel(NOTIFICATION_ID)
                 return
             }
+            val textContext = pl.vistula.checker.ui.Language.localizedContext(context)
             if (!enabled(context) || release.version == preferences(context).getString("notified", "")) return
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL,
-                    context.getString(R.string.updates_channel),
+                    textContext.getString(R.string.updates_channel),
                     NotificationManager.IMPORTANCE_DEFAULT
                 )
             )
@@ -147,14 +148,14 @@ class ReleaseUpdates private constructor() {
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notes = if (release.notes.isBlank()) context.getString(R.string.updates_notes_missing) else release.notes
+            val notes = if (release.notes.isBlank()) textContext.getString(R.string.updates_notes_missing) else release.notes
             try {
                 manager.notify(
                     NOTIFICATION_ID,
                     NotificationCompat.Builder(context, CHANNEL)
                         .setSmallIcon(R.drawable.ic_notification)
-                        .setContentTitle(context.getString(R.string.updates_available, release.version))
-                        .setContentText(context.getString(R.string.updates_tap_notes))
+                        .setContentTitle(textContext.getString(R.string.updates_available, release.version))
+                        .setContentText(textContext.getString(R.string.updates_tap_notes))
                         .setStyle(NotificationCompat.BigTextStyle().bigText(notes))
                         .setContentIntent(pending)
                         .setAutoCancel(true)

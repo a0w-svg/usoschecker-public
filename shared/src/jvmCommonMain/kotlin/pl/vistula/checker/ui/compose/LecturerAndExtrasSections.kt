@@ -325,41 +325,36 @@ internal fun LecturerWorkspaceSection(
                 }
                 selectedGroupDetail?.let { detail ->
                     val participants = detail.optJSONArray("participants") ?: JSONArray()
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    StudentServices.localized(detail.opt("course_name"), language) +
-                                        " · " + tr("Grupa ", "Group ", "Група ") + detail.optString("group_number"),
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                OutlinedButton(onClick = { selectedGroupDetail = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
-                            }
+                    VistulaCard {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                tr("Uczestnicy grupy (", "Group participants (", "Учасники групи (") +
-                                    "${participants.length()}/${detail.optInt("participantsTotal", participants.length())}):",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = t.muted
+                                StudentServices.localized(detail.opt("course_name"), language) +
+                                    " · " + tr("Grupa ", "Group ", "Група ") + detail.optString("group_number"),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
-                            if (detail.optBoolean("participantsTruncated", false)) {
-                                Text(
-                                    tr("Lista ograniczona do ${LecturerServices.MAX_PARTICIPANTS} osób.", "List capped at ${LecturerServices.MAX_PARTICIPANTS} participants.", "Список обмежено ${LecturerServices.MAX_PARTICIPANTS} особами."),
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                            if (participants.length() == 0) {
-                                Text(tr("Brak uczestników lub brak uprawnień zakresu 'studies'.", "No participants or missing 'studies' scope.", "Немає учасників або бракує дозволу 'studies'."))
-                            } else {
-                                for (i in 0 until participants.length()) {
-                                    val p = LecturerServices.Participant(participants.getJSONObject(i))
-                                    val album = if (p.studentNumber.isNotEmpty()) " (${p.studentNumber})" else ""
-                                    Text("${i + 1}. ${p.displayName()}$album · ID: ${p.id}", style = MaterialTheme.typography.bodyMedium)
-                                }
+                            OutlinedButton(onClick = { selectedGroupDetail = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+                        }
+                        Text(
+                            tr("Uczestnicy grupy (", "Group participants (", "Учасники групи (") +
+                                "${participants.length()}/${detail.optInt("participantsTotal", participants.length())}):",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = t.muted
+                        )
+                        if (detail.optBoolean("participantsTruncated", false)) {
+                            Text(
+                                tr("Lista ograniczona do ${LecturerServices.MAX_PARTICIPANTS} osób.", "List capped at ${LecturerServices.MAX_PARTICIPANTS} participants.", "Список обмежено ${LecturerServices.MAX_PARTICIPANTS} особами."),
+                                color = MaterialTheme.colorScheme.tertiary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (participants.length() == 0) {
+                            Text(tr("Brak uczestników lub brak uprawnień zakresu 'studies'.", "No participants or missing 'studies' scope.", "Немає учасників або бракує дозволу 'studies'."))
+                        } else {
+                            for (i in 0 until participants.length()) {
+                                val p = LecturerServices.Participant(participants.getJSONObject(i))
+                                val album = if (p.studentNumber.isNotEmpty()) " (${p.studentNumber})" else ""
+                                Text("${i + 1}. ${p.displayName()}$album · ID: ${p.id}", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -420,27 +415,22 @@ internal fun LecturerWorkspaceSection(
                     }
                 }
                 selectedNodeDetail?.let { detail ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    StudentServices.localized(detail.opt("name"), language).ifEmpty { detail.optString("id") },
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                OutlinedButton(onClick = { selectedNodeDetail = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
-                            }
-                            Text("ID: ${detail.optString("id")} · ${detail.optString("type")}", style = MaterialTheme.typography.bodySmall, color = t.muted)
-                            val hist = detail.optJSONArray("histogram") ?: JSONArray()
-                            if (hist.length() > 0) {
-                                Text(tr("Statystyki węzła:", "Node statistics:", "Статистика вузла:"), style = MaterialTheme.typography.labelLarge)
-                                for (k in 0 until hist.length()) {
-                                    val h = hist.getJSONObject(k)
-                                    Text("${h.optString("label")}: ${h.optInt("count")}", style = MaterialTheme.typography.bodySmall)
-                                }
+                    VistulaCard {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                StudentServices.localized(detail.opt("name"), language).ifEmpty { detail.optString("id") },
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            OutlinedButton(onClick = { selectedNodeDetail = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+                        }
+                        Text("ID: ${detail.optString("id")} · ${detail.optString("type")}", style = MaterialTheme.typography.bodySmall, color = t.muted)
+                        val hist = detail.optJSONArray("histogram") ?: JSONArray()
+                        if (hist.length() > 0) {
+                            Text(tr("Statystyki węzła:", "Node statistics:", "Статистика вузла:"), style = MaterialTheme.typography.labelLarge)
+                            for (k in 0 until hist.length()) {
+                                val h = hist.getJSONObject(k)
+                                Text("${h.optString("label")}: ${h.optInt("count")}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -536,31 +526,26 @@ internal fun LecturerWorkspaceSection(
                 }
                 selectedAttendanceDetail?.let { detail ->
                     val entries = detail.optJSONArray("entries") ?: JSONArray()
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    tr("Lista obecności #", "Attendance list #", "Список присутності #") +
-                                        "${detail.optString("id")} · ${detail.optString("date")} (${detail.optString("mode")})",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                OutlinedButton(onClick = { selectedAttendanceDetail = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
-                            }
-                            if (entries.length() == 0) {
-                                Text(tr("Brak wpisów na tej liście.", "No attendance entries on this list.", "У цьому списку немає записів."))
-                            } else {
-                                for (k in 0 until entries.length()) {
-                                    val e = entries.getJSONObject(k)
-                                    val name = listOf(e.optString("first_name"), e.optString("last_name")).filter { it.isNotEmpty() }.joinToString(" ")
-                                        .ifEmpty { "ID: ${e.optString("student_id")}" }
-                                    val mode = e.optString("attendance_mode")
-                                    val comment = e.optString("comment").takeIf { it.isNotEmpty() }?.let { " — $it" }.orEmpty()
-                                    Text("${k + 1}. $name (ID: ${e.optString("student_id")}): $mode$comment", style = MaterialTheme.typography.bodySmall)
-                                }
+                    VistulaCard {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                tr("Lista obecności #", "Attendance list #", "Список присутності #") +
+                                    "${detail.optString("id")} · ${detail.optString("date")} (${detail.optString("mode")})",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            OutlinedButton(onClick = { selectedAttendanceDetail = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
+                        }
+                        if (entries.length() == 0) {
+                            Text(tr("Brak wpisów na tej liście.", "No attendance entries on this list.", "У цьому списку немає записів."))
+                        } else {
+                            for (k in 0 until entries.length()) {
+                                val e = entries.getJSONObject(k)
+                                val name = listOf(e.optString("first_name"), e.optString("last_name")).filter { it.isNotEmpty() }.joinToString(" ")
+                                    .ifEmpty { "ID: ${e.optString("student_id")}" }
+                                val mode = e.optString("attendance_mode")
+                                val comment = e.optString("comment").takeIf { it.isNotEmpty() }?.let { " — $it" }.orEmpty()
+                                Text("${k + 1}. $name (ID: ${e.optString("student_id")}): $mode$comment", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }

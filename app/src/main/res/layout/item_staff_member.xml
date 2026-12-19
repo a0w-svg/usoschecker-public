@@ -5,6 +5,14 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
+    <View
+        android:id="@+id/staff_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:background="@color/app_outline_inner" />
+
     <LinearLayout
         android:id="@+id/staff_row"
         android:layout_width="match_parent"
@@ -50,12 +58,4 @@
             android:src="@drawable/ic_chevron_right"
             app:tint="@color/app_muted" />
     </LinearLayout>
-
-    <View
-        android:id="@+id/staff_divider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:background="@color/app_outline_inner" />
 </LinearLayout>

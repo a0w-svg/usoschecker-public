@@ -47,7 +47,7 @@ object ExternalKeyHost {
             throw IllegalArgumentException("Podaj sam adres bazowy serwisu, bez parametrów zapytania.")
         }
         val host = uri.host?.trim()?.lowercase(Locale.ROOT).orEmpty()
-        if (host.isEmpty() || isDisallowedHost(host)) {
+        if (host.isEmpty() || host.endsWith('.') || isDisallowedHost(host)) {
             throw IllegalArgumentException("Adres zewnętrznego serwisu musi wskazywać publiczny host HTTPS.")
         }
         val rawPath = uri.rawPath?.trimEnd('/').orEmpty()
@@ -78,7 +78,8 @@ object ExternalKeyHost {
 
     private fun isDisallowedHost(rawHost: String): Boolean {
         val host = rawHost.trim().trimStart('[').trimEnd(']').lowercase(Locale.ROOT)
-        if (host.isEmpty()) return true
+        if (host.isEmpty() || host.endsWith('.')) return true
+        if (!host.contains('.') && !host.contains(':')) return true
         if (host == "localhost" || host.endsWith(".localhost") ||
             host.endsWith(".local") || host.endsWith(".internal") ||
             host.endsWith(".localdomain")
@@ -89,10 +90,27 @@ object ExternalKeyHost {
         if (ipv4Parts != null) {
             return isDisallowedIpv4(ipv4Parts)
         }
+        if (isNonStandardNumericIpv4(host)) {
+            return true
+        }
         if (host.contains(':')) {
             return isDisallowedIpv6(host)
         }
         return false
+    }
+
+    private fun isNonStandardNumericIpv4(host: String): Boolean {
+        if (host.contains(':')) return false
+        val parts = host.split('.')
+        if (parts.isEmpty() || parts.size > 4) return false
+        val allNumericLike = parts.all { part ->
+            part.isNotEmpty() && (part.all { it in '0'..'9' } ||
+                ((part.startsWith("0x") || part.startsWith("0X")) && part.length > 2 &&
+                    part.substring(2).all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }))
+        }
+        if (!allNumericLike) return false
+        if (parts.size < 4) return true
+        return parts.any { it.startsWith("0x") || it.startsWith("0X") || (it.length > 1 && it.startsWith('0')) }
     }
 
     private fun parseIpv4(host: String): IntArray? {
@@ -102,6 +120,7 @@ object ExternalKeyHost {
         for (i in 0 until 4) {
             val part = parts[i]
             if (part.isEmpty() || !part.all { it in '0'..'9' }) return null
+            if (part.length > 1 && part.startsWith('0')) return null
             val value = part.toIntOrNull() ?: return null
             if (value !in 0..255) return null
             octets[i] = value
@@ -112,7 +131,7 @@ object ExternalKeyHost {
     private fun isDisallowedIpv4(octets: IntArray): Boolean {
         val a = octets[0]
         val b = octets[1]
-        if (a == 0 || a == 10 || a == 127) return true
+        if (a == 0 || a == 10 || a == 127 || a >= 224) return true
         if (a == 169 && b == 254) return true
         if (a == 172 && b in 16..31) return true
         if (a == 192 && b == 168) return true
@@ -131,7 +150,8 @@ object ExternalKeyHost {
                 val bytes = addr.address
                 val first = bytes[0].toInt() and 0xFF
                 val uniqueLocal = (first and 0xFE) == 0xFC
-                addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress || addr.isSiteLocalAddress || uniqueLocal
+                addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
+                    addr.isSiteLocalAddress || addr.isMulticastAddress || uniqueLocal
             } else {
                 true
             }

@@ -79,19 +79,26 @@ object PlatonCrawler {
         var cards: List<PlatonTaskParser.PlatonCourse> = emptyList()
         var available: List<String> = emptyList()
         val inboxAhead = if (post != null) Parallel.start { inbox(fetch, post) } else null
-        if (post != null) {
-            val listed = try { currentCourses(fetch, post, semesters) } catch (e: IOException) { Listing(emptyList(), emptyList(), emptyList()) }
-            cards = listed.cards
-            available = listed.semesters
-            val pages = Parallel.map(listed.entries, PARALLEL) { fetch(it.url) }
-            for (page in pages) {
-                if (page == null) continue
-                PlatonTaskParser.parseElements(page.second, page.first).forEach { found.putIfAbsent(it.externalId, it) }
+        var awaited = false
+        try {
+            if (post != null) {
+                val listed = try { currentCourses(fetch, post, semesters) } catch (e: IOException) { Listing(emptyList(), emptyList(), emptyList()) }
+                cards = listed.cards
+                available = listed.semesters
+                val pages = Parallel.map(listed.entries, PARALLEL) { fetch(it.url) }
+                for (page in pages) {
+                    if (page == null) continue
+                    PlatonTaskParser.parseElements(page.second, page.first).forEach { found.putIfAbsent(it.externalId, it) }
+                }
             }
+            if (found.isEmpty()) legacy(start, fetch, found)
+            val tasks = if (found.isEmpty()) emptyList() else details(found, known, fetch)
+            val messages = inboxAhead?.await() ?: emptyList()
+            awaited = true
+            return Result(tasks, cards, messages, available)
+        } finally {
+            if (!awaited) inboxAhead?.cancel()
         }
-        if (found.isEmpty()) legacy(start, fetch, found)
-        val tasks = if (found.isEmpty()) emptyList() else details(found, known, fetch)
-        return Result(tasks, cards, inboxAhead?.await() ?: emptyList(), available)
     }
 
     private class Listing(
@@ -173,7 +180,6 @@ object PlatonCrawler {
             if (!task.needsDetail) continue
             val earlier = known[task.externalId]
             if (earlier != null) {
-                // Any assignment with an already known deadline keeps it; no need to open the detail page again.
                 result[i] = task.copy(due = earlier.due, dueTime = earlier.time, needsDetail = false)
             } else if (wanted.size < MAX_DETAILS) {
                 wanted.add(i)

@@ -16,13 +16,42 @@ object StudentExtras {
     const val MAX_ATTACHMENTS = 20
     const val MAX_MESSAGE_CHARS = 8000
 
+    private val NUMERIC_HEX_ENTITY = Regex("&#[xX]([0-9A-Fa-f]{1,6});")
+    private val NUMERIC_DEC_ENTITY = Regex("&#([0-9]{1,7});")
+    private val HTML_TAG_OR_ENTITY = Regex("<[A-Za-z/][^>]*>|&(?:#\\d{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z]{2,8});")
+
+    @JvmStatic
+    fun plainTextIfHtml(raw: String?): String {
+        if (raw.isNullOrEmpty()) return ""
+        return if (HTML_TAG_OR_ENTITY.containsMatchIn(raw)) plainText(raw) else raw
+    }
+
     @JvmStatic
     fun plainText(html: String?): String = (html ?: "")
         .replace(Regex("(?s)<(script|style)[^>]*>.*?</\\1>", RegexOption.IGNORE_CASE), "")
         .replace(Regex("(?i)<br\\s*/?>|</p>|</li>|</div>|</tr>"), "\n")
         .replace(Regex("<[^>]*>"), "")
-        .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
-        .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&ndash;", "\u2013")
+        .replace("&mdash;", "\u2014")
+        .replace("&lsquo;", "\u2018")
+        .replace("&rsquo;", "\u2019")
+        .replace("&ldquo;", "\u201C")
+        .replace("&rdquo;", "\u201D")
+        .replace("&hellip;", "\u2026")
+        .replace(NUMERIC_HEX_ENTITY) { match ->
+            val code = match.groupValues[1].toIntOrNull(16) ?: return@replace match.value
+            if (Character.isValidCodePoint(code) && code in 1..0x10FFFF) String(Character.toChars(code)) else match.value
+        }
+        .replace(NUMERIC_DEC_ENTITY) { match ->
+            val code = match.groupValues[1].toIntOrNull(10) ?: return@replace match.value
+            if (Character.isValidCodePoint(code) && code in 1..0x10FFFF) String(Character.toChars(code)) else match.value
+        }
+        .replace("&amp;", "&")
         .replace(Regex("[ \\t]+\n"), "\n")
         .replace(Regex("\n{3,}"), "\n\n")
         .trim()

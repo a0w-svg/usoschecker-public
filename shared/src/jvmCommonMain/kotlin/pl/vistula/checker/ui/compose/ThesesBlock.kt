@@ -80,11 +80,16 @@ internal fun ThesesBlock(env: ExtrasEnv) {
                 val th = theses.getJSONObject(i)
                 val thId = th.optString("id")
                 val title = StudentServices.localized(th.opt("title") ?: th.opt("titles"), language).ifEmpty { thId }
-                val sub = listOf(th.optString("type"), th.optString("status"), tr("Szczegóły pracy", "Thesis details", "Деталі роботи")).filter { it.isNotBlank() }.joinToString(" · ")
+                val canInspectThesis = thId.isNotEmpty() && (env.live || env.isDemo)
+                val sub = listOf(
+                    th.optString("type"),
+                    th.optString("status"),
+                    if (canInspectThesis) tr("Szczegóły pracy", "Thesis details", "Деталі роботи") else ""
+                ).filter { it.isNotBlank() }.joinToString(" · ")
                 ItemRow(
                     title = title,
                     sub = sub,
-                    onClick = if (thId.isNotEmpty()) ({
+                    onClick = if (canInspectThesis) ({
                         if (state.optString("token") == "demo") {
                             selectedThesis = title to DemoStudentServices.demoThesisDetail(thId)
                         } else runAsync {

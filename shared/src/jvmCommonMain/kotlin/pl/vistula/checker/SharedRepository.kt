@@ -52,6 +52,8 @@ class SharedRepository @JvmOverloads constructor(
         internal val identity: Array<String> = IDENTITY_FIELDS.map { state.optString(it) }.toTypedArray()
     }
 
+    override fun currentLanguage(): String = pl.vistula.checker.core.ApiLanguage.normalize(languageProvider.get())
+
     fun editSession(displayedState: JSONObject): EditSession = synchronized(LOCK) {
         EditSession(editEpochs.computeIfAbsent(storePath) { Any() }, displayedState)
     }
@@ -367,7 +369,7 @@ class SharedRepository @JvmOverloads constructor(
                     if (!gradesOnly) latest.put("successAt", now)
                     if (!gradesOnly || latest.optBoolean("gradesRefreshFailed")) {
                         latest.remove("gradesRefreshFailed")
-                        latest.put("error", "").put("errorKind", "").put("httpStatus", 0)
+                        latest.put("error", "").put("errorKind", "").put("errorCode", "").put("httpStatus", 0)
                     }
                     // Do not erase a cooldown or authorization failure reported by another request during this sync.
                     if (latest.optLong("retryAt") == s.optLong("retryAt")) latest.remove("retryAt")
@@ -390,6 +392,7 @@ class SharedRepository @JvmOverloads constructor(
                         latest.put("error", message(e)).put("gradesRefreshFailed", gradesOnly)
                         val cause = cause(e)
                         latest.put("errorKind", pl.vistula.checker.core.SyncProgress.errorKind(cause))
+                            .put("errorCode", if (cause is UsosClient.ApiException) cause.code else "")
                             .put("httpStatus", if (cause is UsosClient.ApiException) cause.status else 0)
                         if (cause is UsosClient.ApiException && cause.authorization) {
                             latest.put("enabled", false)

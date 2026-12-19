@@ -84,25 +84,25 @@ object DesktopPlatform {
 
     fun writeExport(target: File, bytes: ByteArray) {
         require(bytes.size <= 32 * 1024 * 1024) { "Export is too large" }
-        atomicWrite(target, bytes)
+        atomicWrite(target, bytes, restrictPrivate = false)
     }
 
-    internal fun atomicWrite(target: File, bytes: ByteArray) {
+    internal fun atomicWrite(target: File, bytes: ByteArray, restrictPrivate: Boolean = true) {
         val parent = target.absoluteFile.parentFile
         Files.createDirectories(parent.toPath())
         val posix = parent.toPath().fileSystem.supportedFileAttributeViews().contains("posix")
         // Create a unique file with private permissions before any key material is written.
-        val attrs = if (posix) arrayOf(PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))) else emptyArray()
+        val attrs = if (restrictPrivate && posix) arrayOf(PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))) else emptyArray()
         val temp = Files.createTempFile(parent.toPath(), ".vistula-", ".tmp", *attrs)
         try {
-            restrictPermissions(temp.toFile())
+            if (restrictPrivate) restrictPermissions(temp.toFile())
             Files.write(temp, bytes)
             try {
                 Files.move(temp, target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
                 Files.move(temp, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
-            restrictPermissions(target)
+            if (restrictPrivate) restrictPermissions(target)
         } finally {
             Files.deleteIfExists(temp)
         }
@@ -161,9 +161,27 @@ internal object WindowsDpapiProtector : KeyProtector {
             .redirectError(ProcessBuilder.Redirect.DISCARD)
             .start()
         try {
+            val outBytes = java.util.concurrent.atomic.AtomicReference<ByteArray>(ByteArray(0))
+            val readFailure = java.util.concurrent.atomic.AtomicReference<IOException?>(null)
+            val reader = Thread({
+                try {
+                    outBytes.set(process.inputStream.readNBytes(8192))
+                } catch (e: IOException) {
+                    readFailure.set(e)
+                }
+            }, "dpapi-stdout-reader").apply {
+                isDaemon = true
+                start()
+            }
             process.outputStream.use { it.write(java.util.Base64.getEncoder().encode(input)); it.write('\n'.code) }
-            val out = process.inputStream.readNBytes(8192).toString(StandardCharsets.US_ASCII).trim()
-            if (!process.waitFor(30, TimeUnit.SECONDS)) throw IOException("DPAPI helper timed out")
+            if (!process.waitFor(30, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                reader.join(1000)
+                throw IOException("DPAPI helper timed out")
+            }
+            reader.join(1000)
+            readFailure.get()?.let { throw it }
+            val out = outBytes.get().toString(StandardCharsets.US_ASCII).trim()
             if (process.exitValue() != 0) throw IOException("DPAPI helper failed")
             return java.util.Base64.getDecoder().decode(out)
         } catch (e: IllegalArgumentException) {
@@ -183,15 +201,44 @@ class DesktopVault @JvmOverloads constructor(
     private val directory: File = DesktopPlatform.defaultDataDir(),
     private val protector: KeyProtector? = KeyProtector.platformDefault()
 ) : VaultStore {
-    @Volatile private var cachedKey: SecretKey? = null
     private val stateFile = File(directory, "state.bin")
     private val keyFile = File(directory, "vault.key")
     override val storePath: String = directory.toPath().toAbsolutePath().normalize().toString()
     private val storageLock = locks.computeIfAbsent(storePath) { Any() }
+    private val cache = StateCache()
+    private val sequence = sequences.computeIfAbsent(storePath) { java.util.concurrent.atomic.AtomicLong() }
+    private val keyGeneration = keyGenerations.computeIfAbsent(storePath) { java.util.concurrent.atomic.AtomicLong() }
+    private var cachedKey: SecretKey? = null
+    private var cachedKeyStamp: Long = StateCache.NO_STAMP
 
     init {
         Files.createDirectories(directory.toPath())
         DesktopPlatform.restrictPermissions(directory)
+    }
+
+    private fun keyFileStamp(): Long {
+        val keyPath = keyFile.toPath()
+        if (!Files.exists(keyPath, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(keyPath)) {
+            return StateCache.NO_STAMP
+        }
+        return StateCache.stampOf(keyFile.lastModified(), keyFile.length()) xor
+            (keyGeneration.get() * 0x9E3779B97F4A7C15UL.toLong())
+    }
+
+    override fun stamp(): Long {
+        val statePath = stateFile.toPath()
+        val keyPath = keyFile.toPath()
+        if (!Files.exists(statePath, LinkOption.NOFOLLOW_LINKS) ||
+            !Files.exists(keyPath, LinkOption.NOFOLLOW_LINKS) ||
+            Files.isSymbolicLink(statePath) ||
+            Files.isSymbolicLink(keyPath)
+        ) {
+            return StateCache.NO_STAMP
+        }
+        val seq = sequence.get() * 0x9E3779B97F4A7C15UL.toLong()
+        return StateCache.stampOf(stateFile.lastModified(), stateFile.length()) xor
+            java.lang.Long.rotateLeft(StateCache.stampOf(keyFile.lastModified(), keyFile.length()), 17) xor
+            seq
     }
 
     private fun <T> locked(operation: () -> T): T = synchronized(storageLock) {
@@ -208,11 +255,16 @@ class DesktopVault @JvmOverloads constructor(
         return try { WRAP_MAGIC + p.protect(raw) } catch (_: IOException) { null }
     }
 
-    private fun key(): SecretKey {
-        cachedKey?.let { return it }
-        val key = loadKey()
-        cachedKey = key
-        return key
+    private fun key(verifyExists: Boolean = false): SecretKey {
+        val currentKeyStamp = keyFileStamp()
+        val existing = cachedKey
+        if (existing != null && currentKeyStamp != StateCache.NO_STAMP && cachedKeyStamp == currentKeyStamp) {
+            return existing
+        }
+        val loaded = loadKey()
+        cachedKey = loaded
+        cachedKeyStamp = keyFileStamp()
+        return loaded
     }
 
     private fun loadKey(): SecretKey {
@@ -243,18 +295,34 @@ class DesktopVault @JvmOverloads constructor(
         return SecretKeySpec(raw, "AES")
     }
 
-    override fun read(): JSONObject = locked {
-        if (!Files.exists(stateFile.toPath(), LinkOption.NOFOLLOW_LINKS)) return@locked JSONObject()
-        val bytes = DesktopPlatform.readPrivate(stateFile, MAX_STATE_BYTES)
-        if (bytes.size < 29 || bytes[0].toInt() != 1) throw VaultUnreadableException()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 1, 12))
-        try {
-            JSONObject(String(cipher.doFinal(bytes, 13, bytes.size - 13), StandardCharsets.UTF_8))
-        } catch (e: javax.crypto.AEADBadTagException) {
-            throw VaultUnreadableException(e)
-        } catch (e: org.json.JSONException) {
-            throw VaultUnreadableException(e)
+    override fun read(): JSONObject {
+        if (Files.isSymbolicLink(stateFile.toPath()) || Files.isSymbolicLink(keyFile.toPath())) {
+            throw IOException("Symbolic links are not allowed for private storage")
+        }
+        val before = stamp()
+        cache.get(before)?.let { return it }
+        return locked {
+            if (Files.isSymbolicLink(stateFile.toPath()) || Files.isSymbolicLink(keyFile.toPath())) {
+                throw IOException("Symbolic links are not allowed for private storage")
+            }
+            val lockedStamp = stamp()
+            cache.get(lockedStamp)?.let { return@locked it }
+            if (!Files.exists(stateFile.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                return@locked JSONObject()
+            }
+            val bytes = DesktopPlatform.readPrivate(stateFile, MAX_STATE_BYTES)
+            if (bytes.size < 29 || bytes[0].toInt() != 1) throw VaultUnreadableException()
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(verifyExists = true), GCMParameterSpec(128, bytes, 1, 12))
+            val parsed = try {
+                JSONObject(String(cipher.doFinal(bytes, 13, bytes.size - 13), StandardCharsets.UTF_8))
+            } catch (e: javax.crypto.AEADBadTagException) {
+                throw VaultUnreadableException(e)
+            } catch (e: org.json.JSONException) {
+                throw VaultUnreadableException(e)
+            }
+            if (lockedStamp != StateCache.NO_STAMP) cache.put(lockedStamp, parsed)
+            parsed
         }
     }
 
@@ -264,19 +332,25 @@ class DesktopVault @JvmOverloads constructor(
         val iv = ByteArray(12)
         SecureRandom().nextBytes(iv)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(128, iv))
+        cipher.init(Cipher.ENCRYPT_MODE, key(verifyExists = true), GCMParameterSpec(128, iv))
         val encrypted = cipher.doFinal(plain)
         val out = ByteArray(1 + iv.size + encrypted.size)
         out[0] = 1
         System.arraycopy(iv, 0, out, 1, iv.size)
         System.arraycopy(encrypted, 0, out, 1 + iv.size, encrypted.size)
         DesktopPlatform.atomicWrite(stateFile, out)
+        sequence.incrementAndGet()
+        cache.put(stamp(), state)
     }
 
     override fun clear(): Unit = locked {
         Files.deleteIfExists(stateFile.toPath())
         Files.deleteIfExists(keyFile.toPath())
         cachedKey = null
+        cachedKeyStamp = StateCache.NO_STAMP
+        keyGeneration.incrementAndGet()
+        sequence.incrementAndGet()
+        cache.invalidate()
     }
 
     companion object {
@@ -284,6 +358,8 @@ class DesktopVault @JvmOverloads constructor(
         private const val MAX_KEY_FILE_BYTES = 4096
         private const val MAX_STATE_BYTES = 32 * 1024 * 1024
         private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        private val sequences = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
+        private val keyGenerations = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
     }
 }
 
@@ -291,50 +367,85 @@ class DesktopVault @JvmOverloads constructor(
 class DesktopKeyValueStore @JvmOverloads constructor(
     private val file: File = File(DesktopPlatform.defaultDataDir(), "preferences.json")
 ) : KeyValueStore {
+    private var cached: JSONObject? = null
+    private var cachedStamp: Long = -1L
+
+    private fun fileStamp(): Long = StateCache.stampOf(file.lastModified(), file.length())
+
     @Synchronized
-    private fun load(): JSONObject {
-        if (!file.exists()) return JSONObject()
-        return try {
-            JSONObject(String(DesktopPlatform.readPrivate(file, 1024 * 1024), StandardCharsets.UTF_8))
-        } catch (e: Exception) {
-            JSONObject()
+    private fun loadForRead(): JSONObject {
+        if (!file.exists()) {
+            cached = JSONObject()
+            cachedStamp = 0L
+            return JSONObject()
         }
+        val currentStamp = fileStamp()
+        cached?.takeIf { cachedStamp == currentStamp }?.let { return JSONObject(it.toString()) }
+        return try {
+            val loaded = JSONObject(String(DesktopPlatform.readPrivate(file, 1024 * 1024), StandardCharsets.UTF_8))
+            cached = loaded
+            cachedStamp = currentStamp
+            JSONObject(loaded.toString())
+        } catch (_: Exception) {
+            cached?.let { JSONObject(it.toString()) } ?: JSONObject()
+        }
+    }
+
+    @Synchronized
+    private fun loadForWrite(): JSONObject {
+        if (!file.exists()) {
+            return JSONObject()
+        }
+        val currentStamp = fileStamp()
+        cached?.takeIf { cachedStamp == currentStamp }?.let { return JSONObject(it.toString()) }
+        val loaded = try {
+            JSONObject(String(DesktopPlatform.readPrivate(file, 1024 * 1024), StandardCharsets.UTF_8))
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException("Preferences store is unreadable; existing data was preserved", e)
+        }
+        cached = loaded
+        cachedStamp = currentStamp
+        return JSONObject(loaded.toString())
     }
 
     @Synchronized
     private fun save(json: JSONObject) {
         DesktopPlatform.atomicWrite(file, json.toString(2).toByteArray(StandardCharsets.UTF_8))
+        cached = JSONObject(json.toString())
+        cachedStamp = fileStamp()
     }
 
     @Synchronized
     override fun getString(key: String, defaultValue: String): String =
-        load().optString(key, defaultValue)
+        loadForRead().optString(key, defaultValue)
 
     @Synchronized
     override fun putString(key: String, value: String) {
-        val json = load()
+        val json = loadForWrite()
         json.put(key, value)
         save(json)
     }
 
     @Synchronized
     override fun getBoolean(key: String, defaultValue: Boolean): Boolean =
-        load().optBoolean(key, defaultValue)
+        loadForRead().optBoolean(key, defaultValue)
 
     @Synchronized
     override fun putBoolean(key: String, value: Boolean) {
-        val json = load()
+        val json = loadForWrite()
         json.put(key, value)
         save(json)
     }
 
     @Synchronized
     override fun getLong(key: String, defaultValue: Long): Long =
-        load().optLong(key, defaultValue)
+        loadForRead().optLong(key, defaultValue)
 
     @Synchronized
     override fun putLong(key: String, value: Long) {
-        val json = load()
+        val json = loadForWrite()
         json.put(key, value)
         save(json)
     }
@@ -342,6 +453,8 @@ class DesktopKeyValueStore @JvmOverloads constructor(
     @Synchronized
     override fun clear() {
         if (file.exists()) file.delete()
+        cached = null
+        cachedStamp = -1L
     }
 }
 
@@ -380,13 +493,24 @@ class DesktopNotifier @JvmOverloads constructor(
         icon.displayMessage(title, body, TrayIcon.MessageType.INFO)
     }
 
+    fun notifyReminder(title: String, body: String) {
+        val icon = ensureTrayIcon() ?: return
+        icon.displayMessage(title, body, TrayIcon.MessageType.INFO)
+    }
+
     companion object {
         /** Title and body of the notification; the changes themselves arrive already translated. */
         @JvmStatic
         fun message(changes: List<Change>, language: String): Pair<String, String> {
+            val lang = pl.vistula.checker.core.ApiLanguage.normalize(language)
             val title = if (changes.size == 1) {
-                "${changes[0].action}: ${changes[0].title}"
-            } else when (pl.vistula.checker.core.ApiLanguage.normalize(language)) {
+                val actionLabel = when (changes[0].action) {
+                    "Dodano" -> when (lang) { "en" -> "Added"; "uk" -> "Додано"; else -> "Dodano" }
+                    "Usunięto" -> when (lang) { "en" -> "Removed"; "uk" -> "Видалено"; else -> "Usunięto" }
+                    else -> when (lang) { "en" -> "Updated"; "uk" -> "Змінено"; else -> "Zmieniono" }
+                }
+                "$actionLabel: ${changes[0].title}"
+            } else when (lang) {
                 "en" -> "Changes found in USOS (${changes.size})"
                 "uk" -> "Виявлено зміни в USOS (${changes.size})"
                 else -> "Wykryto zmiany w USOS (${changes.size})"
@@ -407,9 +531,15 @@ class DesktopSyncScheduler(
     }
     private var syncFuture: ScheduledFuture<*>? = null
     private var reminderFuture: ScheduledFuture<*>? = null
+    private var periodicEnabled: Boolean = false
+    private var lastReminderEnabled: Boolean = false
+    private var lastReminderLead: Int = 15
 
     @Synchronized
     override fun schedulePeriodicSync(enabled: Boolean) {
+        if (executor.isShutdown) return
+        if (enabled == periodicEnabled && (!enabled || syncFuture != null)) return
+        periodicEnabled = enabled
         syncFuture?.cancel(false)
         syncFuture = null
         if (enabled) {
@@ -417,6 +547,7 @@ class DesktopSyncScheduler(
                 {
                     try {
                         repository.syncAndNotify(false) {}
+                        if (lastReminderEnabled) scheduleNextReminder(null, lastReminderEnabled, lastReminderLead)
                     } catch (ignored: Exception) {}
                 },
                 30,
@@ -428,19 +559,52 @@ class DesktopSyncScheduler(
 
     @Synchronized
     override fun scheduleNextReminder(snapshot: Snapshot?, enabled: Boolean, leadMinutes: Int) {
+        lastReminderEnabled = enabled
+        lastReminderLead = leadMinutes
         reminderFuture?.cancel(false)
         reminderFuture = null
-        if (!enabled || snapshot == null) return
+        if (!enabled || executor.isShutdown) return
         val account = try { repository.read() } catch (_: Exception) { return }
         if (account.optString("token").isEmpty() || account.optString("token") == "demo") return
+        val effectiveSnapshot = snapshot
+            ?: account.optJSONObject("snapshot")?.let { runCatching { Snapshot.from(it) }.getOrNull() }
+            ?: return
+        val delivered = buildSet {
+            val arr = account.optJSONArray("reminderDeliveries")
+            if (arr != null) for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let(::add)
+        }
         val now = Instant.now()
-        val next = ReminderPlanner.next(snapshot, emptySet(), now) ?: return
+        val next = ReminderPlanner.next(effectiveSnapshot, delivered, now) ?: return
         val delayMs = (ReminderPlanner.triggerAt(next, leadMinutes, now) - now.toEpochMilli()).coerceAtLeast(1000L)
+        val reminderKey = ReminderPlanner.key(next)
+        val session = repository.editSession(account)
         reminderFuture = executor.schedule(
             {
-                val current = try { repository.read() } catch (_: Exception) { null }
-                if (current != null && SharedRepository.sameAccount(account, current)) {
-                    onReminderTriggered(next.record.title, next.record.value)
+                var notifyLesson: Pair<String, String>? = null
+                var latestSnapshot: Snapshot? = null
+                try {
+                    repository.update(session) { s ->
+                        latestSnapshot = s.optJSONObject("snapshot")?.let { runCatching { Snapshot.from(it) }.getOrNull() }
+                        val existing = s.optJSONArray("reminderDeliveries") ?: org.json.JSONArray()
+                        for (i in 0 until existing.length()) {
+                            if (existing.optString(i) == reminderKey) return@update
+                        }
+                        val snapCheck = latestSnapshot
+                        if (snapCheck != null && !snapCheck.records.containsKey(next.record.id)) return@update
+                        val kept = org.json.JSONArray()
+                        for (i in maxOf(0, existing.length() - 99) until existing.length()) {
+                            kept.put(existing.optString(i))
+                        }
+                        kept.put(reminderKey)
+                        s.put("reminderDeliveries", kept)
+                        notifyLesson = next.record.title to next.record.value
+                    }
+                } catch (_: Exception) {
+                    return@schedule
+                }
+                notifyLesson?.let { (title, body) ->
+                    onReminderTriggered(title, body)
+                    scheduleNextReminder(latestSnapshot, lastReminderEnabled, lastReminderLead)
                 }
             },
             delayMs,

@@ -109,7 +109,7 @@ class ScheduleScreenController private constructor() {
             val today = LocalDate.now(UsosClient.ZONE)
             val allLessons = LessonTime.sorted(planRows)
             val lessonDays = PlanBrowser.daysWithLessons(allLessons, activity.getCalendarQuery())
-            var requested = if (calendarDate.isEmpty()) today else LocalDate.parse(calendarDate)
+            var requested = if (calendarDate.isEmpty()) today else runCatching { LocalDate.parse(calendarDate) }.getOrDefault(today)
             if (activity.shouldFocusCurrentSchedule() && allLessons.any { lesson ->
                     !lesson.tentative() && lesson.current(Instant.now()) &&
                         StudentSearch.matches(activity.getCalendarQuery(), lesson.record.title, lesson.record.value, lesson.record.date)

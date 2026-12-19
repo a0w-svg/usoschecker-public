@@ -804,4 +804,23 @@ Last download: %3$s</string>
     <string name="external_key_host_help_message">You can deploy the ready-made worker from server/cloudflare-worker on Cloudflare Workers free tier (100k requests/day, automatic HTTPS).\n\n1. Register a key at USOSapps Developers.\n2. Run npx wrangler secret put USOS_CONSUMER_KEY and USOS_CONSUMER_SECRET.\n3. Optionally set PROXY_ACCESS_TOKEN.\n4. Deploy with npx wrangler deploy and paste the HTTPS URL here.</string>
     <string name="btn_external_key_open_guide">Open guide on GitHub</string>
     <string name="account_external_host_active">API key hosted on external HTTPS service: %1$s</string>
+    <string name="tasks_filter_reset">Reset task filters</string>
+    <string name="attendance_filter_status">Attendance status</string>
+    <string name="attendance_rule_menu">Limit rules</string>
+    <string name="timeline_tentative_prefix">Tentative · </string>
+    <string name="timeline_now_prefix">Now. </string>
+    <string name="payments_scopes_none">none</string>
+    <string name="payments_subaccount_clipboard_label">USOS subaccount</string>
+    <string name="account_demo_program">Computer Science, Bachelor\'s</string>
+    <string name="account_demo_stage">Semester 5 · Full-time</string>
+    <string name="api_status_auth_title">Reconnect your USOS account</string>
+    <string name="lecturer_dlg_short_name">Short name: %1$s</string>
+    <string name="lecturer_dlg_report_hint">Thesis exam reports are signed in USOSweb.</string>
+    <string name="external_key_host_misconfigured">External key service is missing USOS_CONSUMER_KEY/SECRET configuration.</string>
+    <string name="notification_action_grades">View grades</string>
+    <string name="notification_action_history">Change history</string>
+    <string name="notification_grade_entered">Entered: %1$s</string>
+    <string name="notification_usos_time">USOS time: %1$s</string>
+    <string name="widget_connect_prompt">Tap to connect your USOS account</string>
+    <string name="widget_storage_error">Open the app to recover storage</string>
 </resources>

@@ -79,7 +79,7 @@ class ClassReminderReceiver : BroadcastReceiver() {
                 return
             }
             val title = if (record!!.title.trim().isEmpty()) {
-                context.getString(R.string.reminder_unnamed_lesson)
+                textContext.getString(R.string.reminder_unnamed_lesson)
             } else {
                 record.title
             }
@@ -114,7 +114,7 @@ class ClassReminderReceiver : BroadcastReceiver() {
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setColor(0xFF176B57.toInt())
+                    .setColor(context.getColor(R.color.app_accent))
 
                 try {
                     NotificationManagerCompat.from(context).notify(3001, builder.build())

@@ -29,12 +29,13 @@ import pl.vistula.checker.core.SyncProgress
 @Composable
 fun CampusSection(
     state: JSONObject, repository: SharedRepository, language: String, onOpenUrl: (String) -> Unit,
-    onReloadState: () -> Unit, onStatusMessage: (String) -> Unit, runAsync: (() -> Unit) -> Unit
+    onReloadState: () -> Unit, onStatusMessage: (String) -> Unit, runAsync: (() -> Unit) -> Unit,
+    showTitle: Boolean = true
 ) {
     fun t(pl: String, en: String, uk: String) = toolText(language, pl, en, uk)
     val selected = CampusAffiliation.selected(state)
     val live = state.optString("token").isNotEmpty() && state.optString("token") != "demo"
-    Text(t("Kampus i kontakty", "Campus and contacts", "Кампус і контакти"), style = MaterialTheme.typography.titleLarge)
+    if (showTitle) Text(t("Kampus i kontakty", "Campus and contacts", "Кампус і контакти"), style = MaterialTheme.typography.titleLarge)
     Text(CampusAffiliation.campuses[selected] ?: t("Wybierz kampus", "Choose a campus", "Виберіть кампус"), style = MaterialTheme.typography.titleMedium)
     Text(t("Wybór automatyczny korzysta z danych konta USOS. Możesz też wybrać filię ręcznie.",
         "Automatic selection uses your USOS affiliation. You can also choose a branch manually.",
@@ -57,17 +58,18 @@ fun CampusSection(
         runAsync { StudentServiceLoader.refresh(repository, "affiliation"); onReloadState() }
     }) { Text(t("Odśwież kontakty", "Refresh contacts", "Оновити контакти")) }
     val entry = state.optJSONObject("studentServices")?.optJSONObject("affiliation")
-    if (!entry?.optString("error").isNullOrEmpty()) Text(SyncProgress.cachedError(entry, language), color = MaterialTheme.colorScheme.error)
+    ServiceStatusBanner(entry, language, onRetry = if (live) ({
+        runAsync { StudentServiceLoader.refresh(repository, "affiliation"); onReloadState() }
+    }) else null)
     val units = entry?.optJSONObject("data")?.optJSONArray("units")
     var count = 0
     if (units != null) for (i in 0 until units.length()) {
         val unit = units.optJSONObject(i) ?: continue
         if (selected.isEmpty() || unit.optString("campus") != selected) continue
         count++
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        VistulaCard {
             SelectionContainer {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(StudentServices.localized(unit.opt("name"), language), style = MaterialTheme.typography.titleMedium)
                     for (key in listOf("address", "email")) StudentServices.text(unit, key).takeIf { it.isNotBlank() }?.let { Text(it) }
                     val phones = unit.optJSONArray("phones")

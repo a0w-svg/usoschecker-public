@@ -159,8 +159,9 @@ class TasksFlow(private val host: FlowHost, private val platon: PlatonFlow) {
         val result = JSONArray()
         if (source != null) {
             for (i in 0 until source.length()) {
-                var entry = JSONObject(source.getJSONObject(i).toString())
-                if (entry.getString("id") == id) {
+                val raw = source.optJSONObject(i) ?: continue
+                var entry = JSONObject(raw.toString())
+                if (entry.optString("id") == id) {
                     if (remove) continue
                     entry = TaskTools.toggled(entry)
                 }

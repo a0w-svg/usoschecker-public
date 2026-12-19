@@ -77,4 +77,12 @@ class AttendanceTrackerTest {
         assertEquals("Laboratorium", AttendanceTracker.type(lesson("1", "", "Laboratory", "2026-10-17")))
         assertNotEquals(AttendanceTracker.key("a|b", "c", "d"), AttendanceTracker.key("a", "b|c", "d"))
     }
+
+    @Test
+    fun absenceNoteDoesNotDuplicateLessonDate() {
+        val saved = JSONObject()
+        val id = AttendanceTracker.record(saved, Snapshot("", ""), lesson("w1", "2026Z", "Wykład", "2026-10-17"))
+        val notes = saved.getJSONObject(id).getString("notes")
+        assertEquals("Opuszczono: 2026-10-17 10:00", notes)
+    }
 }

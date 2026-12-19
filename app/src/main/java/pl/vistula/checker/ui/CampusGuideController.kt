@@ -20,7 +20,7 @@ class CampusGuideController private constructor() {
                 CampusSettingsController.campusInformation(activity, content, activity.serviceAccountState())
                 return
             }
-            CampusSettingsController.campusInformation(activity, content, activity.serviceAccountState())
+            CampusSettingsController.campusInformation(activity, content, activity.serviceAccountState(), hasBuiltInGuide = true)
             // Campus Location
             val campusCard = UiHelper.section(activity, content)
             UiHelper.add(activity, campusCard, activity.getString(R.string.campus_name), 18, Tone.INK, true)

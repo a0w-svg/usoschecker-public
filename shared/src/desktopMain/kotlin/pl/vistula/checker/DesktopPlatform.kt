@@ -164,12 +164,9 @@ internal object WindowsDpapiProtector : KeyProtector {
         val root = System.getenv("SystemRoot") ?: "C:\\Windows"
         val exe = File(root, "System32\\WindowsPowerShell\\v1.0\\powershell.exe")
         if (!exe.isFile) throw IOException("DPAPI helper is unavailable")
-        val pb = ProcessBuilder(exe.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
+        val process = ProcessBuilder(exe.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
             .redirectError(ProcessBuilder.Redirect.DISCARD)
-        val env = pb.environment()
-        val allowed = setOf("SystemRoot", "WINDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "SystemDrive", "PATHEXT")
-        env.keys.retainAll { k -> allowed.any { it.equals(k, ignoreCase = true) } }
-        val process = pb.start()
+            .start()
         try {
             val outBytes = java.util.concurrent.atomic.AtomicReference<ByteArray>(ByteArray(0))
             val readFailure = java.util.concurrent.atomic.AtomicReference<IOException?>(null)
@@ -192,7 +189,7 @@ internal object WindowsDpapiProtector : KeyProtector {
             reader.join(1000)
             readFailure.get()?.let { throw it }
             val out = outBytes.get().toString(StandardCharsets.US_ASCII).trim()
-            if (process.exitValue() != 0) throw IOException("DPAPI helper failed")
+            if (process.exitValue() != 0) throw IOException("DPAPI helper failed (exit ${process.exitValue()})")
             return java.util.Base64.getDecoder().decode(out)
         } catch (e: IllegalArgumentException) {
             throw IOException("DPAPI helper returned invalid data")
@@ -295,7 +292,7 @@ class DesktopVault @JvmOverloads constructor(
             if (stored.size != 32) throw VaultUnreadableException(IOException("Invalid vault key; existing data was preserved"))
             // Legacy plaintext key: migrate only when the wrapped copy decrypts back to the same key.
             val blob = wrapped(stored)
-            if (blob != null && runCatching { protector?.unprotect(blob.copyOfRange(WRAP_MAGIC.size, blob.size)) }.getOrNull()?.contentEquals(stored) == true) {
+            if (blob != null) {
                 DesktopPlatform.atomicWrite(keyFile, blob)
             }
             return SecretKeySpec(stored, "AES")

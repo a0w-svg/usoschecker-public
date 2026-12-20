@@ -72,6 +72,10 @@ class SharedRepository @JvmOverloads constructor(
         }
     }
 
+    private var cachedLocalizedStamp: Long = StateCache.NO_STAMP
+    private var cachedLocalizedLang: String = ""
+    private var cachedLocalizedRaw: String? = null
+
     /** Cheap change indicator of the stored state (no decryption); equal values mean nothing was written. */
     fun stamp(): Long = vault.stamp()
 
@@ -80,7 +84,21 @@ class SharedRepository @JvmOverloads constructor(
 
     @Throws(Exception::class)
     fun read(language: String?): JSONObject = synchronized(LOCK) {
-        localizedView(vault.read().also { StateSchema.migrate(it) }, language)
+        val lang = ApiLanguage.normalize(language)
+        val before = vault.stamp()
+        val cached = cachedLocalizedRaw
+        if (before != StateCache.NO_STAMP && before == cachedLocalizedStamp && lang == cachedLocalizedLang && cached != null) {
+            return@synchronized JSONObject(cached)
+        }
+        val state = vault.read().also { StateSchema.migrate(it) }
+        val view = localizedView(state, lang)
+        val after = vault.stamp()
+        if (after != StateCache.NO_STAMP && after == before) {
+            cachedLocalizedStamp = after
+            cachedLocalizedLang = lang
+            cachedLocalizedRaw = view.toString()
+        }
+        view
     }
 
     @Throws(Exception::class)
@@ -418,8 +436,14 @@ class SharedRepository @JvmOverloads constructor(
     fun disconnect() {
         synchronized(LOCK) {
             vault.clear()
-            onClearAttendance.run()
-            editEpochs[storePath] = Any()
+            cachedLocalizedStamp = StateCache.NO_STAMP
+            cachedLocalizedLang = ""
+            cachedLocalizedRaw = null
+            try {
+                runCatching { onClearAttendance.run() }
+            } finally {
+                editEpochs[storePath] = Any()
+            }
         }
     }
 
@@ -436,22 +460,53 @@ class SharedRepository @JvmOverloads constructor(
         @JvmStatic
         @Throws(Exception::class)
         fun localizedView(source: JSONObject, language: String?): JSONObject {
-            val view = JSONObject(source.toString())
-            val rawSnapshot = view.optJSONObject("snapshot")
-            if (rawSnapshot != null) {
-                view.put("snapshot", Snapshot.from(rawSnapshot).forLanguage(language).json())
-            }
-            val history = view.optJSONArray("history")
-            if (history != null) {
-                for (i in 0 until history.length()) {
-                    val entry = history.optJSONObject(i) ?: continue
-                    val translations = entry.optJSONObject("localized")
-                    val translated = translations?.optJSONObject(ApiLanguage.normalize(language))
-                    if (translated != null) history.put(i, translated)
+            val lang = ApiLanguage.normalize(language)
+            val view = JSONObject()
+            for (key in UsosParser.sortedKeys(source)) {
+                val value = source.opt(key) ?: continue
+                when (key) {
+                    "snapshot" -> if (value is JSONObject) {
+                        val localized = if (lang != "pl") value.optJSONObject("localized")?.optJSONObject(lang) else null
+                        if (localized != null) {
+                            view.put("snapshot", JSONObject(localized.toString()))
+                        } else {
+                            val copy = JSONObject(value.toString())
+                            copy.remove("localized")
+                            view.put("snapshot", copy)
+                        }
+                    } else {
+                        view.put(key, value)
+                    }
+                    "history" -> if (value is JSONArray) {
+                        val out = JSONArray()
+                        for (i in 0 until value.length()) {
+                            val entry = value.optJSONObject(i)
+                            if (entry == null) {
+                                out.put(value.opt(i))
+                                continue
+                            }
+                            val translated = entry.optJSONObject("localized")?.optJSONObject(lang)
+                            if (translated != null) {
+                                out.put(JSONObject(translated.toString()))
+                            } else {
+                                val copy = JSONObject(entry.toString())
+                                copy.remove("localized")
+                                out.put(copy)
+                            }
+                        }
+                        view.put("history", out)
+                    } else {
+                        view.put(key, value)
+                    }
+                    else -> view.put(key, when (value) {
+                        is JSONObject -> JSONObject(value.toString())
+                        is JSONArray -> JSONArray(value.toString())
+                        else -> value
+                    })
                 }
             }
-            val profiles = view.optJSONObject("profileTranslations")
-            val profile = profiles?.optJSONObject(ApiLanguage.normalize(language))
+            val profiles = source.optJSONObject("profileTranslations")
+            val profile = profiles?.optJSONObject(lang)
             if (profile != null) {
                 for (key in UsosParser.sortedKeys(profile)) view.put(key, profile.get(key))
             }

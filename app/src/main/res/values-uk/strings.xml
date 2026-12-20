@@ -829,4 +829,18 @@
     <string name="notification_usos_time">Час у USOS: %1$s</string>
     <string name="widget_connect_prompt">Торкніться, щоб підключити USOS</string>
     <string name="widget_storage_error">Відкрийте застосунок, щоб відновити дані</string>
+    <string name="notifications_center_title">Сповіщення</string>
+    <string name="notifications_center_settings">Налаштування</string>
+    <string name="notifications_center_empty">Усе перевірено.</string>
+    <string name="notifications_center_open">Відкрити</string>
+    <string name="notifications_center_view_all">Усі</string>
+    <string name="notifications_center_alerts">Терміни та сповіщення</string>
+    <string name="notifications_center_changes">Останні зміни</string>
+    <string name="notifications_center_no_unread_platon">Немає непрочитаних повідомлень.</string>
+    <string name="notifications_center_open_news">Відкрити всі новини університету.</string>
+    <string name="backup_export_btn">Експортувати дані навчання (без секретів)</string>
+    <string name="backup_import_btn">Імпортувати дані навчання</string>
+    <string name="backup_export_done">Резервну копію даних навчання експортовано.</string>
+    <string name="backup_import_done">Дані навчання імпортовано.</string>
+    <string name="backup_import_failed">Не вдалося імпортувати резервну копію.</string>
 </resources>

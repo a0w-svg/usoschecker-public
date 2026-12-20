@@ -96,6 +96,28 @@ class SecurityCheckTest(unittest.TestCase):
     def test_credential_assignment_is_detected(self):
         payload = b'consumer_secret = "' + b'Z' * 32 + b'"'
         self.assertIn('credential-literal', guard.inspect(payload, []))
+        self.assertIn('usos-property', guard.inspect(b'USOS_CONSUMER_SECRET=' + b'A' * 16, []))
+        self.assertIn('usos-property', guard.inspect(b'PROXY_ACCESS_TOKEN=' + b'B' * 16, []))
+        self.assertIn('usos-property', guard.inspect(b'RELEASE_STORE_PASSWORD=' + b'C' * 16, []))
+        self.assertIn('keystore-binary', guard.inspect(b'\xfe\xed\xfe\xed\x00\x00\x00\x02', []))
+
+    def test_dev_vars_forbidden(self):
+        self.assertTrue(guard.forbidden('server/cloudflare-worker/.dev.vars'))
+        self.assertTrue(guard.forbidden('server/cloudflare-worker/.dev.vars.production'))
+        self.assertTrue(guard.forbidden_history_path('release/app.p12'))
+        self.assertTrue(guard.forbidden_history_path('release/signing.jks'))
+
+    def test_history_detects_deleted_keystore_and_binary_magic(self):
+        (self.root / 'temp.jks').write_bytes(b'\xfe\xed\xfe\xed\x00\x00\x00\x02dummy')
+        self.git('add', 'temp.jks')
+        self.git('commit', '-qm', 'add keystore')
+        self.git('rm', 'temp.jks')
+        self.git('commit', '-qm', 'remove keystore')
+        passed, output = self.run_check(history=True)
+        self.assertFalse(passed)
+        self.assertIn('forbidden-history-file', output)
+        self.assertIn('keystore-binary', output)
+        self.assertNotIn('temp.jks', output)
 
 
 if __name__ == '__main__':

@@ -79,6 +79,15 @@ class AttendanceTrackerTest {
     }
 
     @Test
+    fun customLimitAppliesToWarningAndExceeded() {
+        assertFalse(AttendanceTracker.warning(3, limit = 5))
+        assertTrue(AttendanceTracker.warning(4, limit = 5))
+        assertTrue(AttendanceTracker.warning(5, limit = 5))
+        assertFalse(AttendanceTracker.exceeded(5, limit = 5))
+        assertTrue(AttendanceTracker.exceeded(6, limit = 5))
+    }
+
+    @Test
     fun absenceNoteDoesNotDuplicateLessonDate() {
         val saved = JSONObject()
         val id = AttendanceTracker.record(saved, Snapshot("", ""), lesson("w1", "2026Z", "Wykład", "2026-10-17"))

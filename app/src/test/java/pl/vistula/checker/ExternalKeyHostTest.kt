@@ -82,6 +82,11 @@ class ExternalKeyHostTest {
             "https://169.254.169.254",
             "https://100.64.0.1",
             "https://[::1]",
+            "https://[::127.0.0.1]",
+            "https://[64:ff9b::127.0.0.1]",
+            "https://[::ffff:0:127.0.0.1]",
+            "https://[2002:7f00:0001::]",
+            "https://[2606:4700::1%25eth0]",
             "https://[fe80::1]",
             "https://[ff02::1]",
             "https://usos.workers.dev/../secret"
@@ -93,6 +98,20 @@ class ExternalKeyHostTest {
             } catch (_: IllegalArgumentException) {
                 // Expected
             }
+        }
+        try {
+            ExternalKeyHost.validateResolvedHost("https://proxy.example") {
+                arrayOf(java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+            }
+            fail("Should reject private resolved IP")
+        } catch (_: IOException) {
+            // Expected
+        }
+        try {
+            ExternalKeyHost.probe("https://proxy.example", "tok\nen", connections = UsosClient.ConnectionSource { MockConn() })
+            fail("Should reject control char in proxy token")
+        } catch (_: IllegalArgumentException) {
+            // Expected
         }
     }
 

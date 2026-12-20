@@ -31,6 +31,10 @@ object AndroidComposeBridge {
             onClearAttendance = Runnable {
                 attendancePrefs.edit().clear().apply()
                 preferences.putString("attendance_data", "{}")
+                preferences.putString(pl.vistula.checker.LecturerWriteActions.PREF_AUDIT_LOG, "[]")
+                preferences.putBoolean(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES_ACK, false)
+                preferences.putBoolean(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES, false)
+                preferences.putString("api_catalog_favorites", "[]")
             },
             changeNotifier = notifier ?: ChangeNotifier {}
         )

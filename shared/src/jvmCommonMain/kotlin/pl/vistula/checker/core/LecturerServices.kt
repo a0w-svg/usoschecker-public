@@ -887,7 +887,7 @@ object LecturerServices {
             val row = items.optJSONObject(i) ?: continue
             val c = row.optJSONObject("course") ?: row
             val fac = c.optJSONObject("fac_id") ?: c.optJSONObject("faculty")
-            val matchRaw = StudentServices.text(row, "match").replace(Regex("<[^>]*>"), "").trim()
+            val matchRaw = StudentServices.text(row, "match").replace(Regex("<[^<>]*>"), "").trim()
             val url = StudentServices.text(c, "profile_url").takeIf { WebLinks.isWebUrl(it) }.orEmpty()
             courses.put(
                 JSONObject()

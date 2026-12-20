@@ -20,4 +20,5 @@
     <item name="document_more" type="id"/>
     <item name="schedule_week_strip" type="id" />
     <item name="connection_choices" type="id" />
+    <item name="tag_busy_prev_enabled" type="id" />
 </resources>

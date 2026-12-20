@@ -83,6 +83,7 @@ object PlatonSession {
         web.settings.apply {
             javaScriptEnabled = true // Microsoft/CAS redirects need it
             domStorageEnabled = true
+            cacheMode = WebSettings.LOAD_NO_CACHE
             allowFileAccess = false
             allowContentAccess = false
             setGeolocationEnabled(false)
@@ -90,7 +91,22 @@ object PlatonSession {
         }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                !PlatonLoginActivity.allowed(request.url.scheme, request.url.host)
+                !PlatonLoginActivity.allowed(request.url)
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (request.isForMainFrame && !PlatonLoginActivity.allowed(request.url)) {
+                    finish(false)
+                    return WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        403,
+                        "Forbidden",
+                        emptyMap(),
+                        java.io.ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {

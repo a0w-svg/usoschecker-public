@@ -759,7 +759,7 @@ object ToolServiceData {
     @JvmStatic
     fun courseText(value: Any?, language: String): String = StudentServices.localized(value, language)
         .replace(Regex("(?i)<br\\s*/?>|</p>|</li>"), "\n")
-        .replace(Regex("</?[A-Za-z][^>]*>"), "")
+        .replace(Regex("</?[A-Za-z][^<>]*>"), "")
         .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
         .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&").trim()
 

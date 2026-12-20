@@ -294,8 +294,8 @@ class ApiExplorerController private constructor() {
                 }
             }
             val authBadgeText = when {
-                auth.optString("consumer") == "none" -> activity.getString(R.string.api_meta_public)
-                auth.optString("token") == "none" -> activity.getString(R.string.api_meta_consumer)
+                auth.optString("consumer") == "ignored" -> activity.getString(R.string.api_meta_public)
+                auth.optString("token") == "ignored" -> activity.getString(R.string.api_meta_consumer)
                 else -> activity.getString(R.string.api_meta_oauth)
             }
             UiHelper.badge(activity, badgeRow, authBadgeText, Surface.ACCENT, Tone.INK).apply {

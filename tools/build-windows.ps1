@@ -12,6 +12,9 @@ try {
     $version = [regex]::Match($buildConfig, 'packageVersion = "([0-9.]+)"').Groups[1].Value
     if (-not $version) { throw 'Missing desktop version.' }
     $outputDirectory = Join-Path $projectDirectory 'desktopApp/build/windows-publication'
+    if (Test-Path -LiteralPath $outputDirectory) {
+        Remove-Item -LiteralPath $outputDirectory -Recurse -Force
+    }
     New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
     $installer = Join-Path $projectDirectory "desktopApp/build/compose/binaries/main/msi/VistulaChecker-$version.msi"
     $application = Join-Path $projectDirectory 'desktopApp/build/compose/binaries/main/app/VistulaChecker'

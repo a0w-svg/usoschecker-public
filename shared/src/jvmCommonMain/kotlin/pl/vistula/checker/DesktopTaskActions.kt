@@ -15,6 +15,38 @@ object DesktopTaskActions {
             .put("course", course.trim()).put("due", due.trim()).put("done", false).put("createdAt", System.currentTimeMillis()))
     }
 
+    fun update(
+        source: JSONArray?,
+        target: JSONObject,
+        title: String,
+        course: String,
+        due: String,
+        notes: String = target.optString("notes"),
+        priority: Int = target.optInt("priority", 1),
+        progress: Int = target.optInt("progress", 0)
+    ): JSONArray {
+        require(title.trim().isNotEmpty())
+        require(course.length <= 200)
+        if (due.isNotBlank()) LocalDate.parse(due.trim())
+        val rows = JSONArray(source?.toString() ?: "[]")
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            if (!same(row, target)) continue
+            val id = row.optString("id").ifEmpty { UUID.randomUUID().toString() }
+            val updated = JSONObject(row.toString())
+                .put("id", id)
+                .put("title", title.trim())
+                .put("course", course.trim())
+                .put("due", due.trim())
+                .put("notes", notes.take(4000))
+                .put("priority", priority.coerceIn(0, 2))
+                .put("progress", progress.coerceIn(0, 100))
+            rows.put(i, updated)
+            return rows
+        }
+        return rows
+    }
+
     private fun same(row: JSONObject, target: JSONObject): Boolean =
         if (target.optString("id").isNotEmpty()) row.optString("id") == target.optString("id")
         else row.toString() == target.toString()

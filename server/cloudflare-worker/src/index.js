@@ -1,6 +1,9 @@
 const DEFAULT_USOS_BASE = "https://usosapps.vistula.edu.pl/";
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
+const MAX_FORM_BODY_BYTES = 256 * 1024;
+const UPSTREAM_TIMEOUT_MS = 20_000;
 const ALLOWED_ENDPOINT = /^services\/(?:[a-z0-9_]+\/)+[a-z0-9_]+$/;
+const ALLOWED_OAUTH_CALLBACKS = new Set(["oob", "usoschecker://oauth"]);
 const ALLOWED_MULTIPART_ENDPOINTS = new Set([
   "services/blobbox/put",
   "services/blobbox/put_unsigned",
@@ -31,8 +34,8 @@ export function isAllowedEndpoint(endpoint) {
 export function normalizeUsosBase(rawBase) {
   const value = (rawBase || DEFAULT_USOS_BASE).trim();
   const parsed = new URL(value);
-  if (parsed.protocol !== "https:") {
-    throw new Error("USOS_BASE must use https");
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error("USOS_BASE must be a clean https URL");
   }
   return value.endsWith("/") ? value : `${value}/`;
 }
@@ -80,14 +83,18 @@ function jsonResponse(payload, status = 200, extraHeaders = {}) {
   });
 }
 
+function isPublicProxyAllowed(env) {
+  return String(env?.ALLOW_PUBLIC_PROXY || "").trim().toLowerCase() === "true";
+}
+
 async function checkAccessToken(request, env) {
   const expected = typeof env?.PROXY_ACCESS_TOKEN === "string" ? env.PROXY_ACCESS_TOKEN.trim() : "";
-  if (!expected) return true;
+  if (!expected) return isPublicProxyAllowed(env) ? "ok" : "misconfigured";
   const auth = request.headers.get("Authorization") || "";
-  if (!auth.toLowerCase().startsWith("bearer ")) return false;
+  if (!auth.toLowerCase().startsWith("bearer ")) return "unauthorized";
   const supplied = auth.slice(7).trim();
-  if (!supplied) return false;
-  return constantTimeEqual(supplied, expected);
+  if (!supplied) return "unauthorized";
+  return (await constantTimeEqual(supplied, expected)) ? "ok" : "unauthorized";
 }
 
 export async function signOAuthParams({
@@ -142,6 +149,9 @@ function collectSafeParams(sourceParams, endpoint) {
       const allowedVerifier = endpoint === "services/oauth/access_token" && name === "oauth_verifier";
       if (!allowedCallback && !allowedVerifier) {
         throw new Error(`Forbidden client OAuth parameter: ${name}`);
+      }
+      if (allowedCallback && !ALLOWED_OAUTH_CALLBACKS.has(String(value))) {
+        throw new Error("Unsupported oauth_callback value.");
       }
     }
     result[name] = value;
@@ -200,7 +210,15 @@ export async function handleRequest(request, env, fetcher = fetch) {
     if (request.method !== "GET") {
       return jsonResponse({ code: "method_not_allowed", message: "Only GET is allowed." }, 405);
     }
-    if (!(await checkAccessToken(request, env))) {
+    const authState = await checkAccessToken(request, env);
+    if (authState === "misconfigured") {
+      return jsonResponse(
+        { code: "proxy_misconfigured", message: "PROXY_ACCESS_TOKEN must be configured (or explicitly enable ALLOW_PUBLIC_PROXY=true)." },
+        503,
+        { "X-Usos-Proxy-Error": "misconfigured" },
+      );
+    }
+    if (authState !== "ok") {
       return jsonResponse(
         { code: "proxy_unauthorized", message: "Missing or invalid access token." },
         401,
@@ -235,7 +253,15 @@ export async function handleRequest(request, env, fetcher = fetch) {
     return jsonResponse({ code: "method_not_allowed", message: "Only GET and POST are allowed." }, 405);
   }
 
-  if (!(await checkAccessToken(request, env))) {
+  const authState = await checkAccessToken(request, env);
+  if (authState === "misconfigured") {
+    return jsonResponse(
+      { code: "proxy_misconfigured", message: "PROXY_ACCESS_TOKEN must be configured (or explicitly enable ALLOW_PUBLIC_PROXY=true)." },
+      503,
+      { "X-Usos-Proxy-Error": "misconfigured" },
+    );
+  }
+  if (authState !== "ok") {
     return jsonResponse(
       { code: "proxy_unauthorized", message: "Missing or invalid access token." },
       401,
@@ -273,7 +299,7 @@ export async function handleRequest(request, env, fetcher = fetch) {
   const token = (request.headers.get("X-Usos-Token") || "").trim();
   const tokenSecret = (request.headers.get("X-Usos-Token-Secret") || "").trim();
   const contentType = request.headers.get("Content-Type") || "";
-  const isMultipart = request.method === "POST" && contentType.toLowerCase().startsWith("multipart/form-data");
+  const isMultipart = request.method === "POST" && /^multipart\/form-data(?:\s*;|$)/i.test(contentType);
 
   if (isMultipart && !ALLOWED_MULTIPART_ENDPOINTS.has(endpoint)) {
     return jsonResponse({ code: "invalid_multipart", message: "Multipart upload is not allowed for this endpoint." }, 400);
@@ -330,10 +356,10 @@ export async function handleRequest(request, env, fetcher = fetch) {
       }
       let rawBytes;
       try {
-        rawBytes = await readBodyLimited(request, MAX_BODY_BYTES);
+        rawBytes = await readBodyLimited(request, MAX_FORM_BODY_BYTES);
       } catch (err) {
         if (err instanceof PayloadTooLargeError) {
-          return jsonResponse({ code: "payload_too_large", message: "Request body exceeds 8 MB limit." }, 413);
+          return jsonResponse({ code: "payload_too_large", message: "Request body exceeds 256 KB limit." }, 413);
         }
         throw err;
       }
@@ -380,6 +406,7 @@ export async function handleRequest(request, env, fetcher = fetch) {
       headers: upstreamHeaders,
       body: request.method === "POST" ? upstreamBody : undefined,
       redirect: "manual",
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
   } catch {
     return jsonResponse({ code: "upstream_unreachable", message: "Could not reach USOS." }, 502);
@@ -392,6 +419,8 @@ export async function handleRequest(request, env, fetcher = fetch) {
   const outHeaders = new Headers({
     "Cache-Control": "no-store",
     "Content-Type": upstream.headers.get("Content-Type") || "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
   });
   const retryAfter = upstream.headers.get("Retry-After");
   if (retryAfter) {

@@ -39,6 +39,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -79,7 +81,9 @@ fun AccountSection(
     onStatusMessage: (String) -> Unit,
     runAsync: (() -> Unit) -> Unit,
     syncScheduler: pl.vistula.checker.SyncScheduler? = null,
-    showTitle: Boolean = true
+    showTitle: Boolean = true,
+    onExportText: ((String, String, String) -> Boolean)? = null,
+    onImportText: (() -> String?)? = null
 ) {
     fun t(pl: String, en: String, uk: String) = toolText(language, pl, en, uk)
     val uiScope = rememberCoroutineScope()
@@ -373,6 +377,45 @@ fun AccountSection(
                     FilterChip(selected = language == tag, onClick = { onLanguageChanged(tag) }, label = { Text(label) })
                 }
             }
+            if (onExportText != null || onImportText != null) {
+                Text(t("Kopia danych nauki (bez sekretów)", "Study data backup (no secrets)", "Резервна копія даних навчання (без секретів)"), style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onExportText != null) {
+                        OutlinedButton(onClick = {
+                            val tasksCopy = state.optJSONArray("tasks")?.let { JSONArray(it.toString()) }
+                            val attendanceRaw = preferences.getString("attendance_data", "{}")
+                            val attendanceObj = runCatching { JSONObject(attendanceRaw) }.getOrDefault(JSONObject())
+                            val favs = runCatching {
+                                val arr = JSONArray(preferences.getString("api_catalog_favorites", "[]").ifBlank { "[]" })
+                                (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+                            }.getOrDefault(emptyList())
+                            val json = pl.vistula.checker.core.StudyDataBackup.exportJson(tasksCopy, attendanceObj, favs)
+                            if (onExportText("vistula-study-backup.json", "application/json", json)) {
+                                onStatusMessage(t("Wyeksportowano kopię danych nauki.", "Study data backup exported.", "Резервну копію даних навчання експортовано."))
+                            }
+                        }) { Text(t("Eksportuj dane", "Export data", "Експортувати дані")) }
+                    }
+                    if (onImportText != null) {
+                        val importSession = remember(repository, state.optString("accountSession"), state.optString("token")) {
+                            repository.editSession(state)
+                        }
+                        OutlinedButton(onClick = {
+                            val raw = onImportText() ?: return@OutlinedButton
+                            runAsync {
+                                val payload = pl.vistula.checker.core.StudyDataBackup.parseImport(raw)
+                                repository.update(importSession) { s -> s.put("tasks", payload.tasks) }
+                                val snap = repository.read().optJSONObject("snapshot")?.let { runCatching { Snapshot.from(it) }.getOrNull() }
+                                val reconciled = AttendanceTracker.reconcile(payload.attendance, snap)
+                                preferences.putString("attendance_data", reconciled.toString())
+                                val favArr = JSONArray()
+                                payload.apiFavorites.forEach(favArr::put)
+                                preferences.putString("api_catalog_favorites", favArr.toString())
+                                onStatusMessage(t("Zaimportowano dane nauki.", "Study data imported.", "Дані навчання імпортовано."))
+                            }
+                        }) { Text(t("Importuj dane", "Import data", "Імпортувати дані")) }
+                    }
+                }
+            }
         }
     }
     if (confirmDisconnect) androidx.compose.material3.AlertDialog(
@@ -494,10 +537,17 @@ fun TasksSection(
     var courseInput by remember { mutableStateOf("") }
     var dueInput by remember { mutableStateOf(LocalDate.now(UsosClient.ZONE).plusDays(7).toString()) }
     var filter by remember { mutableStateOf("open") }
+    var sortOrder by remember { mutableStateOf("due") }
+    var searchQuery by remember { mutableStateOf("") }
+    var editTarget by remember { mutableStateOf<JSONObject?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editCourse by remember { mutableStateOf("") }
+    var editDue by remember { mutableStateOf("") }
+    var editNotes by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<JSONObject?>(null) }
     val dueValid = dueInput.isBlank() || runCatching { LocalDate.parse(dueInput) }.isSuccess
-    val sorted = TaskTools.sorted(state.optJSONArray("tasks"), "due")
-        .filter { TaskTools.matches(it, filter, "", LocalDate.now(UsosClient.ZONE)) }
+    val sorted = TaskTools.sorted(state.optJSONArray("tasks"), sortOrder)
+        .filter { TaskTools.matches(it, filter, searchQuery, LocalDate.now(UsosClient.ZONE)) }
     val session = remember(repository, state.optString("accountSession"), state.optString("token")) {
         repository.editSession(state)
     }
@@ -511,6 +561,19 @@ fun TasksSection(
                     FilterChip(selected = filter == id, onClick = { filter = id }, label = { Text(label) })
                 }
             }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("due" to t("Termin", "Due date", "Термін"), "priority" to t("Priorytet", "Priority", "Пріоритет"),
+                    "title" to t("Nazwa", "Title", "Назва")).forEach { (id, label) ->
+                    FilterChip(selected = sortOrder == id, onClick = { sortOrder = id }, label = { Text(label) })
+                }
+            }
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                singleLine = true,
+                label = { Text(t("Szukaj zadań…", "Search tasks…", "Пошук завдань…")) },
+                modifier = Modifier.fillMaxWidth()
+            )
             OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, singleLine = true,
                 label = { Text(t("Nowe zadanie", "New task", "Нове завдання")) }, modifier = Modifier.fillMaxWidth(), isError = titleInput.length > 200)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -544,6 +607,13 @@ fun TasksSection(
                             repository.update(session) { it.put("tasks", pl.vistula.checker.DesktopTaskActions.toggle(it.optJSONArray("tasks"), task)) }
                             onReloadState()
                         } }) { Text(if (isDone) t("Cofnij", "Reopen", "Поновити") else t("Gotowe", "Complete", "Виконано")) }
+                        OutlinedButton(onClick = {
+                            editTitle = task.optString("title")
+                            editCourse = task.optString("course")
+                            editDue = task.optString("due")
+                            editNotes = task.optString("notes")
+                            editTarget = task
+                        }) { Text(t("Edytuj", "Edit", "Редагувати")) }
                         OutlinedButton(
                             onClick = { deleteTarget = task },
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
@@ -553,6 +623,41 @@ fun TasksSection(
                 }
             }
         }
+    }
+    editTarget?.let { task ->
+        val editDueValid = editDue.isBlank() || runCatching { LocalDate.parse(editDue.trim()) }.isSuccess
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editTarget = null },
+            title = { Text(t("Edytuj zadanie", "Edit task", "Редагувати завдання")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = editTitle, onValueChange = { editTitle = it }, singleLine = true,
+                        label = { Text(t("Tytuł", "Title", "Назва")) }, isError = editTitle.isBlank() || editTitle.length > 200)
+                    OutlinedTextField(value = editCourse, onValueChange = { editCourse = it }, singleLine = true,
+                        label = { Text(t("Przedmiot", "Course", "Предмет")) }, isError = editCourse.length > 200)
+                    OutlinedTextField(value = editDue, onValueChange = { editDue = it }, singleLine = true,
+                        label = { Text(t("Termin (YYYY-MM-DD)", "Due date (YYYY-MM-DD)", "Термін (YYYY-MM-DD)")) }, isError = !editDueValid)
+                    OutlinedTextField(value = editNotes, onValueChange = { editNotes = it }, maxLines = 3,
+                        label = { Text(t("Notatki", "Notes", "Нотатки")) })
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = editTitle.isNotBlank() && editTitle.length <= 200 && editCourse.length <= 200 && editDueValid,
+                    onClick = {
+                        val tVal = editTitle; val cVal = editCourse; val dVal = editDue; val nVal = editNotes
+                        editTarget = null
+                        runAsync {
+                            repository.update(session) {
+                                it.put("tasks", pl.vistula.checker.DesktopTaskActions.update(it.optJSONArray("tasks"), task, tVal, cVal, dVal, nVal))
+                            }
+                            onReloadState()
+                        }
+                    }
+                ) { Text(t("Zapisz", "Save", "Зберегти")) }
+            },
+            dismissButton = { OutlinedButton(onClick = { editTarget = null }) { Text(t("Anuluj", "Cancel", "Скасувати")) } }
+        )
     }
     deleteTarget?.let { task -> androidx.compose.material3.AlertDialog(
         onDismissRequest = { deleteTarget = null }, title = { Text(t("Usunąć zadanie?", "Delete task?", "Видалити завдання?")) },
@@ -573,11 +678,19 @@ fun AttendanceSection(
     onStatusMessage: (String) -> Unit = {},
     showTitle: Boolean = true
 ) {
+    val uiScope = rememberCoroutineScope()
     var savedJson by remember(snapshot) {
         val raw = preferences.getString("attendance_data", "{}")
         val parsed = try { JSONObject(raw) } catch (e: Exception) { JSONObject() }
         mutableStateOf(AttendanceTracker.reconcile(parsed, snapshot))
     }
+    var statusFilter by remember { mutableStateOf("all") }
+    var termFilter by remember { mutableStateOf("all") }
+    var typeFilter by remember { mutableStateOf("all") }
+    var searchQuery by remember { mutableStateOf("") }
+    val allKeys = savedJson.keys().asSequence().toList().sorted()
+    val terms = allKeys.mapNotNull { savedJson.optJSONObject(it)?.optString("term")?.takeIf(String::isNotBlank) }.distinct().sortedDescending()
+    val types = allKeys.mapNotNull { savedJson.optJSONObject(it)?.optString("classType")?.takeIf(String::isNotBlank) }.distinct().sorted()
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -586,9 +699,61 @@ fun AttendanceSection(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (showTitle) Text("${strings.sectionAttendance} (limit: ${AttendanceTracker.LIMIT})", style = MaterialTheme.typography.titleLarge)
-            val keys = savedJson.keys().asSequence().toList().sorted()
+            if (allKeys.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    label = { Text(toolText(strings.languageCode, "Szukaj przedmiotu…", "Search course…", "Пошук предмета…")) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "all" to toolText(strings.languageCode, "Wszystkie", "All", "Усі"),
+                        "warning" to strings.attendanceWarning,
+                        "exceeded" to strings.attendanceExceeded
+                    ).forEach { (id, label) ->
+                        FilterChip(selected = statusFilter == id, onClick = { statusFilter = id }, label = { Text(label) })
+                    }
+                }
+                if (terms.size > 1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = termFilter == "all", onClick = { termFilter = "all" },
+                            label = { Text(toolText(strings.languageCode, "Wszystkie semestry", "All terms", "Усі семестри")) })
+                        terms.forEach { termId ->
+                            FilterChip(selected = termFilter == termId, onClick = { termFilter = termId }, label = { Text(termId) })
+                        }
+                    }
+                }
+                if (types.size > 1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = typeFilter == "all", onClick = { typeFilter = "all" },
+                            label = { Text(toolText(strings.languageCode, "Wszystkie formy", "All types", "Усі типи")) })
+                        types.forEach { tId ->
+                            FilterChip(selected = typeFilter == tId, onClick = { typeFilter = tId }, label = { Text(tId) })
+                        }
+                    }
+                }
+            }
+            val keys = allKeys.filter { key ->
+                val entry = savedJson.optJSONObject(key) ?: return@filter false
+                val count = entry.optInt("absences", 0)
+                val limit = entry.optInt("limit", AttendanceTracker.LIMIT).coerceAtLeast(1)
+                val name = entry.optString("name", key)
+                val classType = entry.optString("classType")
+                val term = entry.optString("term")
+                val statusOk = when (statusFilter) {
+                    "warning" -> AttendanceTracker.warning(count, limit)
+                    "exceeded" -> AttendanceTracker.exceeded(count, limit)
+                    else -> true
+                }
+                val termOk = termFilter == "all" || term == termFilter
+                val typeOk = typeFilter == "all" || classType == typeFilter
+                val queryOk = searchQuery.isBlank() || name.contains(searchQuery.trim(), ignoreCase = true) || classType.contains(searchQuery.trim(), ignoreCase = true)
+                statusOk && termOk && typeOk && queryOk
+            }
             if (keys.isEmpty()) {
-                Text(toolText(strings.languageCode, "Brak zajęć w planie do śledzenia obecności.", "No classes available for attendance tracking.", "Немає занять для відстеження відвідуваності."), style = MaterialTheme.typography.bodyMedium)
+                Text(toolText(strings.languageCode, "Brak zajęć w wybranym widoku.", "No classes matching the selected filters.", "Немає занять за обраними фільтрами."), style = MaterialTheme.typography.bodyMedium)
             } else {
                 keys.forEach { key ->
                     val entry = savedJson.optJSONObject(key) ?: return@forEach
@@ -597,8 +762,8 @@ fun AttendanceSection(
                     val name = entry.optString("name", key)
                     val classType = entry.optString("classType")
                     val term = entry.optString("term")
-                    val isExceeded = AttendanceTracker.exceeded(count)
-                    val isWarning = AttendanceTracker.warning(count)
+                    val isExceeded = AttendanceTracker.exceeded(count, limit)
+                    val isWarning = AttendanceTracker.warning(count, limit)
                     val statusColor = when {
                         isExceeded -> MaterialTheme.colorScheme.error
                         isWarning -> MaterialTheme.colorScheme.tertiary
@@ -652,25 +817,43 @@ fun AttendanceSection(
                                     )
                                 }
                                 OutlinedButton(
-                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).semantics {
+                                        contentDescription = toolText(strings.languageCode, "Zmniejsz nieobecności: $name", "Decrease absences: $name", "Зменшити пропуски: $name")
+                                    },
                                     onClick = {
                                         val next = JSONObject(savedJson.toString())
                                         next.getJSONObject(key).put("absences", (count - 1).coerceAtLeast(0))
-                                        try {
-                                            preferences.putString("attendance_data", next.toString())
-                                            savedJson = next
-                                        } catch (e: Exception) { onStatusMessage(pl.vistula.checker.core.SyncProgress.error(e, strings.languageCode)) }
+                                        val raw = next.toString()
+                                        savedJson = next
+                                        uiScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                            try {
+                                                preferences.putString("attendance_data", raw)
+                                            } catch (e: Exception) {
+                                                uiScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                                    onStatusMessage(pl.vistula.checker.core.SyncProgress.error(e, strings.languageCode))
+                                                }
+                                            }
+                                        }
                                     }
                                 ) { Text("−", style = MaterialTheme.typography.titleMedium) }
                                 OutlinedButton(
-                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).semantics {
+                                        contentDescription = toolText(strings.languageCode, "Zwiększ nieobecności: $name", "Increase absences: $name", "Збільшити пропуски: $name")
+                                    },
                                     onClick = {
                                         val next = JSONObject(savedJson.toString())
                                         next.getJSONObject(key).put("absences", count + 1)
-                                        try {
-                                            preferences.putString("attendance_data", next.toString())
-                                            savedJson = next
-                                        } catch (e: Exception) { onStatusMessage(pl.vistula.checker.core.SyncProgress.error(e, strings.languageCode)) }
+                                        val raw = next.toString()
+                                        savedJson = next
+                                        uiScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                            try {
+                                                preferences.putString("attendance_data", raw)
+                                            } catch (e: Exception) {
+                                                uiScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                                    onStatusMessage(pl.vistula.checker.core.SyncProgress.error(e, strings.languageCode))
+                                                }
+                                            }
+                                        }
                                     }
                                 ) { Text("+", style = MaterialTheme.typography.titleMedium) }
                             }
@@ -1037,6 +1220,7 @@ private fun MobileCardControls(
     fun label(polish: String, en: String, uk: String) = when (pl.vistula.checker.core.ApiLanguage.normalize(language)) {
         "en" -> en; "uk" -> uk; else -> polish
     }
+    val uiScope = rememberCoroutineScope()
     val data = state.optJSONObject("studentServices")?.optJSONObject("mcard")?.optJSONObject("data")
     val latest = data?.optJSONObject("latest_order")
     val id = latest?.optString("id").orEmpty()
@@ -1083,7 +1267,9 @@ private fun MobileCardControls(
                     check(SharedRepository.sameAccount(state, credentials))
                     val result = pl.vistula.checker.MobileCardActions.activation(UsosClient(credentials), id)
                     check(SharedRepository.sameAccount(credentials, repository.read()))
-                    activation = result
+                    uiScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                        activation = result
+                    }
                 } catch (_: Exception) {
                     onStatusMessage(label("Dane aktywacji nie są jeszcze dostępne.", "Activation data is not available yet.", "Дані активації ще недоступні."))
                 }

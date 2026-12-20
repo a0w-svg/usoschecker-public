@@ -49,6 +49,7 @@ class PlatonLoginActivity : AppCompatActivity() {
             settings.apply {
                 javaScriptEnabled = true // Microsoft/CAS sign-in does not work without it
                 domStorageEnabled = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
                 allowFileAccess = false
                 allowContentAccess = false
                 setSupportMultipleWindows(false)
@@ -60,7 +61,21 @@ class PlatonLoginActivity : AppCompatActivity() {
             var mainFrameError = false
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    !allowed(request.url.scheme, request.url.host)
+                    !allowed(request.url)
+
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                    if (request.isForMainFrame && !allowed(request.url)) {
+                        return android.webkit.WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            403,
+                            "Forbidden",
+                            emptyMap(),
+                            java.io.ByteArrayInputStream(ByteArray(0))
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
 
                 override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                     mainFrameError = false
@@ -142,9 +157,16 @@ class PlatonLoginActivity : AppCompatActivity() {
         private const val LOCAL_LOGIN = "https://platon.vistula.edu.pl/Logowanie"
         private val HOSTS = listOf("vistula.edu.pl", "microsoftonline.com", "microsoft.com", "live.com", "msauth.net", "msftauth.net")
 
+        internal fun allowed(uri: android.net.Uri?): Boolean {
+            if (uri == null || uri.userInfo != null) return false
+            val port = uri.port
+            if (port != -1 && port != 443) return false
+            return allowed(uri.scheme, uri.host)
+        }
+
         internal fun allowed(scheme: String?, host: String?): Boolean {
             if (!"https".equals(scheme, ignoreCase = true) || host == null) return false
-            val h = host.lowercase()
+            val h = host.lowercase(java.util.Locale.ROOT)
             return HOSTS.any { h == it || h.endsWith(".$it") }
         }
 

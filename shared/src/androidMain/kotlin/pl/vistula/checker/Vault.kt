@@ -22,22 +22,31 @@ class Vault(context: Context) : VaultStore {
 
     @Throws(Exception::class)
     private fun key(): SecretKey = synchronized(KEY_LOCK) {
-        val store = KeyStore.getInstance("AndroidKeyStore")
-        store.load(null)
-        if (!store.containsAlias(ALIAS)) {
-            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-            generator.init(
-                KeyGenParameterSpec.Builder(
-                    ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        try {
+            val store = KeyStore.getInstance("AndroidKeyStore")
+            store.load(null)
+            if (!store.containsAlias(ALIAS)) {
+                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+                generator.init(
+                    KeyGenParameterSpec.Builder(
+                        ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                    )
+                        .setKeySize(256)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .build()
                 )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .build()
-            )
-            generator.generateKey()
+                generator.generateKey()
+            }
+            (store.getKey(ALIAS, null) as? SecretKey) ?: throw VaultUnreadableException()
+        } catch (e: VaultUnreadableException) {
+            throw e
+        } catch (e: java.security.KeyStoreException) {
+            throw VaultUnreadableException(e)
+        } catch (e: java.security.InvalidAlgorithmParameterException) {
+            throw VaultUnreadableException(e)
         }
-        store.getKey(ALIAS, null) as SecretKey
     }
 
     private val cache: StateCache = CACHES.computeIfAbsent(storePath) { StateCache() }

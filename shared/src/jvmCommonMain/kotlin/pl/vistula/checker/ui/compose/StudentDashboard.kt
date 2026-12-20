@@ -60,8 +60,12 @@ internal fun StudentDashboard(
     val locale = Locale.forLanguageTag(language)
     val tr = Translator(language)
     var now by remember { mutableStateOf(Instant.now()) }
+    var showNotifications by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); now = Instant.now() } }
     val today = now.atZone(UsosClient.ZONE).toLocalDate()
+    val notificationFeed = remember(state, snapshot, language, today) {
+        NotificationCenter.build(state, snapshot, language, state.optString("token") == "demo", today)
+    }
     val lessons = remember(snapshot) { LessonTime.sorted(snapshot?.records?.values ?: emptyList()) }
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val dayShort = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
@@ -189,31 +193,58 @@ internal fun StudentDashboard(
             tr("Zajęcia: $todayCount", "Classes: $todayCount", "Заняття: $todayCount")
         }
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenScheduleDate(today) }
-                .padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 title,
-                Modifier.weight(1f, fill = false).padding(end = 8.dp).semantics { heading() },
+                Modifier.weight(1f, fill = false).padding(end = 8.dp)
+                    .clickable(role = Role.Button) { onOpenScheduleDate(today) }
+                    .semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = t.text
             )
-            if (snapshot != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val bellLabel = if (notificationFeed.badgeCount > 0) {
+                    tr("Powiadomienia (${notificationFeed.badgeCount})", "Notifications (${notificationFeed.badgeCount})", "Сповіщення (${notificationFeed.badgeCount})")
+                } else {
+                    tr("Powiadomienia", "Notifications", "Сповіщення")
+                }
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = t.surface,
-                    border = BorderStroke(1.dp, t.line)
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { showNotifications = true },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (notificationFeed.badgeCount > 0) t.accentSoft else t.surface,
+                    border = BorderStroke(1.dp, if (notificationFeed.badgeCount > 0) t.accent.copy(alpha = 0.35f) else t.line)
                 ) {
                     Text(
-                        text = countLabel,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        text = if (notificationFeed.badgeCount > 0) {
+                            "${tr("Alert", "Alerts", "Сповіщ.")}: ${if (notificationFeed.badgeCount > 99) "99+" else notificationFeed.badgeCount}"
+                        } else {
+                            tr("Powiadomienia", "Alerts", "Сповіщ.")
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (todayCount > 0) t.accent else t.muted
+                        color = if (notificationFeed.badgeCount > 0) t.accent else t.muted,
+                        maxLines = 1
                     )
+                }
+                if (snapshot != null) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = t.surface,
+                        border = BorderStroke(1.dp, t.line)
+                    ) {
+                        Text(
+                            text = countLabel,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (todayCount > 0) t.accent else t.muted
+                        )
+                    }
                 }
             }
         }
@@ -410,6 +441,15 @@ internal fun StudentDashboard(
                     }
                 }
             }
+            if (showNotifications) {
+                NotificationsCenterDialog(
+                    feed = notificationFeed,
+                    language = language,
+                    onDismiss = { showNotifications = false },
+                    onNavigateTab = onNavigateTab,
+                    onNavigateTool = onNavigateTool
+                )
+            }
         }
     }
 }
@@ -427,9 +467,23 @@ internal fun ChangeRow(change: Change, language: String, onClick: (() -> Unit)? 
         "diffGrade" -> tr("Zmiana oceny", "Grade changed", "Зміна оцінки")
         "diffLecturers" -> tr("Zmiana prowadzącego", "Teacher changed", "Зміна викладача")
         "diffDate" -> tr("Zmiana terminu", "Date changed", "Зміна дати")
-        else -> if (change.kind == "ocena") tr("Nowa ocena", "New grade", "Нова оцінка") else when (change.action) {
-            "Dodano" -> tr("Dodano", "Added", "Додано"); "Usunięto" -> tr("Odwołane", "Cancelled", "Скасовано")
-            else -> tr("Zmieniono", "Changed", "Змінено")
+        else -> when (change.kind) {
+            "ocena" -> when (change.action) {
+                "Dodano" -> tr("Nowa ocena", "New grade", "Нова оцінка")
+                "Usunięto" -> tr("Usunięto ocenę", "Grade removed", "Оцінку видалено")
+                else -> tr("Zmieniono ocenę", "Grade changed", "Зміна оцінки")
+            }
+            "platon" -> when (change.optMeta("platonEvent")) {
+                "task" -> tr("Zadanie Platon", "Platon task", "Завдання Platon")
+                "grade" -> tr("Ocena Platon", "Platon grade", "Оцінка Platon")
+                "message" -> tr("Wiadomość Platon", "Platon message", "Повідомлення Platon")
+                else -> change.optMeta("summary").ifEmpty { tr("Aktualizacja Platon", "Platon update", "Оновлення Platon") }
+            }
+            else -> when (change.action) {
+                "Dodano" -> tr("Dodano", "Added", "Додано")
+                "Usunięto" -> tr("Odwołane", "Cancelled", "Скасовано")
+                else -> tr("Zmieniono", "Changed", "Змінено")
+            }
         }
     }
     val value = diff?.second ?: if (change.kind == "ocena") change.after.split(" · ").firstOrNull().orEmpty() else ""

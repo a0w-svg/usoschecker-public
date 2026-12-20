@@ -12,6 +12,7 @@ const ENV = {
   USOS_CONSUMER_KEY: "ckey",
   USOS_CONSUMER_SECRET: "csec",
   USOS_BASE: "https://usosapps.vistula.edu.pl/",
+  ALLOW_PUBLIC_PROXY: "true",
 };
 
 test("RFC 5849 percentEncode matches OAuth.kt escaping", () => {
@@ -41,8 +42,15 @@ test("HMAC-SHA1 signature matches known RFC 5849 test vector", async () => {
   assert.equal(buildSortedQuery({ b: "2", a: "1" }), "a=1&b=2");
 });
 
-test("health returns configuration status and checks optional bearer token", async () => {
-  const unconfigured = await handleRequest(new Request("https://proxy.example/health"), {});
+test("health fails closed without PROXY_ACCESS_TOKEN and checks bearer token", async () => {
+  const misconfigured = await handleRequest(new Request("https://proxy.example/health"), {});
+  assert.equal(misconfigured.status, 503);
+  assert.equal(misconfigured.headers.get("X-Usos-Proxy-Error"), "misconfigured");
+
+  const unconfigured = await handleRequest(
+    new Request("https://proxy.example/health"),
+    { ALLOW_PUBLIC_PROXY: "true" },
+  );
   assert.equal(unconfigured.status, 200);
   assert.deepEqual(await unconfigured.json(), {
     ok: true,
@@ -182,13 +190,31 @@ test("proxy rejects POST query params, oversized bodies, and handles upstream re
   const tooBig = await handleRequest(
     new Request("https://proxy.example/proxy/services/users/user", {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", "Content-Length": String(9 * 1024 * 1024) },
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Content-Length": String(300 * 1024) },
       body: "x=1",
     }),
     ENV,
     async () => new Response("ok", { status: 200 }),
   );
   assert.equal(tooBig.status, 413);
+
+  const evilCallback = await handleRequest(
+    new Request("https://proxy.example/proxy/services/oauth/request_token?oauth_callback=https://evil.example/cb"),
+    ENV,
+    async () => new Response("ok", { status: 200 }),
+  );
+  assert.equal(evilCallback.status, 400);
+
+  for (const cb of ["oob", "usoschecker://oauth"]) {
+    const okCallback = await handleRequest(
+      new Request(`https://proxy.example/proxy/services/oauth/request_token?oauth_callback=${encodeURIComponent(cb)}`),
+      ENV,
+      async () => new Response("oauth_token=t&oauth_token_secret=s&oauth_callback_confirmed=true", { status: 200 }),
+    );
+    assert.equal(okCallback.status, 200);
+    assert.equal(okCallback.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(okCallback.headers.get("Content-Security-Policy"), "default-src 'none'; sandbox");
+  }
 
   const brokenUpstream = await handleRequest(
     new Request("https://proxy.example/proxy/services/users/user"),

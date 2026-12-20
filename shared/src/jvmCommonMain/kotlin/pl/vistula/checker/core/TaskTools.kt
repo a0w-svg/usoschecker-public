@@ -78,6 +78,7 @@ object TaskTools {
         if (!StudentSearch.matches(
                 query ?: "",
                 task.optString("title"),
+                task.optString("course"),
                 task.optString("notes"),
                 task.optString("due"),
                 task.optString("platonUrl"),

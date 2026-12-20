@@ -57,6 +57,7 @@ import pl.vistula.checker.core.WebLinks
 
 private const val API_FAVORITES_KEY = "api_catalog_favorites"
 private const val CATALOG_PAGE_SIZE = 40
+@Volatile private var cachedIndexJson: String? = null
 private fun trCat(language: String, pl: String, en: String, uk: String): String = when (language) {
     "en" -> en
     "uk" -> uk
@@ -67,20 +68,14 @@ private fun loadCatalogAsset(relativePath: String): String? {
     val clean = relativePath.removePrefix("/")
     val stream = Thread.currentThread().contextClassLoader?.getResourceAsStream(clean)
         ?: ApiCatalog::class.java.classLoader?.getResourceAsStream(clean)
-    if (stream != null) {
-        return stream.use { it.readBytes().toString(StandardCharsets.UTF_8) }
-    }
-    for (base in listOf("app/src/main/assets", "../app/src/main/assets")) {
-        val file = File("$base/$clean")
-        if (file.isFile) {
-            return file.readText(StandardCharsets.UTF_8)
-        }
-    }
-    return null
+    return stream?.use { it.readBytes().toString(StandardCharsets.UTF_8) }
 }
 
-private fun loadCatalogIndex(loadAsset: (String) -> String?): JSONArray? = try {
-    loadAsset("api/index.json")?.let(::JSONArray)
+private fun loadCatalogIndex(loadAsset: (String) -> String?, cacheable: Boolean): JSONArray? = try {
+    val raw = (if (cacheable) cachedIndexJson else null) ?: loadAsset("api/index.json")?.also {
+        if (cacheable) cachedIndexJson = it
+    }
+    raw?.let(::JSONArray)
 } catch (_: Exception) {
     null
 }
@@ -128,7 +123,17 @@ internal fun ApiCatalogSection(
 ) {
     val tr = { pl: String, en: String, uk: String -> trCat(language, pl, en, uk) }
     val assetLoader = loadAsset ?: ::loadCatalogAsset
-    val catalog = remember(assetLoader) { loadCatalogIndex(assetLoader) }
+    val indexState by androidx.compose.runtime.produceState<Pair<Boolean, JSONArray?>>(initialValue = false to null, assetLoader) {
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            loadCatalogIndex(assetLoader, cacheable = loadAsset == null)
+        }
+        value = true to loaded
+    }
+    if (!indexState.first) {
+        QuietLine(tr("Ładowanie katalogu API…", "Loading API catalog…", "Завантаження каталогу API…"))
+        return
+    }
+    val catalog = indexState.second
     if (catalog == null) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -343,7 +348,13 @@ private fun ApiMethodDetailView(
 ) {
     val tr = { pl: String, en: String, uk: String -> trCat(language, pl, en, uk) }
     val clipboard = LocalClipboardManager.current
-    val metadata = remember(methodName, loadAsset) { loadMethodMetadata(methodName, loadAsset) }
+    val metadataState by androidx.compose.runtime.produceState<Pair<Boolean, JSONObject?>>(initialValue = false to null, methodName, loadAsset) {
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            loadMethodMetadata(methodName, loadAsset)
+        }
+        value = true to loaded
+    }
+    val metadata = metadataState.second
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -363,6 +374,10 @@ private fun ApiMethodDetailView(
         }
     }
 
+    if (!metadataState.first) {
+        QuietLine(tr("Ładowanie szczegółów metody…", "Loading method details…", "Завантаження деталей методу…"))
+        return
+    }
     if (metadata == null) {
         QuietLine(tr("Brak szczegółowych metadanych dla tej metody.", "Detailed metadata unavailable for this method.", "Детальні метадані для цього методу відсутні."))
         return

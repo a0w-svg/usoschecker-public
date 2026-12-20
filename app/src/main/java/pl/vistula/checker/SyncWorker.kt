@@ -30,9 +30,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         }
         // The steps below do not need a fresh USOS snapshot: Platon is another server, and reminders and widgets
         // work from saved data. A failed USOS sync must not silence them.
+        if (isStopped) return Result.success()
         step("platon") { PlatonRunner.runInBackground(context) }
+        if (isStopped) return Result.success()
         step("deadlines") { DeadlineReminders.check(context) }
+        if (isStopped) return Result.success()
         step("reminders") { ClassReminderReceiver.scheduleNext(context) }
+        if (isStopped) return Result.success()
         step("widgets") {
             TodayScheduleWidget.updateAll(context)
             QuickStatusWidget.updateAll(context)

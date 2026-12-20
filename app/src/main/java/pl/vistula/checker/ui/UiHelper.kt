@@ -508,7 +508,7 @@ class UiHelper private constructor() {
                 b.minHeight = dp(context, 48)
                 if (isSelected) active = b
                 val p = LinearLayout.LayoutParams(-2, -2)
-                p.rightMargin = dp(context, 6)
+                p.marginEnd = dp(context, 6)
                 line.addView(b, p)
             }
             val selection = active

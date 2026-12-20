@@ -186,6 +186,12 @@ class AccountScreenController private constructor() {
                     }
                 }
                 val accountControls = pages.page("settings.account", R.string.settings_account_access)
+                accountControls.addView(
+                    UiHelper.button(activity, activity.getString(R.string.backup_export_btn), { activity.startStudyBackupExport() }, false)
+                )
+                accountControls.addView(
+                    UiHelper.button(activity, activity.getString(R.string.backup_import_btn), { activity.startStudyBackupImport() }, false)
+                )
                 val authorizedScopes = state.optString("scopes")
                 if (pl.vistula.checker.core.AccountRole.lecturer(state)) {
                     val prefs = activity.getSharedPreferences("student_tools", Context.MODE_PRIVATE)
@@ -533,7 +539,11 @@ class AccountScreenController private constructor() {
             val keyLayout = UiHelper.fieldLayout(activity, view.findViewById(R.id.connection_key_host), activity.getString(R.string.login_consumer_key), defaultKey, false)
             val secretLayout = UiHelper.fieldLayout(activity, view.findViewById(R.id.connection_secret_host), activity.getString(R.string.login_consumer_secret), defaultSecret, true)
             val key = keyLayout.findViewById<TextInputEditText>(R.id.field_input)
-            val secret = secretLayout.findViewById<TextInputEditText>(R.id.field_input)
+            val secret = secretLayout.findViewById<TextInputEditText>(R.id.field_input).apply {
+                isSaveEnabled = false
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            }
             if (buildKey.isNotEmpty()) view.findViewById<View>(R.id.connection_debug).visibility = View.VISIBLE
 
             val externalUrlLayout = UiHelper.fieldLayout(

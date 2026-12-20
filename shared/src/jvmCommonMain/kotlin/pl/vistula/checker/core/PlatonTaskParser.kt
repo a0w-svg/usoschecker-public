@@ -36,7 +36,7 @@ object PlatonTaskParser {
     private val BLOCKS = Regex("(?is)<(tr|li)\\b[^>]*>(.*?)</\\1\\s*>")
     private val ANCHOR = Regex("(?is)<a\\b([^>]*)>(.*?)</a\\s*>")
     private val HREF = Regex("(?is)\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
-    private val TAGS = Regex("(?s)<[^>]*>")
+    private val TAGS = Regex("(?s)<[^<>]*>")
     private val SPACES = Regex("\\s+")
     private val DATE_PL = Regex("(\\d{1,2})[.](\\d{1,2})[.](\\d{4})(?:\\s*,?\\s*(?:godz\\.?\\s*)?(\\d{1,2}:\\d{2}))?")
     private val DATE_ISO = Regex("(\\d{4})-(\\d{2})-(\\d{2})(?:[ T](\\d{1,2}:\\d{2}))?")
@@ -126,16 +126,18 @@ object PlatonTaskParser {
     @JvmStatic
     fun parseMessageDetail(html: String?): PlatonMessageDetail? {
         if (html.isNullOrBlank()) return null
-        val clean = SCRIPTS.replace(html.take(MAX_HTML), " ")
+        val clean = StudentExtras.stripIgnoredBlocks(html.take(MAX_HTML), listOf("script", "style", "noscript"), " ")
+        val bodyOpen = DETAIL_BODY_OPEN.find(clean) ?: return null
         val body = extractMailBody(clean) ?: return null
-        val header = DETAIL_HEADER.find(clean)
+        val headerScope = clean.substring(0, minOf(bodyOpen.range.first, 16_384))
+        val header = DETAIL_HEADER.find(headerScope)
         val text = decode(TAGS.replace(LINE_BREAK.replace(body, "\n"), " "))
             .lines().joinToString("\n") { it.replace(SPACES, " ").trim() }
             .replace(BLANK_RUNS, "\n\n").trim()
         if (text.isEmpty()) return null
         return PlatonMessageDetail(
             subject = header?.let { text(it.groupValues[1]) }.orEmpty().take(300),
-            sender = DETAIL_SENDER.find(clean)?.let { text(it.groupValues[1]) }.orEmpty().take(120),
+            sender = DETAIL_SENDER.find(headerScope)?.let { text(it.groupValues[1]) }.orEmpty().take(120),
             date = header?.let { text(it.groupValues[2]) }.orEmpty().take(40),
             body = text.take(8000),
         )

@@ -135,6 +135,11 @@ class DesktopInstanceLock @Throws(IOException::class) constructor(directory: Fil
 interface KeyProtector {
     @Throws(IOException::class) fun protect(raw: ByteArray): ByteArray
     @Throws(IOException::class) fun unprotect(blob: ByteArray): ByteArray
+    @Throws(IOException::class) fun protectAndVerify(raw: ByteArray): ByteArray {
+        val blob = protect(raw)
+        if (!unprotect(blob).contentEquals(raw)) throw IOException("Key protector round-trip verification failed")
+        return blob
+    }
 
     companion object {
         /** Windows DPAPI (current user) is available without extra dependencies; other systems return null. */
@@ -148,10 +153,12 @@ interface KeyProtector {
 internal object WindowsDpapiProtector : KeyProtector {
     private const val PRELUDE = "Add-Type -AssemblyName System.Security; \$i=[Console]::In.ReadLine(); \$b=[Convert]::FromBase64String(\$i); "
     private const val PROTECT = PRELUDE + "[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect(\$b,\$null,'CurrentUser'))"
+    private const val PROTECT_VERIFY = PRELUDE + "\$p=[Security.Cryptography.ProtectedData]::Protect(\$b,\$null,'CurrentUser'); \$u=[Security.Cryptography.ProtectedData]::Unprotect(\$p,\$null,'CurrentUser'); if ([Convert]::ToBase64String(\$u) -ne [Convert]::ToBase64String(\$b)) { exit 2 }; [Convert]::ToBase64String(\$p)"
     private const val UNPROTECT = PRELUDE + "[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect(\$b,\$null,'CurrentUser'))"
 
     override fun protect(raw: ByteArray): ByteArray = run(PROTECT, raw)
     override fun unprotect(blob: ByteArray): ByteArray = run(UNPROTECT, blob)
+    override fun protectAndVerify(raw: ByteArray): ByteArray = run(PROTECT_VERIFY, raw)
 
     private fun run(script: String, input: ByteArray): ByteArray {
         val root = System.getenv("SystemRoot") ?: "C:\\Windows"
@@ -160,7 +167,7 @@ internal object WindowsDpapiProtector : KeyProtector {
         val pb = ProcessBuilder(exe.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
             .redirectError(ProcessBuilder.Redirect.DISCARD)
         val env = pb.environment()
-        val allowed = setOf("SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "SystemDrive", "PATHEXT")
+        val allowed = setOf("SystemRoot", "WINDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "SystemDrive", "PATHEXT")
         env.keys.retainAll { k -> allowed.any { it.equals(k, ignoreCase = true) } }
         val process = pb.start()
         try {
@@ -253,12 +260,7 @@ class DesktopVault @JvmOverloads constructor(
         }
     }
 
-    private fun wrapVerified(raw: ByteArray, p: KeyProtector): ByteArray {
-        val blob = WRAP_MAGIC + p.protect(raw)
-        val roundTrip = p.unprotect(blob.copyOfRange(WRAP_MAGIC.size, blob.size))
-        if (!roundTrip.contentEquals(raw)) throw IOException("DPAPI round-trip verification failed")
-        return blob
-    }
+    private fun wrapVerified(raw: ByteArray, p: KeyProtector): ByteArray = WRAP_MAGIC + p.protectAndVerify(raw)
 
     private fun wrapped(raw: ByteArray): ByteArray? {
         val p = protector ?: return null

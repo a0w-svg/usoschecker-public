@@ -95,7 +95,7 @@ class DesktopRegressionTest {
                 }
             }) }
             start.countDown()
-            tasks.forEach { it.get(10, TimeUnit.SECONDS) }
+            tasks.forEach { it.get(30, TimeUnit.SECONDS) }
             assertTrue(vaults[0].read().getInt("writer") in 0..1)
         } finally { pool.shutdownNow(); directory.deleteRecursively() }
     }

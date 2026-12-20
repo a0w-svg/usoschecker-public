@@ -157,9 +157,12 @@ internal object WindowsDpapiProtector : KeyProtector {
         val root = System.getenv("SystemRoot") ?: "C:\\Windows"
         val exe = File(root, "System32\\WindowsPowerShell\\v1.0\\powershell.exe")
         if (!exe.isFile) throw IOException("DPAPI helper is unavailable")
-        val process = ProcessBuilder(exe.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
+        val pb = ProcessBuilder(exe.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
             .redirectError(ProcessBuilder.Redirect.DISCARD)
-            .start()
+        val env = pb.environment()
+        val allowed = setOf("SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "SystemDrive", "PATHEXT")
+        env.keys.retainAll { k -> allowed.any { it.equals(k, ignoreCase = true) } }
+        val process = pb.start()
         try {
             val outBytes = java.util.concurrent.atomic.AtomicReference<ByteArray>(ByteArray(0))
             val readFailure = java.util.concurrent.atomic.AtomicReference<IOException?>(null)
@@ -250,9 +253,16 @@ class DesktopVault @JvmOverloads constructor(
         }
     }
 
+    private fun wrapVerified(raw: ByteArray, p: KeyProtector): ByteArray {
+        val blob = WRAP_MAGIC + p.protect(raw)
+        val roundTrip = p.unprotect(blob.copyOfRange(WRAP_MAGIC.size, blob.size))
+        if (!roundTrip.contentEquals(raw)) throw IOException("DPAPI round-trip verification failed")
+        return blob
+    }
+
     private fun wrapped(raw: ByteArray): ByteArray? {
         val p = protector ?: return null
-        return try { WRAP_MAGIC + p.protect(raw) } catch (_: IOException) { null }
+        return try { wrapVerified(raw, p) } catch (_: IOException) { null }
     }
 
     private fun key(verifyExists: Boolean = false): SecretKey {
@@ -291,7 +301,9 @@ class DesktopVault @JvmOverloads constructor(
         if (Files.exists(stateFile.toPath(), LinkOption.NOFOLLOW_LINKS)) throw VaultUnreadableException(IOException("Missing vault key; existing data was preserved"))
         val raw = ByteArray(32)
         SecureRandom().nextBytes(raw)
-        DesktopPlatform.atomicWrite(keyFile, wrapped(raw) ?: raw)
+        val p = protector
+        val toStore = if (p != null) wrapVerified(raw, p) else raw
+        DesktopPlatform.atomicWrite(keyFile, toStore)
         return SecretKeySpec(raw, "AES")
     }
 
@@ -311,9 +323,11 @@ class DesktopVault @JvmOverloads constructor(
                 return@locked JSONObject()
             }
             val bytes = DesktopPlatform.readPrivate(stateFile, MAX_STATE_BYTES)
-            if (bytes.size < 29 || bytes[0].toInt() != 1) throw VaultUnreadableException()
+            val version = if (bytes.isNotEmpty()) bytes[0].toInt() else -1
+            if (bytes.size < 29 || (version != 1 && version != 2)) throw VaultUnreadableException()
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key(verifyExists = true), GCMParameterSpec(128, bytes, 1, 12))
+            if (version == 2) cipher.updateAAD(byteArrayOf(2))
             val parsed = try {
                 JSONObject(String(cipher.doFinal(bytes, 13, bytes.size - 13), StandardCharsets.UTF_8))
             } catch (e: javax.crypto.AEADBadTagException) {
@@ -333,9 +347,10 @@ class DesktopVault @JvmOverloads constructor(
         SecureRandom().nextBytes(iv)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(verifyExists = true), GCMParameterSpec(128, iv))
+        cipher.updateAAD(byteArrayOf(2))
         val encrypted = cipher.doFinal(plain)
         val out = ByteArray(1 + iv.size + encrypted.size)
-        out[0] = 1
+        out[0] = 2
         System.arraycopy(iv, 0, out, 1, iv.size)
         System.arraycopy(encrypted, 0, out, 1 + iv.size, encrypted.size)
         DesktopPlatform.atomicWrite(stateFile, out)
@@ -385,9 +400,9 @@ class DesktopKeyValueStore @JvmOverloads constructor(
             val loaded = JSONObject(String(DesktopPlatform.readPrivate(file, 1024 * 1024), StandardCharsets.UTF_8))
             cached = loaded
             cachedStamp = currentStamp
-            JSONObject(loaded.toString())
+            loaded
         } catch (_: Exception) {
-            cached?.let { JSONObject(it.toString()) } ?: JSONObject()
+            cached ?: JSONObject()
         }
     }
 
@@ -557,13 +572,14 @@ class DesktopSyncScheduler(
         }
     }
 
-    @Synchronized
     override fun scheduleNextReminder(snapshot: Snapshot?, enabled: Boolean, leadMinutes: Int) {
-        lastReminderEnabled = enabled
-        lastReminderLead = leadMinutes
-        reminderFuture?.cancel(false)
-        reminderFuture = null
-        if (!enabled || executor.isShutdown) return
+        synchronized(this) {
+            lastReminderEnabled = enabled
+            lastReminderLead = leadMinutes
+            reminderFuture?.cancel(false)
+            reminderFuture = null
+            if (!enabled || executor.isShutdown) return
+        }
         val account = try { repository.read() } catch (_: Exception) { return }
         if (account.optString("token").isEmpty() || account.optString("token") == "demo") return
         val effectiveSnapshot = snapshot
@@ -578,38 +594,42 @@ class DesktopSyncScheduler(
         val delayMs = (ReminderPlanner.triggerAt(next, leadMinutes, now) - now.toEpochMilli()).coerceAtLeast(1000L)
         val reminderKey = ReminderPlanner.key(next)
         val session = repository.editSession(account)
-        reminderFuture = executor.schedule(
-            {
-                var notifyLesson: Pair<String, String>? = null
-                var latestSnapshot: Snapshot? = null
-                try {
-                    repository.update(session) { s ->
-                        latestSnapshot = s.optJSONObject("snapshot")?.let { runCatching { Snapshot.from(it) }.getOrNull() }
-                        val existing = s.optJSONArray("reminderDeliveries") ?: org.json.JSONArray()
-                        for (i in 0 until existing.length()) {
-                            if (existing.optString(i) == reminderKey) return@update
+        synchronized(this) {
+            if (!lastReminderEnabled || executor.isShutdown) return
+            reminderFuture?.cancel(false)
+            reminderFuture = executor.schedule(
+                {
+                    var notifyLesson: Pair<String, String>? = null
+                    var latestSnapshot: Snapshot? = null
+                    try {
+                        repository.update(session) { s ->
+                            latestSnapshot = s.optJSONObject("snapshot")?.let { runCatching { Snapshot.from(it) }.getOrNull() }
+                            val existing = s.optJSONArray("reminderDeliveries") ?: org.json.JSONArray()
+                            for (i in 0 until existing.length()) {
+                                if (existing.optString(i) == reminderKey) return@update
+                            }
+                            val snapCheck = latestSnapshot
+                            if (snapCheck != null && !snapCheck.records.containsKey(next.record.id)) return@update
+                            val kept = org.json.JSONArray()
+                            for (i in maxOf(0, existing.length() - 99) until existing.length()) {
+                                kept.put(existing.optString(i))
+                            }
+                            kept.put(reminderKey)
+                            s.put("reminderDeliveries", kept)
+                            notifyLesson = next.record.title to next.record.value
                         }
-                        val snapCheck = latestSnapshot
-                        if (snapCheck != null && !snapCheck.records.containsKey(next.record.id)) return@update
-                        val kept = org.json.JSONArray()
-                        for (i in maxOf(0, existing.length() - 99) until existing.length()) {
-                            kept.put(existing.optString(i))
-                        }
-                        kept.put(reminderKey)
-                        s.put("reminderDeliveries", kept)
-                        notifyLesson = next.record.title to next.record.value
+                    } catch (_: Exception) {
+                        return@schedule
                     }
-                } catch (_: Exception) {
-                    return@schedule
-                }
-                notifyLesson?.let { (title, body) ->
-                    onReminderTriggered(title, body)
-                    scheduleNextReminder(latestSnapshot, lastReminderEnabled, lastReminderLead)
-                }
-            },
-            delayMs,
-            TimeUnit.MILLISECONDS
-        )
+                    notifyLesson?.let { (title, body) ->
+                        onReminderTriggered(title, body)
+                        scheduleNextReminder(latestSnapshot, lastReminderEnabled, lastReminderLead)
+                    }
+                },
+                delayMs,
+                TimeUnit.MILLISECONDS
+            )
+        }
     }
 
     @Synchronized

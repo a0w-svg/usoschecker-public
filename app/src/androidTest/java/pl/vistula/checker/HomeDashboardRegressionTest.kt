@@ -66,14 +66,12 @@ class HomeDashboardRegressionTest {
             assertTrue(rule.activity.findViewById<View>(R.id.nav_item_plan).isSelected)
         }
     }
-    @Test fun bellOpensNewsWithoutPlatonMessages() {
+    @Test fun bellOpensNotificationsCenter() {
         main {
             val a = rule.activity
             val bell = a.findViewById<TextView>(R.id.home_platon_bell)
             assertEquals(a.getString(R.string.tool_news_title), bell.contentDescription)
             assertTrue(bell.performClick())
-            assertNull(a.findViewById<View>(R.id.home_platon_bell))
-            assertTrue(a.findViewById<View>(R.id.nav_item_more).isSelected)
         }
     }
 

@@ -26,9 +26,7 @@ class QuickStatusWidget : AppWidgetProvider() {
         val ids = appWidgetIds.copyOf()
         val work = Runnable {
             try {
-                for (appWidgetId in ids) {
-                    updateWidget(app, appWidgetManager, appWidgetId)
-                }
+                updateBatch(app, appWidgetManager, ids)
             } finally {
                 pending?.finish()
             }
@@ -47,18 +45,60 @@ class QuickStatusWidget : AppWidgetProvider() {
         const val ACTION_REFRESH: String = "pl.vistula.checker.widget.REFRESH_QUICK_STATUS"
         private val WIDGET_IO = java.util.concurrent.Executors.newSingleThreadExecutor()
 
+        private fun readStateAndSnapshot(context: Context): Triple<JSONObject, Snapshot?, Boolean> {
+            var storageError = false
+            val state: JSONObject = try {
+                Repository(context).read()
+            } catch (_: pl.vistula.checker.VaultUnreadableException) {
+                storageError = true
+                JSONObject()
+            } catch (_: Exception) {
+                storageError = true
+                JSONObject()
+            }
+            val raw = state.optJSONObject("snapshot")
+            val snapshot = if (!storageError && raw != null) {
+                try {
+                    Snapshot.from(raw)
+                } catch (e: Exception) {
+                    pl.vistula.checker.Diagnostics.swallowed("QuickStatusWidget", e)
+                    null
+                }
+            } else null
+            return Triple(state, snapshot, storageError)
+        }
+
+        private fun updateBatch(context: Context, manager: AppWidgetManager, ids: IntArray) {
+            if (ids.isEmpty()) return
+            val (state, snapshot, storageError) = readStateAndSnapshot(context)
+            for (id in ids) updateWidget(context, manager, id, state, snapshot, storageError)
+        }
+
         @JvmStatic
         fun updateAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
-            val component = ComponentName(context, QuickStatusWidget::class.java)
+            val app = context.applicationContext
+            val manager = AppWidgetManager.getInstance(app) ?: return
+            val component = ComponentName(app, QuickStatusWidget::class.java)
             val ids = manager.getAppWidgetIds(component)
             if (ids != null && ids.isNotEmpty()) {
-                for (id in ids) updateWidget(context, manager, id)
+                WIDGET_IO.execute { updateBatch(app, manager, ids) }
             }
         }
 
         @JvmStatic
         fun updateWidget(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
+            val (state, snapshot, storageError) = readStateAndSnapshot(context)
+            updateWidget(context, manager, appWidgetId, state, snapshot, storageError)
+        }
+
+        private fun updateWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            appWidgetId: Int,
+            state: JSONObject,
+            snapshot: Snapshot?,
+            storageError: Boolean
+        ) {
             val views = RemoteViews(context.packageName, R.layout.widget_quick_status)
 
             // Click whole widget -> open Start (tab 0)
@@ -109,16 +149,6 @@ class QuickStatusWidget : AppWidgetProvider() {
 
             val widgetLocale: Locale = Language.currentLocale(context)
             val textContext = Language.localizedContext(context)
-            var storageError = false
-            val state: JSONObject = try {
-                Repository(context).read()
-            } catch (_: pl.vistula.checker.VaultUnreadableException) {
-                storageError = true
-                JSONObject()
-            } catch (_: Exception) {
-                storageError = true
-                JSONObject()
-            }
             val token = state.optString("token")
             if (storageError || token.isEmpty()) {
                 views.setTextViewText(R.id.widget_status_name, textContext.getString(R.string.widget_status_brand))
@@ -129,15 +159,6 @@ class QuickStatusWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_status_payment_sub, "")
                 manager.updateAppWidget(appWidgetId, views)
                 return
-            }
-            val raw = state.optJSONObject("snapshot")
-            var snapshot: Snapshot? = null
-            if (raw != null) {
-                try {
-                    snapshot = Snapshot.from(raw)
-                } catch (e: Exception) {
-                    pl.vistula.checker.Diagnostics.swallowed("QuickStatusWidget", e)
-                }
             }
 
             val demo = token == "demo"

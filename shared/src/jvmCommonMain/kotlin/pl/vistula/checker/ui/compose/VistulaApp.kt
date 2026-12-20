@@ -155,7 +155,10 @@ fun VistulaApp(
     externalTabTrigger: VistulaTab? = null,
     externalSyncTrigger: Int = 0,
     externalDemoTrigger: Int = 0,
-    externalNavigationTrigger: Int = 0
+    externalNavigationTrigger: Int = 0,
+    externalBackTrigger: Int = 0,
+    externalSearchTrigger: Int = 0,
+    onImportText: (() -> String?)? = null
 ) {
     val scope = rememberCoroutineScope()
     var stateVersion by remember { mutableIntStateOf(0) }
@@ -166,6 +169,8 @@ fun VistulaApp(
     val activePreferences = if (demoMode) demoWorkspace.preferences else preferences
     val gate = remember { pl.vistula.checker.OperationGate() }
     var state by remember { mutableStateOf(JSONObject()) }
+    var snapshot by remember { mutableStateOf<Snapshot?>(null) }
+    var lastLoadedStamp by remember { androidx.compose.runtime.mutableLongStateOf(pl.vistula.checker.StateCache.NO_STAMP) }
     var currentTab by remember { mutableStateOf(VistulaTab.HOME) }
     var tabSelection by remember { mutableIntStateOf(0) }
     var moreSection by remember { mutableStateOf("") }
@@ -196,21 +201,36 @@ fun VistulaApp(
         }
     }
 
+    LaunchedEffect(externalBackTrigger) {
+        if (externalBackTrigger > 0 && currentTab == VistulaTab.MORE && moreSection.isNotEmpty()) {
+            moreSection = ""
+        }
+    }
+
     val setStatus: (String) -> Unit = { message -> scope.launch(Dispatchers.Main.immediate) { statusMessage = message } }
     val reloadState: () -> Unit = { scope.launch(Dispatchers.Main.immediate) { stateVersion++ } }
     LaunchedEffect(activeRepository, stateVersion, language) {
         try {
-            val loaded = withContext(Dispatchers.IO) { activeRepository.read(language) }
-            if (activeRepository === repository && loaded.optString("token") == "demo") {
+            val (loaded, loadedSnap, loadedStamp) = withContext(Dispatchers.IO) {
+                val raw = activeRepository.read(language)
+                val effective = if (activeRepository === repository && raw.optString("token") == "demo") {
+                    demoWorkspace.repository.read(language)
+                } else raw
+                val parsedSnap = parseSnapshot(effective, language)
+                Triple(effective, parsedSnap, activeRepository.stamp())
+            }
+            if (activeRepository === repository && loaded.optString("token") == "demo" && !demoMode) {
                 legacyDemo = true
                 demoMode = true
-                state = withContext(Dispatchers.IO) { demoWorkspace.repository.read(language) }
-            } else state = loaded
+            }
+            state = loaded
+            snapshot = loadedSnap
+            lastLoadedStamp = loadedStamp
             vaultUnreadable = false
             if (activeRepository === repository) {
                 val connected = loaded.optString("token").isNotEmpty() && loaded.optString("token") != "demo"
                 val periodicEnabled = connected && loaded.optBoolean("enabled", false)
-                val snap = if (connected) parseSnapshot(loaded, language) else null
+                val snap = if (connected) loadedSnap else null
                 withContext(Dispatchers.IO) {
                     syncScheduler?.schedulePeriodicSync(periodicEnabled)
                     val remindersEnabled = preferences.getBoolean("class_reminders_enabled", true)
@@ -225,13 +245,12 @@ fun VistulaApp(
         }
     }
     LaunchedEffect(activeRepository) {
-        var lastStamp = activeRepository.stamp()
         while (true) {
             kotlinx.coroutines.delay(30_000L)
             if (!gate.isRunning()) {
-                val currentStamp = activeRepository.stamp()
-                if (currentStamp != lastStamp) {
-                    lastStamp = currentStamp
+                val currentStamp = withContext(Dispatchers.IO) { activeRepository.stamp() }
+                if (currentStamp != lastLoadedStamp) {
+                    lastLoadedStamp = currentStamp
                     stateVersion++
                 }
             }
@@ -359,7 +378,7 @@ fun VistulaApp(
                     val maxContent = if (isWide && currentTab == VistulaTab.HOME) 1180.dp else if (isWide) 920.dp else 560.dp
                     Box(modifier = Modifier.widthIn(max = maxContent).fillMaxSize()) {
                         Crossfade(targetState = currentTab, label = "tabCrossfade") { tab ->
-                            androidx.compose.runtime.key(activeRepository, state.optString("accountSession"), tabSelection) {
+                            androidx.compose.runtime.key(activeRepository, state.optString("accountSession")) {
                                 TabContent(
                                     currentTab = tab,
                                     moreSection = moreSection,
@@ -368,6 +387,7 @@ fun VistulaApp(
                                     onNavigateTool = { moreSection = it; currentTab = VistulaTab.MORE },
                                     isWide = isWide,
                                     state = state,
+                                    snapshot = snapshot,
                                     strings = strings,
                                     repository = activeRepository,
                                     preferences = activePreferences,
@@ -389,10 +409,13 @@ fun VistulaApp(
                                     onExportBytes = onExportBytes,
                                     loadAsset = loadAsset,
                                     onExportText = onExportText,
+                                    onImportText = onImportText,
                                     onReloadState = reloadState,
                                     onStatusMessage = setStatus,
                                     runAsync = runAsync,
-                                    onRefresh = refreshAll
+                                    onRefresh = refreshAll,
+                                    externalSearchTrigger = externalSearchTrigger,
+                                    externalBackTrigger = externalBackTrigger
                                 )
                             }
                         }
@@ -500,6 +523,7 @@ private fun TabContent(
     onNavigateTool: (String) -> Unit,
     isWide: Boolean,
     state: JSONObject,
+    snapshot: Snapshot?,
     strings: UiStrings,
     repository: SharedRepository,
     preferences: KeyValueStore,
@@ -515,12 +539,14 @@ private fun TabContent(
     onExportBytes: (String, ByteArray) -> Boolean,
     loadAsset: ((String) -> String?)? = null,
     onExportText: (String, String, String) -> Boolean,
+    onImportText: (() -> String?)? = null,
     onReloadState: () -> Unit,
     onStatusMessage: (String) -> Unit,
     runAsync: (() -> Unit) -> Unit,
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    externalSearchTrigger: Int = 0,
+    externalBackTrigger: Int = 0
 ) {
-    val snapshot = remember(state, language) { parseSnapshot(state, language) }
     when (currentTab) {
         VistulaTab.HOME -> HomeScreen(
             onOpenScheduleDate = onOpenScheduleDate,
@@ -540,7 +566,9 @@ private fun TabContent(
             strings = strings,
             isWide = isWide,
             onExportText = onExportText,
-            onStatusMessage = onStatusMessage
+            onStatusMessage = onStatusMessage,
+            preferences = preferences,
+            externalSearchTrigger = externalSearchTrigger
         )
         VistulaTab.GRADES -> if (pl.vistula.checker.core.AccountRole.lecturerOnly(state)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -587,6 +615,8 @@ private fun TabContent(
             onStatusMessage = onStatusMessage,
             runAsync = runAsync,
             onExportBytes = onExportBytes,
+            onExportText = onExportText,
+            onImportText = onImportText,
             loadAsset = loadAsset
         )
     }
@@ -802,16 +832,25 @@ fun ScheduleScreen(
     isWide: Boolean,
     onExportText: (filename: String, mimeType: String, content: String) -> Boolean,
     onStatusMessage: (String) -> Unit,
-    initialDate: LocalDate? = null
+    initialDate: LocalDate? = null,
+    preferences: KeyValueStore? = null,
+    externalSearchTrigger: Int = 0
 ) {
     val allRecords = snapshot?.records?.values ?: emptyList()
     val allLessons = remember(snapshot) { LessonTime.sorted(allRecords) }
     var selectedDate by remember(initialDate) { mutableStateOf(initialDate ?: LocalDate.now(UsosClient.ZONE)) }
-    var viewMode by remember { mutableStateOf("day") } // day | week | agenda
+    var viewMode by remember {
+        mutableStateOf(
+            preferences?.getString("calendar_mode", "day")?.takeIf { it in setOf("day", "timeline", "week", "agenda") } ?: "day"
+        )
+    }
     var searchQuery by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("") }
     var selectedLesson by remember { mutableStateOf<LessonTime?>(null) }
     var showOptions by remember { mutableStateOf(false) }
+    LaunchedEffect(externalSearchTrigger) {
+        if (externalSearchTrigger > 0) showOptions = true
+    }
 
     val classTypes = remember(allLessons) {
         allLessons.mapNotNull { it.record.optMeta("classType").takeIf { t -> t.isNotBlank() } }.distinct().sorted()
@@ -891,8 +930,17 @@ fun ScheduleScreen(
 
         if (showOptions) {
         PillSegment(
-            listOf("day" to strings.viewDayTimeline, "week" to strings.viewFullWeek, "agenda" to strings.viewAgenda),
-            viewMode, { viewMode = it }
+            listOf(
+                "day" to strings.viewDayTimeline,
+                "timeline" to toolText(language, "Oś czasu", "Timeline", "Шкала"),
+                "week" to strings.viewFullWeek,
+                "agenda" to strings.viewAgenda
+            ),
+            viewMode,
+            { nextMode ->
+                viewMode = nextMode
+                runCatching { preferences?.putString("calendar_mode", nextMode) }
+            }
         )
 
         OutlinedTextField(
@@ -926,6 +974,30 @@ fun ScheduleScreen(
 
         }
         when (viewMode) {
+            "timeline" -> Column {
+                SectionHead(selectedDate.format(longDay))
+                if (dayLessons.isEmpty()) QuietLine(strings.noClassesOnDay)
+                else {
+                    DayTimelineCompose(
+                        day = selectedDate,
+                        lessons = dayLessons,
+                        breaks = breaks,
+                        strings = strings,
+                        onSelectLesson = { selectedLesson = if (selectedLesson == it) null else it }
+                    )
+                    selectedLesson?.let { lt ->
+                        Spacer(Modifier.height(12.dp))
+                        Tray {
+                            ScheduleLessonCard(
+                                lesson = lt,
+                                highlighted = true,
+                                onClick = { selectedLesson = null },
+                                strings = strings
+                            )
+                        }
+                    }
+                }
+            }
             "day" -> Column {
                 SectionHead(selectedDate.format(longDay))
                 if (dayLessons.isEmpty()) QuietLine(strings.noClassesOnDay)
@@ -1499,7 +1571,7 @@ fun HistoryScreen(state: JSONObject, strings: UiStrings = UiStrings.PL) {
     }
     var filter by remember { mutableStateOf("all") }
     var searchQuery by remember { mutableStateOf("") }
-    var expandedIndex by remember { mutableStateOf(-1) }
+    var expandedKey by remember { mutableStateOf<String?>(null) }
     val grades = remember(all) { all.count { it.kind == "ocena" } }
     val timetableCount = remember(all) { all.count { it.kind == "plan" } }
     val platonCount = remember(all) { all.count { it.kind == "platon" } }
@@ -1523,69 +1595,87 @@ fun HistoryScreen(state: JSONObject, strings: UiStrings = UiStrings.PL) {
             )
         }
     }
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    androidx.compose.foundation.lazy.LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        PillSegment(
-            buildList {
-                add("all" to tr("Wszystkie", "All", "Усі"))
-                add("grades" to tr("Oceny", "Grades", "Оцінки") + " $grades")
-                add("timetable" to tr("Plan", "Timetable", "Розклад") + " $timetableCount")
-                if (platonCount > 0) add("platon" to "Platon $platonCount")
-            },
-            filter, { filter = it; expandedIndex = -1 }
-        )
-        if (all.isNotEmpty()) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it; expandedIndex = -1 },
-                label = { Text(tr("Szukaj w historii…", "Search history…", "Пошук в історії…")) },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    { TextButton(onClick = { searchQuery = ""; expandedIndex = -1 }) { Text("×", fontSize = 18.sp) } }
-                } else null,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(percent = 50),
-                singleLine = true
-            )
+        item(key = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillSegment(
+                    buildList {
+                        add("all" to tr("Wszystkie", "All", "Усі"))
+                        add("grades" to tr("Oceny", "Grades", "Оцінки") + " $grades")
+                        add("timetable" to tr("Plan", "Timetable", "Розклад") + " $timetableCount")
+                        if (platonCount > 0) add("platon" to "Platon $platonCount")
+                    },
+                    filter, { filter = it; expandedKey = null }
+                )
+                if (all.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it; expandedKey = null },
+                        label = { Text(tr("Szukaj w historii…", "Search history…", "Пошук в історії…")) },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            { TextButton(onClick = { searchQuery = ""; expandedKey = null }) { Text("×", fontSize = 18.sp) } }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(percent = 50),
+                        singleLine = true
+                    )
+                }
+            }
         }
         if (picked.isEmpty()) {
-            QuietLine(if (all.isEmpty()) strings.historyEmpty else tr("Brak zmian w tej kategorii", "Nothing in this category", "У цій категорії нічого немає"))
+            item(key = "empty") {
+                QuietLine(if (all.isEmpty()) strings.historyEmpty else tr("Brak zmian w tej kategorii", "Nothing in this category", "У цій категорії нічого немає"))
+            }
         } else {
-            Column {
+            item(key = "section_head") {
                 SectionHead(tr("Najnowsze", "Latest", "Останні") + " (${picked.size})")
-                Tray {
-                    picked.forEachIndexed { i, change ->
-                        if (i > 0) TrayDivider()
-                        Column(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                expandedIndex = if (expandedIndex == i) -1 else i
-                            }
-                        ) {
-                            ChangeRow(change, language)
-                            if (expandedIndex == i) {
-                                Column(
-                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    if (change.before.isNotEmpty() && change.before != change.after) {
-                                        Text(
-                                            tr("Wcześniej: ", "Before: ", "Раніше: ") + change.before,
-                                            fontSize = 13.sp,
-                                            color = t.muted
-                                        )
-                                    }
-                                    if (change.after.isNotEmpty()) {
-                                        Text(
-                                            tr("Teraz: ", "Now: ", "Тепер: ") + change.after,
-                                            fontSize = 13.sp,
-                                            color = t.text
-                                        )
-                                    }
-                                    if (change.date.isNotEmpty()) {
-                                        Text(change.date, fontSize = 12.sp, color = t.muted)
-                                    }
+            }
+            items(
+                count = picked.size,
+                key = { i ->
+                    val c = picked[i]
+                    "${c.effectiveTimestamp()}|${c.kind}|${c.action}|${c.title}|${c.after}|$i"
+                }
+            ) { i ->
+                val change = picked[i]
+                val itemKey = "${change.effectiveTimestamp()}|${change.kind}|${change.action}|${change.title}|${change.after}"
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = t.surface,
+                    border = BorderStroke(1.dp, t.line),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            expandedKey = if (expandedKey == itemKey) null else itemKey
+                        }
+                    ) {
+                        ChangeRow(change, language)
+                        if (expandedKey == itemKey) {
+                            Column(
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (change.before.isNotEmpty() && change.before != change.after) {
+                                    Text(
+                                        tr("Wcześniej: ", "Before: ", "Раніше: ") + change.before,
+                                        fontSize = 13.sp,
+                                        color = t.muted
+                                    )
+                                }
+                                if (change.after.isNotEmpty()) {
+                                    Text(
+                                        tr("Teraz: ", "Now: ", "Тепер: ") + change.after,
+                                        fontSize = 13.sp,
+                                        color = t.text
+                                    )
+                                }
+                                if (change.date.isNotEmpty()) {
+                                    Text(change.date, fontSize = 12.sp, color = t.muted)
                                 }
                             }
                         }
@@ -1616,6 +1706,8 @@ fun MoreScreen(
     initialSection: String = "",
     onNavigateTab: (VistulaTab) -> Unit = {},
     onExportBytes: (String, ByteArray) -> Boolean = { _, _ -> false },
+    onExportText: ((String, String, String) -> Boolean)? = null,
+    onImportText: (() -> String?)? = null,
     loadAsset: ((String) -> String?)? = null
 ) {
     val t = VistulaDesign.tokens
@@ -1725,7 +1817,9 @@ fun MoreScreen(
                 onStatusMessage = onStatusMessage,
                 runAsync = runAsync,
                 syncScheduler = syncScheduler,
-                showTitle = false
+                showTitle = false,
+                onExportText = onExportText,
+                onImportText = onImportText
             )
             "gpa" -> GpaSimulatorSection(snapshot, language, showTitle = false)
             "catalog" -> ApiCatalogSection(

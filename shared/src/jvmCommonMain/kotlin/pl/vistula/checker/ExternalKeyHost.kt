@@ -140,24 +140,66 @@ object ExternalKeyHost {
     }
 
     private fun isDisallowedIpv6(host: String): Boolean {
-        val normalized = host.substringBefore('%')
+        if (host.contains('%')) return true
         return try {
-            val addr = InetAddress.getByName(normalized)
-            if (addr is Inet4Address) {
-                val bytes = addr.address
-                isDisallowedIpv4(intArrayOf(bytes[0].toInt() and 0xFF, bytes[1].toInt() and 0xFF, bytes[2].toInt() and 0xFF, bytes[3].toInt() and 0xFF))
-            } else if (addr is Inet6Address) {
-                val bytes = addr.address
-                val first = bytes[0].toInt() and 0xFF
-                val uniqueLocal = (first and 0xFE) == 0xFC
-                addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
-                    addr.isSiteLocalAddress || addr.isMulticastAddress || uniqueLocal
-            } else {
-                true
-            }
+            val addr = InetAddress.getByName(host)
+            isDisallowedAddress(addr)
         } catch (_: Exception) {
             true
         }
+    }
+
+    internal fun isDisallowedAddress(addr: InetAddress): Boolean {
+        if (addr is Inet4Address) {
+            val bytes = addr.address
+            return isDisallowedIpv4(intArrayOf(bytes[0].toInt() and 0xFF, bytes[1].toInt() and 0xFF, bytes[2].toInt() and 0xFF, bytes[3].toInt() and 0xFF))
+        }
+        if (addr is Inet6Address) {
+            val bytes = addr.address
+            if (bytes.size != 16) return true
+            val first = bytes[0].toInt() and 0xFF
+            val second = bytes[1].toInt() and 0xFF
+            val w0 = (first shl 8) or second
+            val w1 = ((bytes[2].toInt() and 0xFF) shl 8) or (bytes[3].toInt() and 0xFF)
+            val uniqueLocal = (first and 0xFE) == 0xFC
+            val allZeroPrefix96 = (0 until 12).all { bytes[it].toInt() == 0 }
+            val ipv4Translated = (0 until 8).all { bytes[it].toInt() == 0 } &&
+                (bytes[8].toInt() and 0xFF) == 0xFF && (bytes[9].toInt() and 0xFF) == 0xFF &&
+                bytes[10].toInt() == 0 && bytes[11].toInt() == 0
+            val nat64WellKnown = w0 == 0x0064 && w1 == 0xFF9B && (4 until 12).all { bytes[it].toInt() == 0 }
+            val nat64Local = w0 == 0x0064 && w1 == 0xFF9B && ((bytes[4].toInt() and 0xFF) == 0) && ((bytes[5].toInt() and 0xFF) == 1)
+            val sixToFour = w0 == 0x2002
+            val teredo = w0 == 0x2001 && w1 == 0x0000
+            val docRange = w0 == 0x2001 && w1 == 0x0DB8
+            val discardOnly = w0 == 0x0100 && (2 until 8).all { bytes[it].toInt() == 0 }
+            return addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
+                addr.isSiteLocalAddress || addr.isMulticastAddress || uniqueLocal ||
+                allZeroPrefix96 || ipv4Translated || nat64WellKnown || nat64Local ||
+                sixToFour || teredo || docRange || discardOnly
+        }
+        return true
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun validateResolvedHost(
+        rawUrl: String,
+        resolver: (String) -> Array<InetAddress> = { host -> InetAddress.getAllByName(host) }
+    ) {
+        val base = normalizeUrl(rawUrl)
+        val host = URI(base).host?.trim()?.trimStart('[')?.trimEnd(']') ?: throw IOException("Nieprawidłowy host zewnętrznego serwisu.")
+        val addresses = try {
+            resolver(host)
+        } catch (e: Exception) {
+            throw IOException("Nie udało się zweryfikować adresu serwisu.", e)
+        }
+        if (addresses.isEmpty() || addresses.any { isDisallowedAddress(it) }) {
+            throw IOException("Adres zewnętrznego serwisu wskazuje niedozwolony adres sieciowy.")
+        }
+    }
+
+    private val DEFAULT_CONNECTIONS = UsosClient.ConnectionSource { url ->
+        URI.create(url).toURL().openConnection() as HttpURLConnection
     }
 
     @JvmStatic
@@ -166,11 +208,24 @@ object ExternalKeyHost {
     fun probe(
         rawUrl: String,
         accessToken: String = "",
-        connections: UsosClient.ConnectionSource = UsosClient.ConnectionSource { url ->
-            URI.create(url).toURL().openConnection() as HttpURLConnection
-        }
+        connections: UsosClient.ConnectionSource = DEFAULT_CONNECTIONS,
+        hostResolver: ((String) -> Array<InetAddress>)? = null
     ): ProbeResult {
         val base = normalizeUrl(rawUrl)
+        val cleanToken = accessToken.trim()
+        if (cleanToken.any { it.isISOControl() }) {
+            throw IllegalArgumentException("Token dostępu zawiera niedozwolone znaki sterujące.")
+        }
+        if (hostResolver != null) {
+            validateResolvedHost(base, hostResolver)
+        } else if (connections === DEFAULT_CONNECTIONS) {
+            validateResolvedHost(base)
+        } else {
+            val host = URI(base).host?.trim()?.trimStart('[')?.trimEnd(']').orEmpty()
+            if (host.contains('%')) {
+                throw IOException("Adres zewnętrznego serwisu wskazuje niedozwolony adres sieciowy.")
+            }
+        }
         val connection = connections.open("$base/health")
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
@@ -179,8 +234,7 @@ object ExternalKeyHost {
         connection.setRequestProperty("Cache-Control", "no-store")
         connection.requestMethod = "GET"
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "VistulaChecker/1.0")
-        val cleanToken = accessToken.trim()
+        connection.setRequestProperty("User-Agent", "VistulaChecker/1.12.0")
         if (cleanToken.isNotEmpty()) {
             connection.setRequestProperty("Authorization", "Bearer $cleanToken")
         }

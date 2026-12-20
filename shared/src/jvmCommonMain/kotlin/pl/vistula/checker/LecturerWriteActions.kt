@@ -288,7 +288,7 @@ object LecturerWriteActions {
         checkPrerequisites(state, preferences)
         require(namePl.isNotBlank() && namePl.length <= 200) { "Invalid Polish node name" }
         require(nameEn.isNotBlank() && nameEn.length <= 200) { "Invalid English node name" }
-        require(pointsMin <= 0.0 && pointsMax > 0.0 && pointsMin < pointsMax) { "Invalid task points range" }
+        require(pointsMin.isFinite() && pointsMax.isFinite() && pointsMin <= 0.0 && pointsMax > 0.0 && pointsMin < pointsMax) { "Invalid task points range" }
         require(pointsPrecision in 0..3) { "points_precision must be in 0..3" }
 
         precheckNode(client, nodeId, "task")

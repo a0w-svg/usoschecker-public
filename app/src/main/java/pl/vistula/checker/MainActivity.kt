@@ -93,6 +93,8 @@ class MainActivity : AppCompatActivity() {
     private val io: ExecutorService = Executors.newSingleThreadExecutor()
     private var state: JSONObject = JSONObject()
     private var catalog: JSONArray = JSONArray()
+    private var catalogLoaded: Boolean = false
+    private var catalogLoading: Boolean = false
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private var navigation: BottomNavigationView? = null
@@ -104,6 +106,8 @@ class MainActivity : AppCompatActivity() {
     private var demo: Boolean = false
     private var demoChanged: Boolean = false
     private var busy: Boolean = false
+    private val refreshing = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var refreshingUi: Boolean = false
 
     /** False until the saved state has been read once; an OAuth return link waits for it. */
     private var stateLoaded: Boolean = false
@@ -361,11 +365,10 @@ class MainActivity : AppCompatActivity() {
 
         task(
             {
-                catalog = JSONArray(asset("api/index.json"))
                 repository.read()
             },
             { result ->
-                state = result
+                setLoadedState(result)
                 stateLoaded = true
                 val welcome = getSharedPreferences("welcome", MODE_PRIVATE)
                 if (!welcome.getBoolean("seen", false)) {
@@ -587,8 +590,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun render() {
-        // Consumer key/secret and the PIN are typed on the Account tab: keep it out of screenshots and recents.
-        if (tab == Tabs.ACCOUNT) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        // Consumer key/secret, API Explorer sensitive parameters and the PIN stay out of screenshots and recents.
+        if (tab == Tabs.ACCOUNT || tab == Tabs.API) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         if (isDestroyed) return
         renderedMinute = System.currentTimeMillis() / 60000
@@ -787,9 +790,33 @@ class MainActivity : AppCompatActivity() {
     )
     }
 
+    private fun ensureCatalogLoaded() {
+        if (catalogLoaded || catalogLoading || isDestroyed) return
+        catalogLoading = true
+        io.execute {
+            try {
+                val parsed = JSONArray(asset("api/index.json"))
+                runOnUiThread {
+                    catalog = parsed
+                    catalogLoaded = true
+                    catalogLoading = false
+                    if (!isDestroyed && tab == Tabs.API && api.currentMethod == null) render()
+                }
+            } catch (e: Exception) {
+                Diagnostics.swallowed("MainActivity/catalog", e)
+                runOnUiThread { catalogLoading = false }
+            }
+        }
+    }
+
     private fun renderApiExplorer() {
         val method = api.currentMethod
         val methodJson = api.currentMethodJson
+        if (method == null && !catalogLoaded) {
+            ensureCatalogLoaded()
+            UiHelper.note(this, content, getString(R.string.loading), Tone.MUTED)
+            return
+        }
         if (method != null && methodJson != null) {
             ApiExplorerController.renderMethodDetails(
                 this,
@@ -932,6 +959,7 @@ class MainActivity : AppCompatActivity() {
                             SyncWorker.cancel(this@MainActivity)
                             repository.disconnect()
                             PlatonRunner.forget(this@MainActivity)
+                            clearAccountLocalPrefs()
                             ClassReminderReceiver.cancel(this@MainActivity)
                             androidx.core.app.NotificationManagerCompat.from(this@MainActivity).cancelAll()
                             TodayScheduleWidget.updateAll(this@MainActivity)
@@ -940,7 +968,7 @@ class MainActivity : AppCompatActivity() {
                             repository.read()
                         },
                         { s ->
-                            state = s
+                            setLoadedState(s)
                             resetAccountUiState()
                             render()
                             browser(
@@ -957,6 +985,7 @@ class MainActivity : AppCompatActivity() {
                             SyncWorker.cancel(this@MainActivity)
                             repository.disconnect()
                             PlatonRunner.forget(this@MainActivity)
+                            clearAccountLocalPrefs()
                             ClassReminderReceiver.cancel(this@MainActivity)
                             androidx.core.app.NotificationManagerCompat.from(this@MainActivity).cancelAll()
                             TodayScheduleWidget.updateAll(this@MainActivity)
@@ -965,7 +994,7 @@ class MainActivity : AppCompatActivity() {
                             repository.read()
                         },
                         { s ->
-                            state = s
+                            setLoadedState(s)
                             resetAccountUiState()
                             render()
                             browser(
@@ -1159,15 +1188,19 @@ class MainActivity : AppCompatActivity() {
                 return
             }
         }
-        task(
+        refreshTask(
             {
-                if (section in setOf("news", "usosNews") && connected() && !state.optBoolean("authorizationError") &&
-                    repository.read().optJSONObject("studentServices")?.optJSONObject("affiliation") == null) {
+                val current = repository.read()
+                val hasToken = current.optString("token").isNotEmpty()
+                val authErr = current.optBoolean("authorizationError")
+                val currentScopes = current.optString("scopes")
+                if (section in setOf("news", "usosNews") && hasToken && !authErr &&
+                    current.optJSONObject("studentServices")?.optJSONObject("affiliation") == null) {
                     StudentServiceLoader.refresh(repository, "affiliation")
                 }
                 for (sec in sections) {
                     val secScope = StudentServiceLoader.requiredScope(sec)
-                    if (StudentServiceLoader.isScopeOptional(sec) || StudentServices.hasScope(state.optString("scopes"), secScope)) {
+                    if (StudentServiceLoader.isScopeOptional(sec) || StudentServices.hasScope(currentScopes, secScope)) {
                         try {
                             StudentServiceLoader.refresh(repository, sec)
                         } catch (e: VaultUnreadableException) {
@@ -1181,7 +1214,7 @@ class MainActivity : AppCompatActivity() {
                 repository.read()
             },
             { result ->
-                state = result
+                setLoadedState(result)
                 render()
                 if ("payments" in sections) {
                     DeadlineWorker.refresh(applicationContext)
@@ -1203,8 +1236,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun clearAccountLocalPrefs() {
+        getSharedPreferences(StudentPrefs.NAME, MODE_PRIVATE).edit {
+            remove(pl.vistula.checker.LecturerWriteActions.PREF_AUDIT_LOG)
+            remove(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES_ACK)
+            remove(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES)
+            remove("taskDeadlines.last")
+            remove("paymentDeadlines.last")
+            remove("api_catalog_favorites")
+        }
+        getSharedPreferences("permissions", MODE_PRIVATE).edit { clear() }
+        getSharedPreferences("api_catalog", MODE_PRIVATE).edit { clear() }
+        val toolLayout = getSharedPreferences("tool_layout", MODE_PRIVATE)
+        val keysToRemove = toolLayout.all.keys.filter { it.startsWith("documents.details.") }
+        if (keysToRemove.isNotEmpty()) {
+            toolLayout.edit { keysToRemove.forEach { remove(it) } }
+        }
+        pl.vistula.checker.ui.StaffDirectoryController.clearSessionCache()
+    }
+
     private fun resetAccountUiState() {
         detectedPin = ""
+        api.favorites.clear()
         api.drafts = JSONObject()
         uploadBytes = null
         api.uploadMethod = null
@@ -1213,6 +1266,7 @@ class MainActivity : AppCompatActivity() {
         grades.clearSemester()
         grades.semesterInitialized = false
         platon.resetAutoTry()
+        pl.vistula.checker.ui.StaffDirectoryController.clearSessionCache()
     }
 
     fun accountPage(): String? = settingsPage
@@ -1480,10 +1534,14 @@ class MainActivity : AppCompatActivity() {
         }, { data ->
             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@task
             mobileActivationDialog?.dismiss()
+            val activationToken = StudentServices.text(data, "token")
+            val distributionPass = StudentServices.text(data, "distribution_pass")
             val dialog = MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.cards_activation_title)
-                .setMessage(getString(R.string.cards_activation_data,
-                    StudentServices.text(data, "token"), StudentServices.text(data, "distribution_pass")))
+                .setMessage(getString(R.string.cards_activation_data, activationToken, distributionPass))
+                .setNeutralButton(R.string.btn_copy) { _, _ ->
+                    UiHelper.copyToClipboard(this, getString(R.string.cards_activation_title), "$activationToken\n$distributionPass")
+                }
                 .setPositiveButton(R.string.btn_close, null).create()
             dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             dialog.setOnDismissListener {
@@ -1493,7 +1551,6 @@ class MainActivity : AppCompatActivity() {
             mobileActivationDialog = dialog
             dialog.show()
             dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
         })
     }
 
@@ -1608,7 +1665,7 @@ class MainActivity : AppCompatActivity() {
 
     fun refreshGrades() {
         if (demo || !connected()) return
-        task(
+        refreshTask(
             {
                 repository.refreshGrades { message ->
                     runOnUiThread {
@@ -1618,7 +1675,7 @@ class MainActivity : AppCompatActivity() {
                 repository.read()
             },
             { latest ->
-                state = latest
+                setLoadedState(latest)
                 render()
                 val app = applicationContext
                 runInBackground { QuickStatusWidget.updateAll(app) }
@@ -1640,7 +1697,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             val position = scroll.scrollY
             val first = state.optJSONObject("snapshot") == null
-            task(
+            refreshTask(
                 {
                     val changes = repository.syncAndNotify(true) { message ->
                         runOnUiThread {
@@ -1658,7 +1715,7 @@ class MainActivity : AppCompatActivity() {
                     SyncResult(repository.read(), changes.size, first)
                 },
                 { result ->
-                    state = result.state
+                    setLoadedState(result.state)
                     DeadlineWorker.refresh(applicationContext)
                     render()
                     scroll.post { scroll.scrollTo(0, position) }
@@ -1730,23 +1787,32 @@ class MainActivity : AppCompatActivity() {
     /** Change stamp and language of the state last read by [load]; equal values mean there is nothing new to read. */
     private var loadedKey: String? = null
 
+    private fun currentStampKey(): String? = repository.stamp()
+        .takeIf { it != pl.vistula.checker.StateCache.NO_STAMP }
+        ?.let { "$it/${Language.currentLocale(this).language}" }
+
+    private fun setLoadedState(newState: JSONObject, key: String? = currentStampKey()) {
+        state = newState
+        loadedKey = key
+    }
+
     private fun load() {
-        if (loadingState || busy || isDestroyed) return
+        if (loadingState || busy || refreshing.get() || isDestroyed) return
         loadingState = true
+        val prevState = state
         io.execute {
             try {
-                val key = repository.stamp().takeIf { it != pl.vistula.checker.StateCache.NO_STAMP }
-                    ?.let { "$it/${Language.currentLocale(this).language}" }
+                val key = currentStampKey()
                 val unchanged = key != null && key == loadedKey
                 val latest = if (unchanged) null else repository.read()
+                val changed = latest != null && (key != null || prevState.toString() != latest.toString())
                 runOnUiThread {
                     loadingState = false
-                    if (isDestroyed || busy) return@runOnUiThread
+                    if (isDestroyed || busy || refreshing.get()) return@runOnUiThread
                     val clockChanged = (tab == Tabs.HOME || tab == Tabs.SCHEDULE) && renderedMinute != System.currentTimeMillis() / 60000
-                    if (latest != null) loadedKey = key
-                    if ((latest != null && state.toString() != latest.toString()) || clockChanged) {
+                    if (latest != null) setLoadedState(latest, key)
+                    if (changed || clockChanged) {
                         val position = scroll.scrollY
-                        if (latest != null) state = latest
                         render()
                         scroll.post { scroll.scrollTo(0, position) }
                     }
@@ -1755,6 +1821,54 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { loadingState = false }
             }
         }
+    }
+
+    /** Non-blocking refresh task: keeps navigation, scrolling, and Back responsive while network sync runs. */
+    private fun <T> refreshTask(job: Job<T>, done: Done<T>) {
+        if (isDestroyed) return
+        if (busy || !refreshing.compareAndSet(false, true)) {
+            Toast.makeText(this, R.string.loading, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val expectedSession = state.optString("accountSession")
+        refreshingUi = true
+        updateRefreshIndicator(true)
+        io.execute {
+            try {
+                val result = job.run()
+                val latestSession = try { repository.read().optString("accountSession") } catch (_: Exception) { expectedSession }
+                runOnUiThread {
+                    refreshing.set(false)
+                    refreshingUi = false
+                    if (isDestroyed) return@runOnUiThread
+                    updateRefreshIndicator(busy)
+                    if (expectedSession.isNotEmpty() && latestSession != expectedSession) return@runOnUiThread
+                    try {
+                        done.accept(result)
+                    } catch (e: Exception) {
+                        error(ApiErrorUi.message(this, e))
+                    }
+                }
+            } catch (e: Exception) {
+                val latest: JSONObject = try { repository.read() } catch (_: Exception) { state }
+                runOnUiThread {
+                    refreshing.set(false)
+                    refreshingUi = false
+                    if (isDestroyed) return@runOnUiThread
+                    setLoadedState(latest)
+                    updateRefreshIndicator(busy)
+                    if (tab == Tabs.HOME || tab == Tabs.HISTORY || tab == Tabs.GRADES || tab == Tabs.SCHEDULE || tab == Tabs.TASKS) render()
+                    if (Repository.cause(e) is VaultUnreadableException) offerVaultReset() else error(ApiErrorUi.message(this, e))
+                }
+            }
+        }
+    }
+
+    private fun updateRefreshIndicator(visible: Boolean) {
+        if (visible) progress.setText(R.string.loading)
+        progress.visibility = if (visible) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.progress_indicator)?.visibility = if (visible) View.VISIBLE else View.GONE
+        swipeRefresh?.isRefreshing = visible
     }
 
     private fun interface Job<T> {
@@ -1821,6 +1935,7 @@ class MainActivity : AppCompatActivity() {
                 SyncWorker.cancel(this)
                 repository.disconnect()
                 PlatonRunner.forget(this)
+                clearAccountLocalPrefs()
                 ClassReminderReceiver.cancel(this)
                 androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
                 TodayScheduleWidget.updateAll(this)
@@ -1828,7 +1943,7 @@ class MainActivity : AppCompatActivity() {
                 repository.read()
             },
             { s ->
-                state = s
+                setLoadedState(s)
                 stateLoaded = true
                 resetAccountUiState()
                 demo = false
@@ -1860,20 +1975,20 @@ class MainActivity : AppCompatActivity() {
                 nav.menu[i].isEnabled = !value
             }
         }
-        if (value) progress.setText(R.string.loading)
-        progress.visibility = if (value) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.progress_indicator)?.visibility = if (value) View.VISIBLE else View.GONE
-        swipeRefresh?.isRefreshing = value
+        updateRefreshIndicator(value || refreshingUi)
     }
 
     private fun setButtons(v: View, enabled: Boolean) {
         if (v is Button || v is CompoundButton || v is Spinner || v is EditText || v.isClickable) {
             if (!enabled) {
-                if (v.tag !is Boolean) v.tag = v.isEnabled
+                if (v.getTag(R.id.tag_busy_prev_enabled) !is Boolean) v.setTag(R.id.tag_busy_prev_enabled, v.isEnabled)
                 v.isEnabled = false
-            } else if (v.tag is Boolean) {
-                v.isEnabled = v.tag as Boolean
-                v.tag = null
+            } else {
+                val prev = v.getTag(R.id.tag_busy_prev_enabled)
+                if (prev is Boolean) {
+                    v.isEnabled = prev
+                    v.setTag(R.id.tag_busy_prev_enabled, null)
+                }
             }
         }
         if (v is ViewGroup) {
@@ -1950,8 +2065,9 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == 22 && resultCode != RESULT_OK) exportResponse = null
         val uri = data?.data
         if (resultCode == -1 && uri != null) {
-            if ((requestCode == 21 || requestCode == 22 || requestCode == 23) &&
-                ("content" != uri.scheme || uri.authority.isNullOrEmpty())
+            if ((requestCode == 21 || requestCode == 22 || requestCode == 23 || requestCode == 24 || requestCode == 25) &&
+                ("content" != uri.scheme || uri.authority.isNullOrEmpty() ||
+                    uri.authority == packageName || uri.authority?.startsWith("$packageName.") == true)
             ) {
                 if (requestCode == 22) exportResponse = null
                 if (requestCode == 23) pendingCalendar = null
@@ -2008,8 +2124,79 @@ class MainActivity : AppCompatActivity() {
                     },
                     { Toast.makeText(this, R.string.toast_api_response_saved, Toast.LENGTH_SHORT).show() }
                 )
+            } else if (requestCode == 24) {
+                val tasksCopy = state.optJSONArray("tasks")?.let { JSONArray(it.toString()) }
+                val attendanceRaw = attendancePreferences().getString("data", "{}") ?: "{}"
+                val favoritesCopy = HashSet(api.favorites)
+                task(
+                    {
+                        val attendanceObj = runCatching { JSONObject(attendanceRaw) }.getOrDefault(JSONObject())
+                        val json = pl.vistula.checker.core.StudyDataBackup.exportJson(tasksCopy, attendanceObj, favoritesCopy)
+                        contentResolver.openOutputStream(uri, "wt").use { output ->
+                            if (output == null) throw IOException()
+                            output.write(json.toByteArray(Charsets.UTF_8))
+                        }
+                        true
+                    },
+                    { Toast.makeText(this, R.string.backup_export_done, Toast.LENGTH_SHORT).show() }
+                )
+            } else if (requestCode == 25) {
+                val session = repository.editSession(state)
+                task(
+                    {
+                        val rawBytes = contentResolver.openInputStream(uri).use { input ->
+                            ByteArrayOutputStream().use { bytes ->
+                                if (input == null) throw IOException(getString(R.string.error_cant_open_file))
+                                val buffer = ByteArray(8192)
+                                var count: Int
+                                while (input.read(buffer).also { count = it } != -1) {
+                                    if (bytes.size() + count > pl.vistula.checker.core.StudyDataBackup.MAX_BACKUP_BYTES) {
+                                        throw IllegalArgumentException(getString(R.string.error_file_too_large))
+                                    }
+                                    bytes.write(buffer, 0, count)
+                                }
+                                bytes.toByteArray()
+                            }
+                        }
+                        val payload = pl.vistula.checker.core.StudyDataBackup.parseImport(String(rawBytes, Charsets.UTF_8))
+                        repository.update(session) { s -> s.put("tasks", payload.tasks) }
+                        val latest = repository.read()
+                        val snapshot = latest.optJSONObject("snapshot")?.let { runCatching { pl.vistula.checker.core.Snapshot.from(it) }.getOrNull() }
+                        val reconciled = pl.vistula.checker.core.AttendanceTracker.reconcile(payload.attendance, snapshot)
+                        attendancePreferences().edit { putString("data", reconciled.toString()) }
+                        getSharedPreferences("api_catalog", MODE_PRIVATE).edit {
+                            putStringSet("favorites", HashSet(payload.apiFavorites))
+                        }
+                        latest to payload.apiFavorites
+                    },
+                    { (latest, favs) ->
+                        setLoadedState(latest)
+                        api.favorites.clear()
+                        api.favorites.addAll(favs)
+                        render()
+                        Toast.makeText(this, R.string.backup_import_done, Toast.LENGTH_SHORT).show()
+                    },
+                    Consumer { Toast.makeText(this, R.string.backup_import_failed, Toast.LENGTH_LONG).show() }
+                )
             }
         }
+    }
+
+    fun startStudyBackupExport() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "vistula-study-backup.json")
+        }
+        startActivityForResult(intent, 24)
+    }
+
+    fun startStudyBackupImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        startActivityForResult(intent, 25)
     }
 
     private class SyncResult(

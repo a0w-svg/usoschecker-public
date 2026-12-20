@@ -41,7 +41,7 @@ class HomeScreenController private constructor() {
         ) {
             val snapshot = d.optJSONObject("snapshot")?.let { Snapshot.from(it) }
             val lessons = LessonTime.sorted(snapshot?.records?.values ?: emptyList())
-            renderWeek(activity, content, snapshot, lessons, if (demo) null else state.optJSONArray("platonMessages"))
+            renderWeek(activity, content, snapshot, lessons, state, demo, demoTasks)
             renderFocus(activity, content, snapshot, lessons, onLessonDetails)
             if (!demo) ApiStatusUi.renderSyncHealth(activity, content, state, demo) { activity.sync() }
             renderDeadlinesPreview(activity, content, if (demo) demoTasks else state.optJSONArray("tasks"), if (demo) null else state.optJSONObject("studentServices"))
@@ -221,8 +221,11 @@ class HomeScreenController private constructor() {
             return row
         }
 
-        private fun renderWeek(activity: MainActivity, parent: LinearLayout, snapshot: Snapshot?, lessons: List<LessonTime>, messages: JSONArray?) {
-            val unread = (0 until (messages?.length() ?: 0)).count { messages?.optJSONObject(it)?.optBoolean("unread") == true }
+        private fun renderWeek(activity: MainActivity, parent: LinearLayout, snapshot: Snapshot?, lessons: List<LessonTime>, state: JSONObject, demo: Boolean, demoTasks: JSONArray?) {
+            val lang = Language.currentLocale(activity).language
+            val feed = pl.vistula.checker.core.NotificationCenter.build(state, snapshot, lang, demo, LocalDate.now(UsosClient.ZONE), if (demo) demoTasks else null)
+            val unread = feed.unreadPlatonCount
+            val badge = feed.badgeCount
             val today = LocalDate.now(UsosClient.ZONE)
             val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
             val headerRow = LinearLayout(activity).apply {
@@ -241,29 +244,18 @@ class HomeScreenController private constructor() {
             val news = activity.getString(R.string.tool_news_title)
             val platon = when {
                 unread > 0 -> activity.getString(R.string.home_platon_unread, unread)
-                messages != null && messages.length() > 0 -> activity.getString(R.string.tasks_platon_messages_menu)
+                feed.totalPlatonCount > 0 -> activity.getString(R.string.tasks_platon_messages_menu)
                 else -> null
             }
-            if (unread > 0) {
+            if (badge > 0) {
                 bell.iconPadding = UiHelper.dp(activity, 4)
-                bell.text = if (unread > 99) "99+" else unread.toString()
+                bell.text = if (badge > 99) "99+" else badge.toString()
             }
             bell.contentDescription = listOfNotNull(news, platon).joinToString(", ")
             bell.setOnClickListener {
-                if (platon == null) {
-                    activity.navigate(Tabs.NEWS)
-                } else {
-                    val popup = android.widget.PopupMenu(activity, bell)
-                    popup.menu.add(news).setOnMenuItemClickListener {
-                        activity.navigate(Tabs.NEWS)
-                        true
-                    }
-                    popup.menu.add(platon).setOnMenuItemClickListener {
-                        activity.openPlatonMessages()
-                        true
-                    }
-                    popup.show()
-                }
+                NotificationsCenterSheet.show(activity, JSONObject().apply {
+                    if (snapshot != null) put("snapshot", snapshot.json())
+                }, state, demo, demoTasks)
             }
             headerRow.addView(bell)
             parent.addView(headerRow)
@@ -289,7 +281,10 @@ class HomeScreenController private constructor() {
                 val exam = exams.optJSONObject(i) ?: continue
                 val due = runCatching { LocalDate.parse(exam.optString("registration_end").take(10)) }.getOrNull() ?: continue
                 if (due.isBefore(today)) continue
-                val course = pl.vistula.checker.core.ApiLanguage.text(exam.opt("course_name")).ifEmpty { exam.optString("code") }
+                val course = pl.vistula.checker.core.ApiLanguage.text(
+                    exam.opt("course_name"),
+                    Language.currentLocale(activity).language
+                ).ifEmpty { exam.optString("code") }
                 result.add(Deadline(activity.getString(R.string.deadline_exam_registration, course), due) { activity.navigate(Tabs.ACADEMIC_EXTRAS) })
             }
             return result

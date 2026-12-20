@@ -383,4 +383,17 @@ class DesktopRegressionTest {
         val att = ToolServiceData.fetch(client, "lecturerAttendance", "0000", lecturerNoStaff)
         assertEquals(0, att.getJSONArray("lists").length())
     }
+
+    @Test
+    fun desktopTaskUpdateEditsExistingRowAndPreservesId() {
+        val created = DesktopTaskActions.create(null, "Draft", "Math", "2026-12-24")
+        val row = created.getJSONObject(0)
+        val updated = DesktopTaskActions.update(created, row, "Final report", "Calculus", "2026-12-28", "Submit PDF")
+        assertEquals(1, updated.length())
+        assertEquals(row.getString("id"), updated.getJSONObject(0).getString("id"))
+        assertEquals("Final report", updated.getJSONObject(0).getString("title"))
+        assertEquals("Calculus", updated.getJSONObject(0).getString("course"))
+        assertEquals("2026-12-28", updated.getJSONObject(0).getString("due"))
+        assertEquals("Submit PDF", updated.getJSONObject(0).getString("notes"))
+    }
 }

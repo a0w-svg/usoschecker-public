@@ -43,6 +43,7 @@ public final class BootReceiver extends BroadcastReceiver {
     private static void rearmWork(Context app, boolean replaced) {
         try {
             ClassReminderReceiver.scheduleNext(app);
+            pl.vistula.checker.widget.TodayScheduleWidget.scheduleNextTick(app, null);
             if (replaced) {
                 ReleaseUpdates.notifyAvailable(app, ReleaseUpdates.cached(app));
             }

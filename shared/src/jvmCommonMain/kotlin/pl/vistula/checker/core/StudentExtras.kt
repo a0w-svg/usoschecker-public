@@ -18,7 +18,59 @@ object StudentExtras {
 
     private val NUMERIC_HEX_ENTITY = Regex("&#[xX]([0-9A-Fa-f]{1,6});")
     private val NUMERIC_DEC_ENTITY = Regex("&#([0-9]{1,7});")
-    private val HTML_TAG_OR_ENTITY = Regex("<[A-Za-z/][^>]*>|&(?:#\\d{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z]{2,8});")
+    private val HTML_TAG_OR_ENTITY = Regex("<[A-Za-z/][^<>]*>|&(?:#\\d{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z]{2,8});")
+
+    /** Removes `<script>`, `<style>`, and `<noscript>` blocks in linear time without backtracking regexes. */
+    @JvmStatic
+    fun stripIgnoredBlocks(html: String, tags: List<String> = listOf("script", "style"), replacement: String = ""): String {
+        if (html.isEmpty() || !html.contains('<')) return html
+        val lower = html.lowercase(java.util.Locale.ROOT)
+        val out = StringBuilder(html.length)
+        var i = 0
+        val n = html.length
+        while (i < n) {
+            if (html[i] != '<') {
+                out.append(html[i++])
+                continue
+            }
+            var matched = false
+            for (tag in tags) {
+                val openEnd = i + 1 + tag.length
+                if (openEnd <= n && lower.startsWith("<$tag", i) &&
+                    (openEnd == n || lower[openEnd] == '>' || lower[openEnd].isWhitespace() || lower[openEnd] == '/')
+                ) {
+                    val gt = html.indexOf('>', openEnd)
+                    if (gt == -1) {
+                        i = n
+                        matched = true
+                        break
+                    }
+                    if (replacement.isNotEmpty()) out.append(replacement)
+                    val closeNeedle = "</$tag"
+                    var search = gt + 1
+                    var closedAt = -1
+                    while (search < n) {
+                        val idx = lower.indexOf(closeNeedle, search)
+                        if (idx == -1) break
+                        val after = idx + closeNeedle.length
+                        if (after < n && (lower[after] == '>' || lower[after].isWhitespace())) {
+                            val closeGt = html.indexOf('>', after)
+                            closedAt = if (closeGt == -1) n else closeGt + 1
+                            break
+                        }
+                        search = after
+                    }
+                    i = if (closedAt != -1) closedAt else n
+                    matched = true
+                    break
+                }
+            }
+            if (!matched) {
+                out.append(html[i++])
+            }
+        }
+        return out.toString()
+    }
 
     @JvmStatic
     fun plainTextIfHtml(raw: String?): String {
@@ -27,10 +79,9 @@ object StudentExtras {
     }
 
     @JvmStatic
-    fun plainText(html: String?): String = (html ?: "")
-        .replace(Regex("(?s)<(script|style)[^>]*>.*?</\\1>", RegexOption.IGNORE_CASE), "")
+    fun plainText(html: String?): String = stripIgnoredBlocks(html ?: "", listOf("script", "style"))
         .replace(Regex("(?i)<br\\s*/?>|</p>|</li>|</div>|</tr>"), "\n")
-        .replace(Regex("<[^>]*>"), "")
+        .replace(Regex("<[^<>]*>"), "")
         .replace("&nbsp;", " ")
         .replace("&lt;", "<")
         .replace("&gt;", ">")

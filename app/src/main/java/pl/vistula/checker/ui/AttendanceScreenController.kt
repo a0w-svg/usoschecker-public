@@ -68,7 +68,10 @@ class AttendanceScreenController private constructor() {
             } catch (e: JSONException) {
                 throw IllegalStateException(e)
             }
-            prefs.edit { putString("data", saved.toString()) }
+            val savedJson = saved.toString()
+            if (prefs.getString("data", null) != savedJson) {
+                prefs.edit { putString("data", savedJson) }
+            }
 
             val terms = ArrayList<String>()
             if (snapshot != null) terms.addAll(GradeSemesters.ordered(snapshot, LocalDate.now(UsosClient.ZONE)))
@@ -79,7 +82,9 @@ class AttendanceScreenController private constructor() {
             if (terms.isEmpty()) terms.add("")
             var activeTerm = prefs.getString("term", terms[0]) ?: terms[0]
             if (!terms.contains(activeTerm)) activeTerm = terms[0]
-            prefs.edit { putString("term", activeTerm) }
+            if (prefs.getString("term", null) != activeTerm) {
+                prefs.edit { putString("term", activeTerm) }
+            }
             val termLabels = terms.map { id ->
                 when {
                     id.isEmpty() -> activity.getString(R.string.attendance_unassigned)
@@ -254,7 +259,10 @@ class AttendanceScreenController private constructor() {
                 try {
                     update()
                     saved.put(code, item)
-                    prefs.edit { putString("data", saved.toString()) }
+                    val savedJson = saved.toString()
+                    if (prefs.getString("data", null) != savedJson) {
+                        prefs.edit { putString("data", savedJson) }
+                    }
                     requestRender.run()
                 } catch (_: JSONException) {
                 }
@@ -328,7 +336,10 @@ class AttendanceScreenController private constructor() {
             if (existing != null) {
                 builder.setNeutralButton(activity.getString(R.string.attendance_dialog_delete)) { _, _ ->
                     saved.remove(code)
-                    prefs.edit { putString("data", saved.toString()) }
+                    val savedJson = saved.toString()
+                    if (prefs.getString("data", null) != savedJson) {
+                        prefs.edit { putString("data", savedJson) }
+                    }
                     onComplete.run()
                 }
             }
@@ -371,7 +382,10 @@ class AttendanceScreenController private constructor() {
                         if (!item.has("absences")) item.put("absences", 0)
                         if (code != null && code != c) saved.remove(code)
                         saved.put(c, item)
-                        prefs.edit { putString("data", saved.toString()) }
+                        val savedJson = saved.toString()
+                        if (prefs.getString("data", null) != savedJson) {
+                            prefs.edit { putString("data", savedJson) }
+                        }
                         dialog.dismiss()
                         onComplete.run()
                     } catch (_: JSONException) {

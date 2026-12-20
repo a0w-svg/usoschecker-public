@@ -1,0 +1,240 @@
+package pl.vistula.checker.core
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Unified read model behind the Today Bell Notifications Center on both Android and Desktop/Compose.
+ * Aggregates unread Platon messages, urgent deadlines/alerts, recent USOS/Platon changes, and top news.
+ */
+object NotificationCenter {
+    const val TASK_WINDOW_DAYS = 3L
+    const val PAYMENT_WINDOW_DAYS = 3L
+    const val EXAM_WINDOW_DAYS = 7L
+    const val CARD_EXPIRY_WINDOW_DAYS = 30L
+    const val MAX_PLATON_ITEMS = 10
+    const val MAX_ALERTS = 12
+    const val MAX_CHANGES = 5
+    const val MAX_NEWS = 3
+
+    data class PlatonItem(
+        val id: String,
+        val sender: String,
+        val subject: String,
+        val date: String,
+        val unread: Boolean
+    )
+
+    data class AlertItem(
+        val kind: String,
+        val title: String,
+        val subtitle: String,
+        val destination: String,
+        val urgent: Boolean,
+        val sortDay: LocalDate
+    )
+
+    data class NewsItem(
+        val title: String,
+        val date: String,
+        val source: String
+    )
+
+    data class Feed(
+        val unreadPlatonCount: Int,
+        val totalPlatonCount: Int,
+        val platonMessages: List<PlatonItem>,
+        val alerts: List<AlertItem>,
+        val recentChanges: List<Change>,
+        val latestNews: List<NewsItem>,
+        val badgeCount: Int
+    ) {
+        val isAllCaughtUp: Boolean
+            get() = unreadPlatonCount == 0 && alerts.isEmpty() && recentChanges.isEmpty() && latestNews.isEmpty()
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun build(
+        state: JSONObject,
+        snapshot: Snapshot?,
+        language: String?,
+        demo: Boolean,
+        today: LocalDate = LocalDate.now(),
+        extraTasks: JSONArray? = null
+    ): Feed {
+        val lang = ApiLanguage.normalize(language)
+
+        // 1. Platon messages (never show synthetic unread counts in demo mode)
+        val rawMessages = if (demo) null else state.optJSONArray("platonMessages")
+        val totalPlaton = rawMessages?.length() ?: 0
+        var unreadPlaton = 0
+        val unreadItems = ArrayList<PlatonItem>()
+        if (rawMessages != null) {
+            for (i in 0 until rawMessages.length()) {
+                val obj = rawMessages.optJSONObject(i) ?: continue
+                val unread = obj.optBoolean("unread")
+                if (unread) {
+                    unreadPlaton++
+                    if (unreadItems.size < MAX_PLATON_ITEMS) {
+                        unreadItems.add(
+                            PlatonItem(
+                                id = obj.optString("id"),
+                                sender = obj.optString("sender").trim(),
+                                subject = obj.optString("subject").trim().ifEmpty { obj.optString("title").trim() },
+                                date = obj.optString("date").trim(),
+                                unread = true
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Actionable alerts & deadlines
+        val alerts = ArrayList<AlertItem>()
+        val taskSources = listOfNotNull(extraTasks ?: state.optJSONArray(StateKeys.TASKS))
+        for (arr in taskSources) {
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i) ?: continue
+                if (row.optBoolean("done")) continue
+                val due = TaskTools.dueDate(row) ?: continue
+                val days = ChronoUnit.DAYS.between(today, due)
+                if (days <= TASK_WINDOW_DAYS) {
+                    val title = row.optString("title").trim()
+                    if (title.isEmpty()) continue
+                    val subtitle = when {
+                        days < 0 -> localizedDaysLabel(lang, "Zaległe", "Overdue", "Прострочено", due)
+                        days == 0L -> localizedText(lang, "Termin dzisiaj", "Due today", "Сьогодні")
+                        days == 1L -> localizedText(lang, "Termin jutro", "Due tomorrow", "Завтра")
+                        else -> localizedText(lang, "Za $days dni · $due", "In $days days · $due", "Через $days дн. · $due")
+                    }
+                    alerts.add(AlertItem("task", title, subtitle, "tasks", days <= 3L, due))
+                }
+            }
+        }
+
+        // Payments
+        val payEntry = state.optJSONObject("studentServices")?.optJSONObject("payments")
+        val paymentInfo = runCatching {
+            val raw = payEntry?.optJSONObject("data")
+            if (raw != null) PaymentInfo.from(raw) else snapshot?.payments
+        }.getOrNull() ?: snapshot?.payments
+        if (paymentInfo != null && !paymentInfo.scopeMissing) {
+            for (item in paymentInfo.installments) {
+                if (!item.isUnpaid()) continue
+                val due = runCatching { LocalDate.parse(item.deadline.take(10)) }.getOrNull() ?: continue
+                val days = ChronoUnit.DAYS.between(today, due)
+                if (days <= PAYMENT_WINDOW_DAYS || item.isOverdue(today)) {
+                    val overdue = item.isOverdue(today) || days < 0
+                    val title = item.name.trim().ifEmpty { localizedText(lang, "Płatność", "Payment", "Оплата") }
+                    val subtitle = when {
+                        overdue -> localizedText(lang, "Po terminie · ${item.deadline}", "Overdue · ${item.deadline}", "Прострочено · ${item.deadline}")
+                        days == 0L -> localizedText(lang, "Termin dzisiaj", "Due today", "Сьогодні")
+                        else -> localizedText(lang, "Termin: $due", "Due: $due", "До: $due")
+                    }
+                    alerts.add(AlertItem("payment", title, subtitle, "payments", true, due))
+                }
+            }
+        }
+
+        // Expiring/expired student IDs
+        val cardsData = state.optJSONObject("studentServices")?.optJSONObject("cards")?.optJSONObject("data")
+        val cardLists = listOfNotNull(cardsData?.optJSONArray("cards"), cardsData?.optJSONArray("student_cards"))
+        val seenCards = HashSet<String>()
+        for (list in cardLists) {
+            for (i in 0 until list.length()) {
+                val card = list.optJSONObject(i) ?: continue
+                val cardId = card.optString("id").ifEmpty { card.optString("serial_number") }
+                if (cardId.isNotEmpty() && !seenCards.add(cardId)) continue
+                val expiryStr = card.optString("expiration_date").take(10).ifEmpty { card.optString("valid_until").take(10) }
+                val expiry = runCatching { LocalDate.parse(expiryStr) }.getOrNull() ?: continue
+                val days = ChronoUnit.DAYS.between(today, expiry)
+                if (days <= CARD_EXPIRY_WINDOW_DAYS) {
+                    val title = localizedText(lang, "Legitymacja studencka", "Student ID", "Студентський квиток")
+                    val subtitle = if (days < 0) {
+                        localizedText(lang, "Wygasła: $expiry", "Expired: $expiry", "Прострочено: $expiry")
+                    } else {
+                        localizedText(lang, "Ważna do: $expiry", "Valid until: $expiry", "Дійсний до: $expiry")
+                    }
+                    alerts.add(AlertItem("card", title, subtitle, "cards", days <= 7L, expiry))
+                }
+            }
+        }
+
+        // Exam registration deadlines
+        val exams = state.optJSONObject("studentServices")?.optJSONObject("exams")?.optJSONObject("data")?.optJSONArray("exams")
+        if (exams != null) {
+            for (i in 0 until exams.length()) {
+                val exam = exams.optJSONObject(i) ?: continue
+                val dueStr = exam.optString("registration_end").take(10)
+                val due = runCatching { LocalDate.parse(dueStr) }.getOrNull() ?: continue
+                val days = ChronoUnit.DAYS.between(today, due)
+                if (days in 0..EXAM_WINDOW_DAYS) {
+                    val course = ApiLanguage.text(exam.opt("course_name"), lang).ifEmpty { exam.optString("code") }
+                    if (course.isNotEmpty()) {
+                        val subtitle = localizedText(lang, "Zapisy do: $due", "Registration ends: $due", "Реєстрація до: $due")
+                        alerts.add(AlertItem("exam", course, subtitle, "academic_extras", days <= 2L, due))
+                    }
+                }
+            }
+        }
+
+        val sortedAlerts = alerts.sortedWith(compareByDescending<AlertItem> { it.urgent }.thenBy { it.sortDay }).take(MAX_ALERTS)
+
+        // 3. Recent USOS/Platon changes
+        val historyArr = state.optJSONArray("history")
+        val recentChanges = ArrayList<Change>()
+        if (historyArr != null) {
+            for (i in 0 until historyArr.length()) {
+                if (recentChanges.size >= MAX_CHANGES) break
+                val raw = historyArr.optJSONObject(i) ?: continue
+                runCatching { Change.from(raw) }.getOrNull()?.let(recentChanges::add)
+            }
+        }
+
+        // 4. Latest university news
+        val newsItems = ArrayList<NewsItem>()
+        val newsService = state.optJSONObject("studentServices")?.optJSONObject("news")?.optJSONObject("data")
+        val newsArr = newsService?.optJSONArray("articles") ?: newsService?.optJSONArray("items")
+        if (newsArr != null) {
+            for (i in 0 until newsArr.length()) {
+                if (newsItems.size >= MAX_NEWS) break
+                val n = newsArr.optJSONObject(i) ?: continue
+                val title = StudentExtras.plainTextIfHtml(ApiLanguage.text(n.opt("title"), lang).ifEmpty { n.optString("headline") }).trim()
+                if (title.isEmpty()) continue
+                val date = n.optString("date").ifEmpty { n.optString("publication_date") }.take(10)
+                newsItems.add(NewsItem(title, date, n.optString("category").ifEmpty { n.optString("source") }))
+            }
+        } else if (snapshot != null) {
+            for (a in snapshot.news.take(MAX_NEWS)) {
+                val title = StudentExtras.plainTextIfHtml(a.title.ifEmpty { a.headline }).trim()
+                if (title.isNotEmpty()) {
+                    newsItems.add(NewsItem(title, a.publicationDate.take(10), a.author))
+                }
+            }
+        }
+
+        val badge = if (demo) 0 else unreadPlaton + sortedAlerts.count { it.urgent }
+        return Feed(
+            unreadPlatonCount = unreadPlaton,
+            totalPlatonCount = totalPlaton,
+            platonMessages = unreadItems,
+            alerts = sortedAlerts,
+            recentChanges = recentChanges,
+            latestNews = newsItems,
+            badgeCount = badge
+        )
+    }
+
+    private fun localizedText(lang: String, pl: String, en: String, uk: String): String = when (lang) {
+        "en" -> en
+        "uk" -> uk
+        else -> pl
+    }
+
+    private fun localizedDaysLabel(lang: String, pl: String, en: String, uk: String, due: LocalDate): String =
+        "${localizedText(lang, pl, en, uk)} · $due"
+}

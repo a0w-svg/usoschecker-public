@@ -834,4 +834,18 @@
     <string name="notification_usos_time">Czas w USOS: %1$s</string>
     <string name="widget_connect_prompt">Dotknij, aby połączyć konto USOS</string>
     <string name="widget_storage_error">Otwórz aplikację, aby odzyskać dane</string>
+    <string name="notifications_center_title">Powiadomienia</string>
+    <string name="notifications_center_settings">Ustawienia</string>
+    <string name="notifications_center_empty">Wszystko na bieżąco.</string>
+    <string name="notifications_center_open">Otwórz</string>
+    <string name="notifications_center_view_all">Zobacz wszystkie</string>
+    <string name="notifications_center_alerts">Terminy i alerty</string>
+    <string name="notifications_center_changes">Ostatnie zmiany</string>
+    <string name="notifications_center_no_unread_platon">Brak nieprzeczytanych wiadomości.</string>
+    <string name="notifications_center_open_news">Otwórz wszystkie aktualności uczelni.</string>
+    <string name="backup_export_btn">Eksportuj dane nauki (bez sekretów)</string>
+    <string name="backup_import_btn">Importuj dane nauki</string>
+    <string name="backup_export_done">Wyeksportowano kopię danych nauki.</string>
+    <string name="backup_import_done">Zaimportowano dane nauki.</string>
+    <string name="backup_import_failed">Nie udało się zaimportować kopii danych.</string>
 </resources>

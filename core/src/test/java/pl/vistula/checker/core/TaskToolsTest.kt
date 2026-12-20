@@ -95,4 +95,10 @@ class TaskToolsTest {
         val restored = TaskTools.restore(JSONArray().put("corrupt"), task("x", "X", "", 1, false))
         assertEquals(2, restored.length())
     }
+
+    @Test
+    fun taskSearchMatchesCourseField() {
+        val row = task("c1", "Lab report", "2026-10-15", 1, false).put("course", "Computer Networks")
+        assertTrue(TaskTools.matches(row, "all", "networks", java.time.LocalDate.of(2026, 10, 10)))
+    }
 }

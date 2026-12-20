@@ -14,7 +14,7 @@ def check(directory):
         for run in data.get('runs', []):
             for result in run.get('results', []):
                 suppressed = any(s.get('status') == 'accepted' for s in result.get('suppressions', []))
-                if not suppressed and result.get('level', 'warning') in ('warning', 'error'):
+                if not suppressed and (result.get('level') or 'warning') in ('warning', 'error'):
                     findings.append(result.get('ruleId', 'unknown rule'))
     print(f'SARIF: {len(reports)} reports; {len(findings)} unsuppressed warning/error findings.')
     for rule in findings:

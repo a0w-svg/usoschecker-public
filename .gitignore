@@ -65,6 +65,12 @@ skills-lock.json
 .env
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
+node_modules/
+.npmrc
+.pypirc
 *secrets.properties
 *signing.properties
 *key.properties
@@ -72,6 +78,14 @@ skills-lock.json
 *.key
 *.p12
 *.pfx
+*.jceks
+*.bks
+*.cer
+*.der
+*.msi
+*.deb
+*.exe
+*.dmg
 *.class
 *.apk
 *.aab

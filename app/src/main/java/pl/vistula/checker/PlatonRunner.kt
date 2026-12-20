@@ -56,10 +56,17 @@ object PlatonRunner {
         }
     }
 
-    /** Signs out of Platon on this device: forgets the linked page, flags and the in-app browser's cookies. */
+    /** Signs out of Platon on this device: forgets the linked page, flags and the in-app browser's cookies/storage/cache. */
     fun forget(context: Context) {
         exclusive(wait = true) {
             StudentPrefs(context).forgetPlaton()
+            try {
+                val manager = NotificationManagerCompat.from(context)
+                manager.cancel(3003)
+                manager.cancel(3004)
+                manager.cancel(3005)
+            } catch (ignored: Exception) {
+            }
             try {
                 val cookies = android.webkit.CookieManager.getInstance()
                 if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
@@ -80,6 +87,37 @@ object PlatonRunner {
                         } catch (ignored: Exception) {
                         }
                     }
+                }
+            } catch (ignored: Exception) {
+            }
+            val clearWebData = Runnable {
+                try {
+                    android.webkit.WebStorage.getInstance().deleteAllData()
+                } catch (ignored: Exception) {
+                }
+                try {
+                    android.webkit.WebView(context.applicationContext).apply {
+                        clearCache(true)
+                        clearHistory()
+                        clearFormData()
+                        destroy()
+                    }
+                } catch (ignored: Exception) {
+                }
+            }
+            try {
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                    clearWebData.run()
+                } else {
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        try {
+                            clearWebData.run()
+                        } finally {
+                            latch.countDown()
+                        }
+                    }
+                    latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
                 }
             } catch (ignored: Exception) {
             }

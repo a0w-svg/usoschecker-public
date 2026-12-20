@@ -124,9 +124,14 @@ object AttendanceTracker {
     }
 
     @JvmStatic
-    fun exceeded(count: Int): Boolean = count > LIMIT
+    @JvmOverloads
+    fun exceeded(count: Int, limit: Int = LIMIT): Boolean = count > limit.coerceAtLeast(1)
 
     @JvmStatic
-    fun warning(count: Int): Boolean = count >= LIMIT - 1 && !exceeded(count)
+    @JvmOverloads
+    fun warning(count: Int, limit: Int = LIMIT): Boolean {
+        val safeLimit = limit.coerceAtLeast(1)
+        return count >= safeLimit - 1 && !exceeded(count, safeLimit)
+    }
 }
 

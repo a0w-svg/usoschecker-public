@@ -86,6 +86,10 @@ class StudentPrefs(private val context: Context) {
         remove(Keys.PLATON_LAST_ERROR)
         remove(Keys.PLATON_SEMESTERS)
         remove(Keys.PLATON_SYNC_ENABLED)
+        remove(Keys.PLATON_AUTO_REFRESH)
+        remove(Keys.PLATON_NOTIFY_TASKS)
+        remove(Keys.PLATON_NOTIFY_GRADES)
+        remove(Keys.PLATON_NOTIFY_MESSAGES)
     }
 
     object Keys {

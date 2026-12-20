@@ -91,6 +91,7 @@ class ReleaseUpdates private constructor() {
             connection.connectTimeout = 10000
             connection.readTimeout = 10000
             connection.instanceFollowRedirects = false
+            connection.useCaches = false
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             connection.setRequestProperty("User-Agent", "VistulaChecker/" + BuildConfig.VERSION_NAME)

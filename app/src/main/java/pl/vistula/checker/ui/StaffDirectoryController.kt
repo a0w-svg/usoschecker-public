@@ -29,6 +29,13 @@ class StaffDirectoryController private constructor() {
         private var currentSession: String = ""
 
         @JvmStatic
+        fun clearSessionCache() {
+            currentQuery = ""
+            currentResults = null
+            currentSession = ""
+        }
+
+        @JvmStatic
         fun render(activity: MainActivity, content: LinearLayout, services: JSONObject) {
             val language = Language.currentLocale(activity).language
             val session = if (activity.isDemo()) "demo" else activity.serviceAccountState().optString("accountSession")

@@ -42,12 +42,14 @@ import pl.vistula.checker.core.UsosParser
 class UsosClient @JvmOverloads constructor(
     state: JSONObject,
     private val progress: Consumer<String> = Consumer {},
-    private val connections: ConnectionSource = ConnectionSource { url -> java.net.URI.create(url).toURL().openConnection() as HttpURLConnection }
+    private val connections: ConnectionSource = DEFAULT_CONNECTIONS
 ) {
     private val key: String = state.optString("key")
     private val secret: String = state.optString("secret")
     private val proxyUrl: String = ExternalKeyHost.tryNormalize(state.optString("proxyUrl"))
-    private val proxyToken: String = state.optString("proxyToken").trim()
+    private val proxyToken: String = state.optString("proxyToken").trim().also {
+        if (it.any(Char::isISOControl)) throw IllegalArgumentException("Token dostępu zawiera niedozwolone znaki sterujące.")
+    }
     private val token: String = state.optString("token")
     private val tokenSecret: String = state.optString("tokenSecret")
     private val hasConsumerAuth: Boolean get() = (key.isNotEmpty() && secret.isNotEmpty()) || proxyUrl.isNotEmpty()
@@ -55,8 +57,9 @@ class UsosClient @JvmOverloads constructor(
     private val lecturer = pl.vistula.checker.core.AccountRole.lecturer(state)
     private val lecturerOnly = pl.vistula.checker.core.AccountRole.lecturerOnly(state)
     private val planDays: Int = min(TimetableLoader.MAX_DAYS, max(TimetableLoader.MIN_DAYS, state.optInt("planDays", TimetableLoader.MAX_DAYS) / 7 * 7))
-    private val previousSnapshot: Snapshot? = state.optJSONObject("snapshot")?.let {
-        try { Snapshot.from(it) } catch (_: Exception) { null }
+    private val rawPreviousSnapshot: JSONObject? = state.optJSONObject("snapshot")
+    private val previousSnapshot: Snapshot? by lazy {
+        rawPreviousSnapshot?.let { try { Snapshot.from(it) } catch (_: Exception) { null } }
     }
     private val knownLecturers: Map<String, String> = state.optJSONObject("lecturerNames")?.let { obj ->
         val map = TreeMap<String, String>()
@@ -215,6 +218,9 @@ class UsosClient @JvmOverloads constructor(
         val post = method == "POST"
         val startedNanos = System.nanoTime()
         val baseUrl = if (useProxy) "$proxyUrl/proxy/$endpoint" else url
+        if (useProxy && connections === DEFAULT_CONNECTIONS) {
+            ExternalKeyHost.validateResolvedHost(proxyUrl)
+        }
         val connection = connections.open(baseUrl + (if ((post && file == null) || encoded.isEmpty()) "" else "?$encoded"))
         connection.connectTimeout = 15000
         connection.readTimeout = 20000
@@ -223,7 +229,7 @@ class UsosClient @JvmOverloads constructor(
         connection.useCaches = false
         connection.setRequestProperty("Cache-Control", "no-store")
         connection.requestMethod = method
-        connection.setRequestProperty("User-Agent", "VistulaChecker/1.0 (Android)")
+        connection.setRequestProperty("User-Agent", "VistulaChecker/1.12.0")
         connection.setRequestProperty("Accept", "application/json, text/plain, */*")
         if (useProxy) {
             connection.setRequestProperty("X-Usos-Sign", "1")
@@ -1070,6 +1076,8 @@ class UsosClient @JvmOverloads constructor(
                 }
             }
         }
+
+        private val DEFAULT_CONNECTIONS = ConnectionSource { url -> java.net.URI.create(url).toURL().openConnection() as HttpURLConnection }
 
         @Throws(Exception::class)
         private fun optionalFailure(failure: Exception) {

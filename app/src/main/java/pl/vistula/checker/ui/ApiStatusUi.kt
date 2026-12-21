@@ -59,7 +59,7 @@ object ApiStatusUi {
                 val action: Runnable?
                 if (summary.missingScopes.isNotEmpty()) {
                     actionLabel = activity.getString(R.string.api_status_manage_scopes)
-                    action = Runnable { activity.navigate(Tabs.ACCOUNT) }
+                    action = Runnable { activity.openAccountSection("settings.access") }
                 } else if (onRetry != null) {
                     actionLabel = activity.getString(R.string.btn_refresh)
                     action = onRetry
@@ -138,7 +138,7 @@ object ApiStatusUi {
                     message = "",
                     detail = "",
                     actionLabel = activity.getString(R.string.api_status_manage_scopes),
-                    action = Runnable { activity.navigate(Tabs.ACCOUNT) }
+                    action = Runnable { activity.openAccountSection("settings.access") }
                 )
             }
             ApiStatusSummary.Level.ERROR -> {

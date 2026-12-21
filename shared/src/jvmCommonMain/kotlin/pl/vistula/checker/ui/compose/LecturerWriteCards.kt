@@ -27,7 +27,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +70,7 @@ internal fun ExperimentalAttendanceWriteCard(
 ) {
     if (!AccountRole.lecturer(state)) return
     val tr = Translator(language)
+    val uiScope = rememberCoroutineScope()
     val enabled = remember(preferences) { preferences == null || LecturerWriteActions.isEnabled(preferences) }
     var acknowledged by remember(preferences) { mutableStateOf(preferences == null || LecturerWriteActions.isAcknowledged(preferences)) }
     if (!enabled) return
@@ -214,7 +218,7 @@ internal fun ExperimentalAttendanceWriteCard(
                                     checkAccount = checkSameAccount
                                 )
                             }
-                            onAuthoritativeAttendanceUpdated(updated)
+                            uiScope.launch(Dispatchers.Main.immediate) { onAuthoritativeAttendanceUpdated(updated) }
                             onStatusMessage(tr("Zapisano i zweryfikowano listę obecności z USOS.", "Saved and verified attendance list from USOS.", "Збережено та перевірено список присутності з USOS."))
                         } catch (_: LecturerWriteActions.ConfirmedRefreshFailed) {
                             onStatusMessage(tr("Zapis potwierdzony, ale ponowny odczyt listy obecności nie powiódł się. Odśwież przed kolejną próbą.", "Write confirmed, but attendance re-read failed. Refresh before trying again.", "Запис підтверджено, але повторне читання списку не вдалося. Оновіть перед повтором."))
@@ -247,6 +251,7 @@ internal fun ExperimentalLecturerWriteCard(
 ) {
     if (!AccountRole.lecturer(state)) return
     val tr = Translator(language)
+    val uiScope = rememberCoroutineScope()
     val enabled = remember(preferences) { preferences == null || LecturerWriteActions.isEnabled(preferences) }
     var acknowledged by remember(preferences) { mutableStateOf(preferences == null || LecturerWriteActions.isAcknowledged(preferences)) }
     var writeMode by remember { mutableStateOf("points") } // points | grade | taskProps | gradeProps
@@ -529,7 +534,7 @@ internal fun ExperimentalLecturerWriteCard(
                                     checkAccount = checkSameAccount
                                 )
                             }
-                            onAuthoritativeNodeUpdated(updatedNode)
+                            uiScope.launch(Dispatchers.Main.immediate) { onAuthoritativeNodeUpdated(updatedNode) }
                             onStatusMessage(tr("Zapisano i zweryfikowano stan węzła z USOS.", "Saved and verified authoritative node state from USOS.", "Збережено та перевірено стан вузла з USOS."))
                         } catch (_: LecturerWriteActions.ConfirmedRefreshFailed) {
                             onStatusMessage(tr("Zapis potwierdzony, ale ponowny odczyt węzła nie powiódł się. Odśwież przed kolejną próbą.", "Write confirmed, but node re-read failed. Refresh before trying again.", "Запис підтверджено, але повторне читання вузла не вдалося. Оновіть перед повтором."))

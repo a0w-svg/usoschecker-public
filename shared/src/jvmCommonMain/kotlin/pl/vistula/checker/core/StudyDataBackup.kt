@@ -18,7 +18,7 @@ object StudyDataBackup {
     const val MAX_FAVORITES = 200
 
     private val ALLOWED_TASK_FIELDS = setOf("id", "title", "course", "due", "notes", "done", "priority", "progress")
-    private val ALLOWED_ATTENDANCE_FIELDS = setOf("title", "course", "term", "type", "absences", "limit", "notes", "lessons")
+    private val ALLOWED_ATTENDANCE_FIELDS = setOf("name", "courseId", "term", "classType", "absences", "limit", "notes", "lessons", "title", "course", "type")
 
     data class Payload(
         val tasks: JSONArray,
@@ -135,13 +135,15 @@ object StudyDataBackup {
         for (key in rawAttendance.keys().asSequence().toList().sorted()) {
             if (count >= MAX_ATTENDANCE || key.length > 400) continue
             val src = rawAttendance.optJSONObject(key) ?: continue
-            val title = src.optString("title").trim().take(200)
-            if (title.isEmpty()) continue
+            val name = src.optString("name").ifBlank { src.optString("title") }.trim().take(200)
+            if (name.isEmpty()) continue
+            val courseId = src.optString("courseId").ifBlank { src.optString("course") }.trim().take(200)
+            val classType = src.optString("classType").ifBlank { src.optString("type") }.trim().take(80)
             val out = JSONObject()
-                .put("title", title)
-                .put("course", src.optString("course").trim().take(200))
+                .put("name", name)
+                .put("courseId", courseId)
                 .put("term", src.optString("term").trim().take(40))
-                .put("type", src.optString("type").trim().take(80))
+                .put("classType", classType)
                 .put("absences", src.optInt("absences", 0).coerceIn(0, 999))
                 .put("limit", src.optInt("limit", AttendanceTracker.LIMIT).coerceIn(1, 999))
                 .put("notes", src.optString("notes").take(4000))

@@ -57,7 +57,13 @@ class TodayScheduleWidget : AppWidgetProvider() {
                 val app = context.applicationContext
                 val work = Runnable {
                     try {
-                        updateAll(app)
+                        val manager = AppWidgetManager.getInstance(app)
+                        val ids = manager?.getAppWidgetIds(ComponentName(app, TodayScheduleWidget::class.java))
+                        if (manager != null && ids != null && ids.isNotEmpty()) {
+                            updateBatch(app, manager, ids)
+                        } else {
+                            cancelNextTick(app)
+                        }
                     } finally {
                         pending?.finish()
                     }

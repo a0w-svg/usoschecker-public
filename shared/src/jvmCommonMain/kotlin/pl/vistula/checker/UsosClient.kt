@@ -229,7 +229,7 @@ class UsosClient @JvmOverloads constructor(
         connection.useCaches = false
         connection.setRequestProperty("Cache-Control", "no-store")
         connection.requestMethod = method
-        connection.setRequestProperty("User-Agent", "VistulaChecker/1.12.0")
+        connection.setRequestProperty("User-Agent", "VistulaChecker/1.13.0")
         connection.setRequestProperty("Accept", "application/json, text/plain, */*")
         if (useProxy) {
             connection.setRequestProperty("X-Usos-Sign", "1")

@@ -227,4 +227,12 @@ test("proxy rejects POST query params, oversized bodies, and handles upstream re
   );
   assert.equal(brokenUpstream.status, 502);
   assert.equal((await brokenUpstream.json()).code, "upstream_read_failed");
+
+  const empty204 = await handleRequest(
+    new Request("https://proxy.example/proxy/services/users/user"),
+    ENV,
+    async () => new Response(null, { status: 204 }),
+  );
+  assert.equal(empty204.status, 204);
+  assert.equal(empty204.body, null);
 });

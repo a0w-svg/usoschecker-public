@@ -41,7 +41,7 @@ class HomeScreenController private constructor() {
         ) {
             val snapshot = d.optJSONObject("snapshot")?.let { Snapshot.from(it) }
             val lessons = LessonTime.sorted(snapshot?.records?.values ?: emptyList())
-            renderWeek(activity, content, snapshot, lessons, state, demo, demoTasks)
+            renderWeek(activity, content, snapshot, lessons, if (demo) d else state, demo, demoTasks)
             renderFocus(activity, content, snapshot, lessons, onLessonDetails)
             if (!demo) ApiStatusUi.renderSyncHealth(activity, content, state, demo) { activity.sync() }
             renderDeadlinesPreview(activity, content, if (demo) demoTasks else state.optJSONArray("tasks"), if (demo) null else state.optJSONObject("studentServices"))
@@ -285,7 +285,7 @@ class HomeScreenController private constructor() {
                     exam.opt("course_name"),
                     Language.currentLocale(activity).language
                 ).ifEmpty { exam.optString("code") }
-                result.add(Deadline(activity.getString(R.string.deadline_exam_registration, course), due) { activity.navigate(Tabs.ACADEMIC_EXTRAS) })
+                result.add(Deadline(activity.getString(R.string.deadline_exam_registration, course), due) { activity.navigate(Tabs.EXAMS) })
             }
             return result
         }

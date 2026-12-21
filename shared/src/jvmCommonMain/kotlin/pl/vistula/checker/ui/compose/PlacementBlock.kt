@@ -54,25 +54,46 @@ import pl.vistula.checker.core.SyncProgress
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlacementBlock(env: ExtrasEnv) {
+internal fun PlacementBlock(env: ExtrasEnv, mode: String = "all") {
+    val state = env.state
     val repository = env.repository
     val language = env.language
     val tr = env.tr
     val services = env.services
-    val runAsync = env.runAsync
-    val onReloadState = env.onReloadState
+    val showTests = mode == "all" || mode == "placementTests"
+    val showSlips = mode == "all" || mode == "slips"
+    val refreshSection = when (mode) {
+        "placementTests" -> "placementTests"
+        "slips" -> "slips"
+        else -> "placementAndSlips"
+    }
+    val requiredScope = when (mode) {
+        "placementTests" -> "placement_tests"
+        "slips" -> "slips"
+        else -> null
+    }
+    val title = when (mode) {
+        "placementTests" -> tr("Testy poziomujące", "Placement tests", "Тести рівня")
+        "slips" -> tr("Obiegówki", "Clearance slips", "Обхідні листи")
+        else -> tr("Testy poziomujące i obiegówki", "Placement tests & clearance slips", "Тести рівня та обхідні листи")
+    }
     SectionHead(
-        title = tr("Testy poziomujące i obiegówki", "Placement tests & clearance slips", "Тести рівня та обхідні листи"),
-        onClick = env.refreshOrNull { StudentServiceLoader.refresh(repository, "placementAndSlips") },
+        title = title,
+        onClick = env.refreshOrNull { StudentServiceLoader.refresh(repository, refreshSection) },
         modifier = Modifier
     )
-    val plcEntry = services?.optJSONObject("placementAndSlips")
-    ServiceStatusBanner(plcEntry, language)
+    val plcEntry = services?.optJSONObject(refreshSection) ?: services?.optJSONObject("placementAndSlips")
+    ServiceStatusBanner(plcEntry, language, requiredScope = requiredScope, grantedScopes = state.optString("scopes"))
     val plcData = plcEntry?.optJSONObject("data")
-    val tests = plcData?.optJSONArray("placementTests") ?: JSONArray()
-    val slips = plcData?.optJSONArray("slipsToAnswer") ?: JSONArray()
+    val tests = if (showTests) plcData?.optJSONArray("placementTests") ?: JSONArray() else JSONArray()
+    val slips = if (showSlips) plcData?.optJSONArray("slipsToAnswer") ?: JSONArray() else JSONArray()
     if (tests.length() == 0 && slips.length() == 0) {
-        QuietLine(tr("Brak testów poziomujących lub pytań obiegówek.", "No placement tests or clearance slip questions.", "Немає тестів рівня або питань обхідних листів."))
+        val emptyMsg = when (mode) {
+            "placementTests" -> tr("Brak testów poziomujących (wymagana zgoda placement_tests).", "No placement tests (requires placement_tests scope).", "Немає тестів рівня (потрібен дозвіл placement_tests).")
+            "slips" -> tr("Brak pytań obiegówek (wymagana zgoda slips).", "No clearance slip questions (requires slips scope).", "Немає питань обхідних листів (потрібен дозвіл slips).")
+            else -> tr("Brak testów poziomujących lub pytań obiegówek.", "No placement tests or clearance slip questions.", "Немає тестів рівня або питань обхідних листів.")
+        }
+        QuietLine(emptyMsg)
     } else {
         Tray {
             var anyRow = false

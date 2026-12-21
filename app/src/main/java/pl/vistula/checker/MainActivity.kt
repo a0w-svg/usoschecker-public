@@ -152,6 +152,12 @@ class MainActivity : AppCompatActivity() {
     private val createCalendar = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         onDocumentResult(23, result.resultCode, result.data)
     }
+    private val createStudyBackup = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        onDocumentResult(24, result.resultCode, result.data)
+    }
+    private val openStudyBackup = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        onDocumentResult(25, result.resultCode, result.data)
+    }
 
     private lateinit var repository: Repository
 
@@ -183,7 +189,7 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (!busy &&
                 api.currentMethod == null &&
-                tab != Tabs.ACCOUNT && tab != Tabs.API && tab != Tabs.PAYMENTS && tab != Tabs.GPA_SIMULATOR && tab != Tabs.CAMPUS_GUIDE && tab != Tabs.NEWS && tab != Tabs.ATTENDANCE &&
+                tab in REFRESHABLE_TABS &&
                 currentFocus !is EditText
             ) {
                 load()
@@ -488,7 +494,7 @@ class MainActivity : AppCompatActivity() {
         if (::content.isInitialized && tab == Tabs.TASKS) platon.autoSync()
         handler.removeCallbacks(refresh)
         handler.postDelayed(refresh, 30000)
-        if (::content.isInitialized && !busy && tab != Tabs.ACCOUNT && tab != Tabs.API && tab != Tabs.PAYMENTS && tab != Tabs.GPA_SIMULATOR && tab != Tabs.CAMPUS_GUIDE && tab != Tabs.NEWS && tab != Tabs.ATTENDANCE) {
+        if (::content.isInitialized && !busy && tab in REFRESHABLE_TABS) {
             load()
         }
         if (tab == Tabs.ACCOUNT && state.optString("requestToken").isNotEmpty() && !connected()) {
@@ -612,11 +618,11 @@ class MainActivity : AppCompatActivity() {
         setNavigationVisible(true)
         navigation?.let { nav ->
             val navMenuId = when (tab) {
+                Tabs.HOME -> R.id.nav_item_home
                 Tabs.GRADES -> R.id.nav_item_grades
                 Tabs.SCHEDULE -> R.id.nav_item_plan
                 Tabs.HISTORY -> R.id.nav_item_history
-                6, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 -> R.id.nav_item_more
-                else -> R.id.nav_item_home
+                else -> R.id.nav_item_more
             }
             nav.menu.findItem(navMenuId).isChecked = true
             (nav.parent as? HorizontalScrollView)?.let { viewport ->
@@ -639,8 +645,27 @@ class MainActivity : AppCompatActivity() {
             })
 
             when (tab) {
-                Tabs.LECTURER -> pl.vistula.checker.ui.LecturerScreenController.render(this, content, serviceAccountState(), studentServices())
-                Tabs.ACADEMIC_EXTRAS -> pl.vistula.checker.ui.LecturerScreenController.renderAcademicExtras(this, content, studentServices())
+                Tabs.LECTURER -> pl.vistula.checker.ui.SeparatedScreensController.renderLecturerCourses(this, content, serviceAccountState(), studentServices())
+                Tabs.LECTURER_GROUPS -> pl.vistula.checker.ui.SeparatedScreensController.renderLecturerGroups(this, content, serviceAccountState(), studentServices())
+                Tabs.LECTURER_TESTS -> pl.vistula.checker.ui.SeparatedScreensController.renderLecturerTests(this, content, serviceAccountState(), studentServices())
+                Tabs.LECTURER_MEETINGS -> pl.vistula.checker.ui.SeparatedScreensController.renderLecturerMeetings(this, content, serviceAccountState(), studentServices())
+                Tabs.LECTURER_ATTENDANCE -> pl.vistula.checker.ui.SeparatedScreensController.renderLecturerAttendance(this, content, serviceAccountState(), studentServices())
+                Tabs.LECTURER_SURVEYS -> pl.vistula.checker.ui.SeparatedScreensController.renderLecturerSurveys(this, content, serviceAccountState(), studentServices())
+                Tabs.LECTURER_THESES -> pl.vistula.checker.ui.SeparatedScreensController.renderLecturerTheses(this, content, serviceAccountState(), studentServices())
+                Tabs.REGISTRATIONS -> pl.vistula.checker.ui.SeparatedScreensController.renderRegistrations(this, content, studentServices())
+                Tabs.EXAMS -> pl.vistula.checker.ui.SeparatedScreensController.renderExams(this, content, studentServices())
+                Tabs.PROGRAMMES -> pl.vistula.checker.ui.SeparatedScreensController.renderProgrammes(this, content, studentServices())
+                Tabs.THESES -> pl.vistula.checker.ui.SeparatedScreensController.renderTheses(this, content, studentServices())
+                Tabs.USOSMAIL -> pl.vistula.checker.ui.SeparatedScreensController.renderUsosmail(this, content, studentServices())
+                Tabs.SURVEYS -> pl.vistula.checker.ui.SeparatedScreensController.renderSurveys(this, content, studentServices())
+                Tabs.STATEMENTS -> pl.vistula.checker.ui.SeparatedScreensController.renderStatements(this, content, studentServices())
+                Tabs.PLACEMENT_TESTS -> pl.vistula.checker.ui.SeparatedScreensController.renderPlacementTests(this, content, studentServices())
+                Tabs.SLIPS -> pl.vistula.checker.ui.SeparatedScreensController.renderSlips(this, content, studentServices())
+                Tabs.ACADEMIC_CALENDAR -> pl.vistula.checker.ui.SeparatedScreensController.renderAcademicCalendar(this, content, studentServices())
+                Tabs.CAMPUS_DIRECTORY -> pl.vistula.checker.ui.SeparatedScreensController.renderCampusDirectory(this, content, studentServices())
+                Tabs.GUIDE_AND_DORMS -> pl.vistula.checker.ui.SeparatedScreensController.renderGuideAndDorms(this, content, studentServices())
+                Tabs.MOBILITY -> pl.vistula.checker.ui.SeparatedScreensController.renderMobility(this, content, studentServices())
+                Tabs.ACADEMIC_EXTRAS -> pl.vistula.checker.ui.SeparatedScreensController.renderRegistrations(this, content, studentServices())
                 Tabs.STAFF_DIRECTORY -> pl.vistula.checker.ui.StaffDirectoryController.render(this, content, studentServices())
                 Tabs.CARDS -> StudentCardsController.render(
                     this,
@@ -956,20 +981,17 @@ class MainActivity : AppCompatActivity() {
                 override fun onReconnect(key: String, secret: String, scopes: String) {
                     task(
                         {
+                            // Request the new token BEFORE modifying local state so offline/rejected scopes keep the account intact.
+                            repository.reauthorize(key, secret, scopes, OAUTH_CALLBACK)
                             SyncWorker.cancel(this@MainActivity)
-                            repository.disconnect()
-                            PlatonRunner.forget(this@MainActivity)
-                            clearAccountLocalPrefs()
                             ClassReminderReceiver.cancel(this@MainActivity)
-                            androidx.core.app.NotificationManagerCompat.from(this@MainActivity).cancelAll()
                             TodayScheduleWidget.updateAll(this@MainActivity)
                             QuickStatusWidget.updateAll(this@MainActivity)
-                            repository.begin(key, secret, scopes, OAUTH_CALLBACK)
                             repository.read()
                         },
                         { s ->
                             setLoadedState(s)
-                            resetAccountUiState()
+                            settingsPage = "settings.connection"
                             render()
                             browser(
                                 "https://usosapps.vistula.edu.pl/services/oauth/authorize?oauth_token=" +
@@ -982,20 +1004,16 @@ class MainActivity : AppCompatActivity() {
                 override fun onReconnectExternalHost(proxyUrl: String, proxyToken: String, scopes: String) {
                     task(
                         {
+                            repository.reauthorizeWithExternalHost(proxyUrl, proxyToken, scopes, OAUTH_CALLBACK)
                             SyncWorker.cancel(this@MainActivity)
-                            repository.disconnect()
-                            PlatonRunner.forget(this@MainActivity)
-                            clearAccountLocalPrefs()
                             ClassReminderReceiver.cancel(this@MainActivity)
-                            androidx.core.app.NotificationManagerCompat.from(this@MainActivity).cancelAll()
                             TodayScheduleWidget.updateAll(this@MainActivity)
                             QuickStatusWidget.updateAll(this@MainActivity)
-                            repository.beginWithExternalHost(proxyUrl, proxyToken, scopes, OAUTH_CALLBACK)
                             repository.read()
                         },
                         { s ->
                             setLoadedState(s)
-                            resetAccountUiState()
+                            settingsPage = "settings.connection"
                             render()
                             browser(
                                 "https://usosapps.vistula.edu.pl/services/oauth/authorize?oauth_token=" +
@@ -1276,6 +1294,16 @@ class MainActivity : AppCompatActivity() {
         settingsPage = page ?: "overview"
         render()
         scroll.scrollTo(0, 0)
+    }
+
+    /** Switches directly to Account with the requested sub-page open in a single render. */
+    fun openAccountSection(page: String) {
+        welcomeStep = -1
+        api.closeMethod()
+        tab = Tabs.ACCOUNT
+        settingsPage = page
+        scroll.scrollTo(0, 0)
+        render()
     }
 
     fun selectCampus(campus: String) {
@@ -2188,7 +2216,11 @@ class MainActivity : AppCompatActivity() {
             type = "application/json"
             putExtra(Intent.EXTRA_TITLE, "vistula-study-backup.json")
         }
-        startActivityForResult(intent, 24)
+        try {
+            createStudyBackup.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.toast_export_calendar_error, Toast.LENGTH_LONG).show()
+        }
     }
 
     fun startStudyBackupImport() {
@@ -2196,7 +2228,11 @@ class MainActivity : AppCompatActivity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/json"
         }
-        startActivityForResult(intent, 25)
+        try {
+            openStudyBackup.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.toast_export_calendar_error, Toast.LENGTH_LONG).show()
+        }
     }
 
     private class SyncResult(
@@ -2206,6 +2242,7 @@ class MainActivity : AppCompatActivity() {
     )
 
     companion object {
+        private val REFRESHABLE_TABS = setOf(Tabs.HOME, Tabs.SCHEDULE, Tabs.GRADES, Tabs.HISTORY, Tabs.TASKS)
         private val UNSAFE_FILE_CHARS = Regex("[^\\p{L}\\p{N}._ -]")
         private val WHITESPACE = Regex("\\s+")
         private val PIN_SHAPE = Regex("^[a-zA-Z0-9]{6,16}$")

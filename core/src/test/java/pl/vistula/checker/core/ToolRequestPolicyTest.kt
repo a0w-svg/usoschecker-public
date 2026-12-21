@@ -16,6 +16,40 @@ class ToolRequestPolicyTest {
         assertTrue(StudentServices.hasScope(FeatureAccess.change(changed, "profile", false), "offline_access"))
     }
 
+    @Test fun defaultScopesExcludeOptionalHeavyScopesIncludingMailclient() {
+        for (optional in listOf("mailclient", "events", "surveys_filling", "surveys_reports", "placement_tests", "slips", "staff_perspective", "photo", "email")) {
+            assertFalse("DEFAULT_SCOPES must not force optional scope $optional", StudentServices.hasScope(FeatureAccess.DEFAULT_SCOPES, optional))
+        }
+        for (core in FeatureAccess.CORE_SCOPES) {
+            assertTrue("DEFAULT_SCOPES must include core scope $core", StudentServices.hasScope(FeatureAccess.DEFAULT_SCOPES, core))
+        }
+    }
+
+    @Test fun granularOptionalScopesToggleIndependently() {
+        val base = FeatureAccess.DEFAULT_SCOPES
+        val withMail = FeatureAccess.change(base, "mailclient", true)
+        assertTrue(FeatureAccess.selected(withMail, "mailclient"))
+        assertFalse(FeatureAccess.selected(withMail, "events"))
+        assertFalse(FeatureAccess.selected(withMail, "surveys"))
+        assertFalse(FeatureAccess.selected(withMail, "placement_tests"))
+        assertFalse(FeatureAccess.selected(withMail, "slips"))
+        assertFalse(FeatureAccess.selected(withMail, "lecturer_surveys"))
+        val withoutMail = FeatureAccess.change(withMail, "mailclient", false)
+        assertFalse(FeatureAccess.selected(withoutMail, "mailclient"))
+        assertTrue(StudentServices.hasScope(withoutMail, "grades"))
+        assertTrue(StudentServices.hasScope(withoutMail, "studies"))
+        assertTrue(StudentServices.hasScope(withoutMail, "offline_access"))
+    }
+
+    @Test fun withCoreScopesNormalizesAndEnsuresCoreAccess() {
+        val result = FeatureAccess.withCoreScopes("mailclient| |mailclient|custom")
+        assertTrue(StudentServices.hasScope(result, "mailclient"))
+        assertTrue(StudentServices.hasScope(result, "custom"))
+        assertTrue(StudentServices.hasScope(result, "grades"))
+        assertTrue(StudentServices.hasScope(result, "studies"))
+        assertTrue(StudentServices.hasScope(result, "offline_access"))
+    }
+
     @Test fun stalledAndSlowContinuousResponsesShareABoundedBudget() {
         var time = 0L
         val budget = RequestBudget { time }

@@ -233,7 +233,7 @@
 <string name="payments_missing_scope_badge">BRAK ZAKRESU PŁATNOŚCI W OAUTH</string>
     <string name="payments_missing_scope_title">Wymagane uprawnienie \'payments\'</string>
     <string name="payments_missing_scope_desc">Twoje połączone konto USOS ma aktualnie uprawnienia: [%1$s]. Moduł finansów uczelni (indywidualne subkonta bankowe, harmonogram rat i czesne) wymaga zgody na zakres \'payments\'.</string>
-    <string name="payments_missing_scope_action_note">Aby pobierać dane o płatnościach, przejdź do ekranu Konto, odłącz konto i połącz je ponownie z zakresem: grades|studies|payments|offline_access.</string>
+    <string name="payments_missing_scope_action_note">Aby pobierać dane o płatnościach, otwórz Konto → Dostęp do danych USOS, włącz Płatności i potwierdź ponowne logowanie.</string>
     <string name="payments_missing_scope_btn">Przejdź do ustawień konta</string>
     <string name="payments_empty_title">Brak danych finansowych</string>
     <string name="payments_empty_desc">Brak zarejestrowanych należności ani indywidualnych subkont w systemie USOS dla Twojego profilu studenta. Wszelkie opłaty są rozliczone na bieżąco.</string>
@@ -459,7 +459,7 @@
 
     <!-- Account Screen Extracted Strings -->
     <string name="account_admission_date">Data przyjęcia: %1$s</string>
-    <string name="account_warn_no_payments_scope">Uwaga: Twoje konto nie posiada zakresu \'payments\'. Subkonta i harmonogram płatności nie będą pobierane dopóki nie odłączysz konta i nie połączysz go ponownie z zakresem \'payments\'.</string>
+    <string name="account_warn_no_payments_scope">Uwaga: Twoje konto nie posiada zgody \'payments\'. Otwórz Dostęp do danych USOS, aby ją włączyć i połączyć konto ponownie.</string>
     <string name="account_session_expired">Sesja wygasła. Odłącz konto poniżej i zaloguj się ponownie. Zapisane dane pozostają dostępne do czasu odłączenia.</string>
     <string name="account_disconnect_title">Odłączyć konto?</string>
     <string name="account_disconnect_message">Tokeny, zapis ocen, plan, historia i własne zadania zostaną usunięte z tego telefonu. Zgodę dla aplikacji możesz odwołać również w USOSapps.</string>

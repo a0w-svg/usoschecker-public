@@ -21,17 +21,28 @@ class StudyDataBackupTest {
                 .put("secret", "SHOULD_NOT_APPEAR")
                 .put("token", "OAUTH_SECRET_LEAK")
         )
-        val attendance = JSONObject().put(
-            "k1",
-            JSONObject()
-                .put("title", "Algebra")
-                .put("course", "MAT101")
-                .put("term", "2026Z")
-                .put("type", "Wykład")
-                .put("absences", 2)
-                .put("limit", 4)
-                .put("password", "NO_LEAK")
-        )
+        val attendance = JSONObject()
+            .put(
+                "k1",
+                JSONObject()
+                    .put("name", "Algebra")
+                    .put("courseId", "MAT101")
+                    .put("term", "2026Z")
+                    .put("classType", "Wykład")
+                    .put("absences", 2)
+                    .put("limit", 4)
+                    .put("password", "NO_LEAK")
+            )
+            .put(
+                "k_legacy",
+                JSONObject()
+                    .put("title", "Calculus")
+                    .put("course", "MAT102")
+                    .put("term", "2026Z")
+                    .put("type", "Ćwiczenia")
+                    .put("absences", 1)
+                    .put("limit", 3)
+            )
         val exported = StudyDataBackup.exportJson(
             tasks = tasks,
             attendance = attendance,
@@ -46,8 +57,17 @@ class StudyDataBackupTest {
         val imported = StudyDataBackup.parseImport(exported)
         assertEquals(1, imported.tasks.length())
         assertEquals("Homework", imported.tasks.getJSONObject(0).getString("title"))
-        assertEquals(2, imported.attendance.getJSONObject("k1").getInt("absences"))
-        assertEquals(4, imported.attendance.getJSONObject("k1").getInt("limit"))
+        val k1 = imported.attendance.getJSONObject("k1")
+        assertEquals("Algebra", k1.getString("name"))
+        assertEquals("MAT101", k1.getString("courseId"))
+        assertEquals("Wykład", k1.getString("classType"))
+        assertEquals(2, k1.getInt("absences"))
+        assertEquals(4, k1.getInt("limit"))
+        val legacy = imported.attendance.getJSONObject("k_legacy")
+        assertEquals("Calculus", legacy.getString("name"))
+        assertEquals("MAT102", legacy.getString("courseId"))
+        assertEquals("Ćwiczenia", legacy.getString("classType"))
+        assertEquals(1, legacy.getInt("absences"))
         assertEquals(listOf("services/grades/terms2", "services/users/user"), imported.apiFavorites)
     }
 

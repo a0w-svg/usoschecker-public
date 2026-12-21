@@ -84,4 +84,13 @@ fun CampusSection(
     CampusAffiliation.website(selected)?.let { website ->
         Button(onClick = { onOpenUrl(website) }) { Text(t("Oficjalna strona filii", "Official branch website", "Офіційний сайт філії")) }
     }
+    VistulaCard {
+        Text(t("Szybkie linki uczelniane (USOS / Platon)", "University links (USOS / Platon)", "Посилання університету (USOS / Platon)"), style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onOpenUrl("https://usosweb.vistula.edu.pl/kontroler.php?_action=dla_stud/studia/oceny/index") }) { Text(t("USOSweb Oceny", "USOSweb grades", "Оцінки USOSweb")) }
+            OutlinedButton(onClick = { onOpenUrl("https://usosweb.vistula.edu.pl/kontroler.php?_action=home/plan") }) { Text(t("USOSweb Plan", "USOSweb timetable", "Розклад USOSweb")) }
+            OutlinedButton(onClick = { onOpenUrl(pl.vistula.checker.core.PlatonLinks.HOME) }) { Text("Platon LMS") }
+            OutlinedButton(onClick = { onOpenUrl(pl.vistula.checker.core.WebLinks.apiDocumentation(null)) }) { Text("USOS API Docs") }
+        }
+    }
 }

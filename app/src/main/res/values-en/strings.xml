@@ -219,7 +219,7 @@ Parameters preserved. Fix them or retry the request.</string>
 <string name="payments_missing_scope_badge">MISSING PAYMENTS SCOPE IN OAUTH</string>
     <string name="payments_missing_scope_title">\'payments\' permission required</string>
     <string name="payments_missing_scope_desc">Your connected USOS account currently has scopes: [%1$s]. The financial module (individual subaccounts, installment schedule, and tuition) requires \'payments\' scope consent.</string>
-    <string name="payments_missing_scope_action_note">To fetch payments data, go to Settings screen, disconnect account, and reconnect with: grades|studies|payments|offline_access.</string>
+    <string name="payments_missing_scope_action_note">To fetch payments data, open Account → USOS data access, enable Payments, and sign in again.</string>
     <string name="payments_missing_scope_btn">Go to account settings</string>
     <string name="payments_empty_title">No financial data</string>
     <string name="payments_empty_desc">No recorded dues or individual subaccounts in USOS for your student profile. All fees are currently settled.</string>
@@ -451,7 +451,7 @@ Course grades:
     <string name="grades_clipboard_label">Transcript of records</string>
     <string name="grades_sim_intro">Enter parameters to see required grades.</string>
     <string name="account_admission_date">Admission date: %1$s</string>
-    <string name="account_warn_no_payments_scope">Notice: Your account lacks \'payments\' permission. Subaccounts and installment schedule will not be fetched until you disconnect and reconnect with \'payments\' scope.</string>
+    <string name="account_warn_no_payments_scope">Notice: Your account lacks the \'payments\' scope. Open USOS data access to enable it and reconnect your account.</string>
     <string name="account_session_expired">Session expired. Disconnect account below and log in again. Cached data remains accessible until disconnected.</string>
     <string name="account_disconnect_title">Disconnect account?</string>
     <string name="account_disconnect_message">Tokens, cached grades, schedule, history, and personal tasks will be removed from this phone. You can also revoke app consent in USOSapps.</string>

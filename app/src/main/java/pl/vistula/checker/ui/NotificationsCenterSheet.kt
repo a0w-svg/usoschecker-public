@@ -58,8 +58,7 @@ object NotificationsCenterSheet {
             minHeight = UiHelper.dp(activity, 40)
             setOnClickListener {
                 dialog.dismiss()
-                activity.openAccountPage("settings.notifications")
-                activity.navigate(Tabs.ACCOUNT)
+                activity.openAccountSection("settings.notifications")
             }
         }
         header.addView(settingsBtn)
@@ -164,7 +163,7 @@ object NotificationsCenterSheet {
                 val destTab = when (alert.destination) {
                     "payments" -> Tabs.PAYMENTS
                     "cards" -> Tabs.CARDS
-                    "academic_extras" -> Tabs.ACADEMIC_EXTRAS
+                    "exams", "academic_extras" -> Tabs.EXAMS
                     else -> Tabs.TASKS
                 }
                 addCardRow(alert.title, alert.subtitle, urgent = alert.urgent) {

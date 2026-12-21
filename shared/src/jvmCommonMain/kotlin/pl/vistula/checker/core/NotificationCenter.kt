@@ -118,10 +118,16 @@ object NotificationCenter {
 
         // Payments
         val payEntry = state.optJSONObject("studentServices")?.optJSONObject("payments")
-        val paymentInfo = runCatching {
-            val raw = payEntry?.optJSONObject("data")
-            if (raw != null) PaymentInfo.from(raw) else snapshot?.payments
-        }.getOrNull() ?: snapshot?.payments
+        val servicePayments = runCatching {
+            val raw = payEntry?.optJSONObject("data") ?: return@runCatching null
+            val localized = raw.optJSONObject(lang)
+                ?: raw.optJSONObject("pl")
+                ?: raw.takeIf { it.has("installments") || it.has("accounts") }
+            localized?.let { PaymentInfo.from(it) }
+        }.getOrNull()
+        val useServicePayments = servicePayments != null &&
+            (snapshot?.payments == null || (payEntry?.optLong("fetchedAt") ?: 0L) >= state.optLong("successAt"))
+        val paymentInfo = if (useServicePayments) servicePayments else snapshot?.payments
         if (paymentInfo != null && !paymentInfo.scopeMissing) {
             for (item in paymentInfo.installments) {
                 if (!item.isUnpaid()) continue
@@ -140,27 +146,55 @@ object NotificationCenter {
             }
         }
 
-        // Expiring/expired student IDs
-        val cardsData = state.optJSONObject("studentServices")?.optJSONObject("cards")?.optJSONObject("data")
-        val cardLists = listOfNotNull(cardsData?.optJSONArray("cards"), cardsData?.optJSONArray("student_cards"))
+        // Expiring/expired student IDs (real cache uses physicalCards array and mcard object; keep legacy fallback)
+        val services = state.optJSONObject("studentServices")
         val seenCards = HashSet<String>()
+        fun addCardAlert(cardId: String, expiryStr: String, isMobile: Boolean) {
+            val dedupeKey = if (isMobile) "mcard:${cardId.ifEmpty { "latest" }}" else "card:$cardId"
+            if (cardId.isNotEmpty() || isMobile) {
+                if (!seenCards.add(dedupeKey)) return
+            }
+            val expiry = runCatching { LocalDate.parse(expiryStr.take(10)) }.getOrNull() ?: return
+            val days = ChronoUnit.DAYS.between(today, expiry)
+            if (days <= CARD_EXPIRY_WINDOW_DAYS) {
+                val title = if (isMobile) {
+                    localizedText(lang, "mLegitymacja", "Mobile student ID", "mПосвідчення")
+                } else {
+                    localizedText(lang, "Legitymacja studencka", "Student ID", "Студентський квиток")
+                }
+                val subtitle = if (days < 0) {
+                    localizedText(lang, "Wygasła: $expiry", "Expired: $expiry", "Прострочено: $expiry")
+                } else {
+                    localizedText(lang, "Ważna do: $expiry", "Valid until: $expiry", "Дійсний до: $expiry")
+                }
+                alerts.add(AlertItem("card", title, subtitle, "cards", days <= 7L, expiry))
+            }
+        }
+        val physicalCards = services?.optJSONObject("physicalCards")?.optJSONArray("data")
+        if (physicalCards != null) {
+            for (i in 0 until physicalCards.length()) {
+                val card = physicalCards.optJSONObject(i) ?: continue
+                val cardId = card.optString("id").ifEmpty { card.optString("student_number") }
+                val expiryStr = card.optString("expiration_date").ifEmpty { card.optString("valid_until") }
+                addCardAlert(cardId, expiryStr, isMobile = false)
+            }
+        }
+        val mcardData = services?.optJSONObject("mcard")?.optJSONObject("data")
+        if (mcardData != null) {
+            val latest = mcardData.optJSONObject("latest_order")
+            val mcardId = latest?.optString("id").orEmpty()
+            val mcardExpiry = latest?.optString("expiration_date")?.takeIf { it.isNotBlank() }
+                ?: mcardData.optString("expected_expiration_date")
+            if (mcardExpiry.isNotBlank()) addCardAlert(mcardId, mcardExpiry, isMobile = true)
+        }
+        val cardsData = services?.optJSONObject("cards")?.optJSONObject("data")
+        val cardLists = listOfNotNull(cardsData?.optJSONArray("cards"), cardsData?.optJSONArray("student_cards"))
         for (list in cardLists) {
             for (i in 0 until list.length()) {
                 val card = list.optJSONObject(i) ?: continue
                 val cardId = card.optString("id").ifEmpty { card.optString("serial_number") }
-                if (cardId.isNotEmpty() && !seenCards.add(cardId)) continue
-                val expiryStr = card.optString("expiration_date").take(10).ifEmpty { card.optString("valid_until").take(10) }
-                val expiry = runCatching { LocalDate.parse(expiryStr) }.getOrNull() ?: continue
-                val days = ChronoUnit.DAYS.between(today, expiry)
-                if (days <= CARD_EXPIRY_WINDOW_DAYS) {
-                    val title = localizedText(lang, "Legitymacja studencka", "Student ID", "Студентський квиток")
-                    val subtitle = if (days < 0) {
-                        localizedText(lang, "Wygasła: $expiry", "Expired: $expiry", "Прострочено: $expiry")
-                    } else {
-                        localizedText(lang, "Ważna do: $expiry", "Valid until: $expiry", "Дійсний до: $expiry")
-                    }
-                    alerts.add(AlertItem("card", title, subtitle, "cards", days <= 7L, expiry))
-                }
+                val expiryStr = card.optString("expiration_date").ifEmpty { card.optString("valid_until") }
+                addCardAlert(cardId, expiryStr, isMobile = false)
             }
         }
 
@@ -176,7 +210,7 @@ object NotificationCenter {
                     val course = ApiLanguage.text(exam.opt("course_name"), lang).ifEmpty { exam.optString("code") }
                     if (course.isNotEmpty()) {
                         val subtitle = localizedText(lang, "Zapisy do: $due", "Registration ends: $due", "Реєстрація до: $due")
-                        alerts.add(AlertItem("exam", course, subtitle, "academic_extras", days <= 2L, due))
+                        alerts.add(AlertItem("exam", course, subtitle, "exams", days <= 2L, due))
                     }
                 }
             }
@@ -195,10 +229,17 @@ object NotificationCenter {
             }
         }
 
-        // 4. Latest university news
+        // 4. Latest university news (real cache stores localized arrays under data[lang])
         val newsItems = ArrayList<NewsItem>()
-        val newsService = state.optJSONObject("studentServices")?.optJSONObject("news")?.optJSONObject("data")
-        val newsArr = newsService?.optJSONArray("articles") ?: newsService?.optJSONArray("items")
+        val newsService = services?.optJSONObject("news")?.optJSONObject("data")
+        val campusMatches = newsService != null &&
+            (!newsService.has("campus") || CampusAffiliation.newsMatches(newsService, state))
+        val newsArr = if (campusMatches) {
+            newsService.optJSONArray(lang)
+                ?: newsService.optJSONArray("pl")
+                ?: newsService.optJSONArray("articles")
+                ?: newsService.optJSONArray("items")
+        } else null
         if (newsArr != null) {
             for (i in 0 until newsArr.length()) {
                 if (newsItems.size >= MAX_NEWS) break

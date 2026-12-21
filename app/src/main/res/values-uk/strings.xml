@@ -221,7 +221,7 @@
 <string name="payments_missing_scope_badge">НЕМАЄ ДОЗВОЛУ НА ОПЛАТИ В OAUTH</string>
     <string name="payments_missing_scope_title">Потрібен дозвіл \'payments\'</string>
     <string name="payments_missing_scope_desc">Ваш підключений обліковий запис USOS наразі має дозволи: [%1$s]. Фінансовий модуль (субрахунки, графік внесків та навчання) вимагає дозволу \'payments\'.</string>
-    <string name="payments_missing_scope_action_note">Щоб отримувати дані про оплати, перейдіть до Налаштувань, відключіть обліковий запис та підключіть знову з: grades|studies|payments|offline_access.</string>
+    <string name="payments_missing_scope_action_note">Щоб отримувати дані про оплати, відкрийте Обліковий запис → Доступ до даних USOS, увімкніть Платежі та увійдіть знову.</string>
     <string name="payments_missing_scope_btn">Перейти до налаштувань</string>
     <string name="payments_empty_title">Немає фінансових даних</string>
     <string name="payments_empty_desc">Немає зареєстрованих заборгованостей або субрахунків в USOS для вашого профілю студента. Усі рахунки оплачені вчасно.</string>
@@ -453,7 +453,7 @@
     <string name="grades_clipboard_label">Виписка оцінок</string>
     <string name="grades_sim_intro">Введіть параметри, щоб побачити необхідні оцінки.</string>
     <string name="account_admission_date">Дата зарахування: %1$s</string>
-    <string name="account_warn_no_payments_scope">Увага: Обліковий запис не має дозволу \'payments\'. Субрахунки та графік платежів не завантажуватимуться, доки ви не відключите обліковий запис і не підключите його знову з дозволом \'payments\'.</string>
+    <string name="account_warn_no_payments_scope">Увага: Обліковий запис не має дозволу \'payments\'. Відкрийте Доступ до даних USOS, щоб увімкнути його та повторно підключити обліковий запис.</string>
     <string name="account_session_expired">Сесія закінчилася. Відключіть обліковий запис нижче та увійдіть знову. Збережені дані залишаються доступними до відключення.</string>
     <string name="account_disconnect_title">Відключити обліковий запис?</string>
     <string name="account_disconnect_message">Токени, оцінки, розклад, історію та завдання буде видалено з цього телефону. Ви також можете відкликати доступ додатку в USOSapps.</string>

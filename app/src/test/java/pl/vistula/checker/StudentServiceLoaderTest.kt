@@ -120,6 +120,74 @@ class StudentServiceLoaderTest {
         assertEquals(0L, result.getLong("retryAt"))
     }
 
+    @Test
+    fun separatedSectionsMapToExactRequiredOrOptionalScopes() {
+        assertEquals("mailclient", StudentServiceLoader.requiredScope("usosmail"))
+        assertFalse(StudentServiceLoader.isScopeOptional("usosmail"))
+        assertEquals("surveys_filling", StudentServiceLoader.requiredScope("surveys"))
+        assertFalse(StudentServiceLoader.isScopeOptional("surveys"))
+        assertEquals("placement_tests", StudentServiceLoader.requiredScope("placementTests"))
+        assertFalse(StudentServiceLoader.isScopeOptional("placementTests"))
+        assertEquals("slips", StudentServiceLoader.requiredScope("slips"))
+        assertFalse(StudentServiceLoader.isScopeOptional("slips"))
+        assertEquals("studies", StudentServiceLoader.requiredScope("programmes"))
+        assertFalse(StudentServiceLoader.isScopeOptional("programmes"))
+        assertEquals("surveys_reports", StudentServiceLoader.requiredScope("lecturerSurveys"))
+        assertFalse(StudentServiceLoader.isScopeOptional("lecturerSurveys"))
+        assertEquals("staff_perspective", StudentServiceLoader.requiredScope("lecturerTheses"))
+        assertFalse(StudentServiceLoader.isScopeOptional("lecturerTheses"))
+        for (optional in listOf("statements", "academicCalendar", "campusDirectory", "guideAndDorms", "mobility", "theses")) {
+            assertTrue("$optional should be scope-optional", StudentServiceLoader.isScopeOptional(optional))
+        }
+    }
+
+    @Test
+    fun reauthorizePreservesExistingTokenOnFailureAndSwapsOnSuccess() {
+        val vault = object : VaultStore {
+            override val storePath: String = "memory://reauth-test"
+            var data = JSONObject()
+                .put("token", "old-tok")
+                .put("tokenSecret", "old-sec")
+                .put("key", "ck")
+                .put("secret", "cs")
+                .put("scopes", "grades|studies|offline_access")
+                .put("tasks", JSONArray().put(JSONObject().put("id", "t1").put("title", "Keep me")))
+            override fun read(): JSONObject = JSONObject(data.toString())
+            override fun write(state: JSONObject) { data = JSONObject(state.toString()) }
+            override fun clear() { data = JSONObject() }
+            override fun stamp(): Long = 1L
+        }
+        val failingRepo = SharedRepository(vault, clients = {
+            UsosClient(it, {}, { throw IOException("offline") }).withRetryPause {}
+        })
+        try {
+            failingRepo.reauthorize("ck", "cs", "grades|studies|mailclient|offline_access")
+            fail("Expected failure when USOS is unreachable")
+        } catch (_: Exception) {
+        }
+        val afterFailure = vault.read()
+        assertEquals("old-tok", afterFailure.getString("token"))
+        assertEquals("grades|studies|offline_access", afterFailure.getString("scopes"))
+
+        val okRepo = SharedRepository(vault, clients = {
+            UsosClient(it, {}, { _ ->
+                object : java.net.HttpURLConnection(java.net.URL(UsosClient.BASE)) {
+                    override fun connect() {}
+                    override fun disconnect() {}
+                    override fun usingProxy() = false
+                    override fun getResponseCode() = 200
+                    override fun getInputStream() = "oauth_token=new-req&oauth_token_secret=new-rsec&oauth_callback_confirmed=true".byteInputStream()
+                }
+            }).withRetryPause {}
+        })
+        okRepo.reauthorize("ck", "cs", "grades|studies|mailclient|offline_access")
+        val afterSuccess = vault.read()
+        assertEquals("", afterSuccess.optString("token"))
+        assertEquals("new-req", afterSuccess.getString("requestToken"))
+        assertEquals("grades|studies|mailclient|offline_access", afterSuccess.getString("scopes"))
+        assertEquals(1, afterSuccess.getJSONArray("tasks").length())
+    }
+
     private fun account(): JSONObject =
         JSONObject().put("token", "test-token").put("tokenSecret", "test-token-secret")
             .put("key", "test-key").put("secret", "test-secret")

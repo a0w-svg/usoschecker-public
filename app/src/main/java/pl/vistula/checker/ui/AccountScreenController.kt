@@ -186,20 +186,24 @@ class AccountScreenController private constructor() {
                     }
                 }
                 val accountControls = pages.page("settings.account", R.string.settings_account_access)
-                accountControls.addView(
+                val backupPage = pages.page("settings.backup", R.string.settings_backup)
+                UiHelper.note(activity, backupPage, activity.getString(R.string.settings_backup_hint), Tone.MUTED)
+                backupPage.addView(
                     UiHelper.button(activity, activity.getString(R.string.backup_export_btn), { activity.startStudyBackupExport() }, false)
                 )
-                accountControls.addView(
+                backupPage.addView(
                     UiHelper.button(activity, activity.getString(R.string.backup_import_btn), { activity.startStudyBackupImport() }, false)
                 )
                 val authorizedScopes = state.optString("scopes")
                 if (pl.vistula.checker.core.AccountRole.lecturer(state)) {
+                    val lecturerPage = pages.page("settings.lecturer", R.string.settings_lecturer_writes)
                     val prefs = activity.getSharedPreferences("student_tools", Context.MODE_PRIVATE)
                     val expSwitch = UiHelper.switchRow(
-                        activity, accountControls, activity.getString(R.string.lecturer_experimental_setting),
+                        activity, lecturerPage, activity.getString(R.string.lecturer_experimental_setting),
                         prefs.getBoolean(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES, true) &&
                             prefs.getBoolean(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES_ACK, false)
                     )
+                    UiHelper.note(activity, lecturerPage, activity.getString(R.string.lecturer_experimental_notice_body), Tone.MUTED)
                     expSwitch.setOnCheckedChangeListener { _, checked ->
                         if (checked && !prefs.getBoolean(pl.vistula.checker.LecturerWriteActions.PREF_EXPERIMENTAL_WRITES_ACK, false)) {
                             expSwitch.isChecked = false
@@ -238,10 +242,12 @@ class AccountScreenController private constructor() {
                     studentPrefs.platonLinked && studentPrefs.platonSyncEnabled
                 )
                 platonToggle.setOnCheckedChangeListener { _, checked ->
-                    studentPrefs.platonSyncEnabled = checked
-                    studentPrefs.platonAutoRefresh = checked
                     if (checked && !studentPrefs.platonLinked) {
+                        platonToggle.isChecked = false
                         activity.connectPlaton()
+                    } else {
+                        studentPrefs.platonSyncEnabled = checked
+                        studentPrefs.platonAutoRefresh = checked
                     }
                 }
 
@@ -394,12 +400,10 @@ class AccountScreenController private constructor() {
             page.addView(view)
         }
 
-        private const val DEFAULT_SCOPES = "grades|studies|payments|cards|adm_documents|crstests|offline_access"
-
         /** The permissions the next sign-in asks for: the single selection kept on the Permissions page. */
         private fun desiredScopes(activity: MainActivity, state: JSONObject): String =
             activity.getSharedPreferences("permissions", Context.MODE_PRIVATE).getString("desired", null)
-                ?: state.optString("scopes").ifEmpty { DEFAULT_SCOPES }
+                ?: state.optString("scopes").ifEmpty { FeatureAccess.DEFAULT_SCOPES }
 
         /** The only place where permissions are chosen. Connected accounts apply a change by signing in again. */
         private fun renderPermissions(activity: MainActivity, page: LinearLayout, state: JSONObject, listener: AccountListener) {
@@ -408,9 +412,12 @@ class AccountScreenController private constructor() {
             val connected = state.optString("token").isNotEmpty()
             UiHelper.note(activity, page, activity.getString(R.string.settings_access_hint), Tone.MUTED)
             if (connected) UiHelper.add(activity, page, activity.getString(R.string.account_oauth_consent, authorized), 14, Tone.MUTED, false)
+            val coreBox = UiHelper.section(activity, page)
+            UiHelper.add(activity, coreBox, activity.getString(R.string.settings_core_access_title), 14, Tone.INK, true)
+            UiHelper.note(activity, coreBox, activity.getString(R.string.settings_core_access_desc), Tone.MUTED)
             val hasProxy = state.optString("proxyUrl").isNotEmpty()
             val apply = UiHelper.button(activity, activity.getString(R.string.permissions_apply), {
-                val scopes = desiredScopes(activity, state)
+                val scopes = FeatureAccess.withCoreScopes(desiredScopes(activity, state))
                 if (state.optString("key").isNotEmpty() && state.optString("secret").isNotEmpty()) {
                     listener.onReconnect(state.optString("key"), state.optString("secret"), scopes)
                 } else if (hasProxy) {
@@ -418,23 +425,36 @@ class AccountScreenController private constructor() {
                 }
             }, true)
             fun refreshApply() {
-                val differs = StudentServices.normalizeScopes(desiredScopes(activity, state)) != StudentServices.normalizeScopes(authorized)
+                val differs = StudentServices.normalizeScopes(FeatureAccess.withCoreScopes(desiredScopes(activity, state))) !=
+                    StudentServices.normalizeScopes(authorized)
                 val hasAuth = (state.optString("key").isNotEmpty() && state.optString("secret").isNotEmpty()) || hasProxy
                 apply.visibility = if (connected && differs && hasAuth) View.VISIBLE else View.GONE
             }
+            UiHelper.sectionLabel(activity, page, activity.getString(R.string.settings_optional_access_title))
             val rawScopes = UiHelper.disclosure(activity, page, "settings.rawScopes", R.string.settings_scope_advanced)
             val scopes = UiHelper.field(
                 activity, rawScopes, activity.getString(R.string.settings_scope_advanced),
                 desiredScopes(activity, state), false
             )
-            val features = linkedMapOf(
-                "payments" to R.string.tool_payments_title,
-                "cards" to R.string.cards_title,
-                "documents" to R.string.documents_title,
-                "tests" to R.string.settings_tests_access,
-                "profile" to R.string.settings_profile_access,
-                "lecturer" to R.string.lecturer_title
-            )
+            val isLecturer = pl.vistula.checker.core.AccountRole.lecturer(state)
+            val features = linkedMapOf<String, Int>().apply {
+                put("payments", R.string.settings_payments_access)
+                put("cards", R.string.settings_cards_access)
+                put("documents", R.string.settings_documents_access)
+                put("tests", R.string.settings_tests_access)
+                put("profile", R.string.settings_profile_access)
+                put("mailclient", R.string.settings_mailclient_access)
+                put("events", R.string.settings_events_access)
+                put("surveys", R.string.settings_surveys_access)
+                put("placement_tests", R.string.settings_placement_access)
+                put("slips", R.string.settings_slips_access)
+                if (!connected || isLecturer || FeatureAccess.selected(authorized, "lecturer")) {
+                    put("lecturer", R.string.settings_lecturer_access)
+                }
+                if (!connected || isLecturer || FeatureAccess.selected(authorized, "lecturer_surveys")) {
+                    put("lecturer_surveys", R.string.settings_lecturer_surveys_access)
+                }
+            }
             val accessBody = page
             val choicesHost = LinearLayout(activity).apply {
                 id = R.id.connection_choices

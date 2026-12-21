@@ -27,7 +27,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,20 +65,25 @@ internal fun ScopePresetRow(
 ) {
     val tr = Translator(language)
     val options = listOf(
-        "payments" to tr("Płatności", "Payments", "Платежі"),
-        "cards" to tr("Legitymacja", "Student ID", "Посвідчення"),
-        "documents" to tr("Dokumenty", "Documents", "Документи"),
-        "tests" to tr("Sprawdziany", "Course tests", "Тести"),
+        "payments" to tr("Płatności (payments)", "Payments (payments)", "Платежі (payments)"),
+        "cards" to tr("Legitymacja (cards)", "Student ID (cards)", "Посвідчення (cards)"),
+        "documents" to tr("Dokumenty (adm_documents)", "Documents (adm_documents)", "Документи (adm_documents)"),
+        "tests" to tr("Sprawdziany (crstests)", "Course tests (crstests)", "Тести (crstests)"),
+        "profile" to tr("Profil (photo, email)", "Profile (photo, email)", "Профіль (photo, email)"),
+        "mailclient" to tr("USOSmail (mailclient)", "USOSmail (mailclient)", "USOSmail (mailclient)"),
+        "events" to tr("Alerty zdarzeń (events)", "Event alerts (events)", "Сповіщення (events)"),
+        "surveys" to tr("Ankiety (surveys_filling)", "Surveys (surveys_filling)", "Анкети (surveys_filling)"),
+        "placement_tests" to tr("Testy językowe (placement_tests)", "Placement tests (placement_tests)", "Тести рівня (placement_tests)"),
+        "slips" to tr("Obiegówki (slips)", "Clearance slips (slips)", "Обхідні листи (slips)"),
         "lecturer" to tr("Wykładowca (staff_perspective)", "Lecturer (staff_perspective)", "Викладач (staff_perspective)"),
-        "profile" to tr("Profil i zdjęcie", "Profile & photo", "Профіль і фото"),
-        "extras" to tr("Komunikaty, ankiety i testy", "Messages, surveys & placement", "Повідомлення, анкети й тести")
+        "lecturer_surveys" to tr("Ankiety dydakt. (surveys_reports)", "Teaching surveys (surveys_reports)", "Анкети викл. (surveys_reports)")
     )
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             tr(
-                "Zestawy uprawnień (zmiana wymaga ponownej autoryzacji w USOS):",
-                "Permission presets (changing scopes requires USOS reauthorization):",
-                "Набори дозволів (зміна потребує повторної авторизації в USOS):"
+                "Opcjonalne uprawnienia (zmiana wymaga ponownej autoryzacji w USOS):",
+                "Optional permissions (changing scopes requires USOS reauthorization):",
+                "Необов’язкові дозволи (зміна потребує повторної авторизації в USOS):"
             ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -168,6 +176,11 @@ internal fun LecturerWorkspaceSection(
     if (!AccountRole.lecturer(state)) return
     val t = VistulaDesign.tokens
     val tr = Translator(language)
+    val uiScope = rememberCoroutineScope()
+    val singleModule = initialTab in setOf(
+        "teaching", "lecturerGroups", "lecturerTests", "lecturerMeetings",
+        "lecturerAttendance", "lecturerSurveys", "lecturerTheses"
+    )
     var subTab by remember(initialTab) {
         mutableStateOf(
             when (initialTab) {
@@ -175,6 +188,8 @@ internal fun LecturerWorkspaceSection(
                 "lecturerTests" -> "tests"
                 "lecturerMeetings" -> "meetings"
                 "lecturerAttendance" -> "attendance"
+                "lecturerSurveys" -> "surveys"
+                "lecturerTheses" -> "theses"
                 "lecturerReports" -> "reports"
                 else -> "courses"
             }
@@ -192,10 +207,15 @@ internal fun LecturerWorkspaceSection(
             "tests" -> "lecturerTests"
             "meetings" -> "lecturerMeetings"
             "attendance" -> "lecturerAttendance"
+            "surveys" -> "lecturerSurveys"
+            "theses" -> "lecturerTheses"
             "reports" -> "lecturerReports"
             else -> "teaching"
         }
-        if (targetSec == "lecturerTests" && !StudentServices.hasScope(state.optString("scopes"), "crstests")) return@LaunchedEffect
+        val reqScope = StudentServiceLoader.requiredScope(targetSec)
+        if (!StudentServiceLoader.isScopeOptional(targetSec) && !StudentServices.hasScope(state.optString("scopes"), reqScope)) {
+            return@LaunchedEffect
+        }
         val attempted = state.optJSONObject("studentServices")?.optJSONObject(targetSec)?.optLong("attemptAt") ?: 0L
         if (attempted == 0L) {
             runAsync {
@@ -214,14 +234,15 @@ internal fun LecturerWorkspaceSection(
         })
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!singleModule) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 "courses" to tr("Przedmioty", "Courses", "Предмети"),
                 "groups" to tr("Grupy", "Groups", "Групи"),
                 "tests" to tr("Sprawdziany", "Gradebooks", "Тести"),
                 "meetings" to tr("Konsultacje", "Meetings", "Консультації"),
                 "attendance" to tr("Obecności", "Attendance", "Присутність"),
-                "reports" to tr("Ankiety i dyplomy", "Surveys & theses", "Анкети й дипломи")
+                "surveys" to tr("Ankiety", "Surveys", "Анкети"),
+                "theses" to tr("Dyplomy", "Theses", "Дипломи")
             ).forEach { (id, label) ->
                 FilterChip(selected = subTab == id, onClick = { subTab = id }, label = { Text(label) })
             }
@@ -297,11 +318,12 @@ internal fun LecturerWorkspaceSection(
                                             runAsync {
                                                 val creds = repository.read()
                                                 check(SharedRepository.sameAccount(state, creds))
-                                                selectedGroupDetail = if (creds.optString("token") == "demo") {
+                                                val loaded = if (creds.optString("token") == "demo") {
                                                     DemoStudentServices.demoGroupDetail(unitId, groupNr)
                                                 } else {
                                                     ToolServiceData.fetchGroupDetail(UsosClient(creds), creds, unitId, groupNr)
                                                 }
+                                                uiScope.launch(Dispatchers.Main.immediate) { selectedGroupDetail = loaded }
                                             }
                                         }
                                     } else null
@@ -401,11 +423,12 @@ internal fun LecturerWorkspaceSection(
                                             runAsync {
                                                 val creds = repository.read()
                                                 check(SharedRepository.sameAccount(state, creds))
-                                                selectedNodeDetail = if (creds.optString("token") == "demo") {
+                                                val loaded = if (creds.optString("token") == "demo") {
                                                     DemoStudentServices.demoNodeDetail(nodeId)
                                                 } else {
                                                     ToolServiceData.fetchNodeDetail(UsosClient(creds), creds, nodeId)
                                                 }
+                                                uiScope.launch(Dispatchers.Main.immediate) { selectedNodeDetail = loaded }
                                             }
                                         }
                                     )
@@ -487,7 +510,7 @@ internal fun LecturerWorkspaceSection(
                     modifier = Modifier
                 )
                 val entry = services?.optJSONObject("lecturerAttendance")
-                ServiceStatusBanner(entry, language)
+                ServiceStatusBanner(entry, language, requiredScope = "staff_perspective", grantedScopes = state.optString("scopes"))
                 val lists = entry?.optJSONObject("data")?.optJSONArray("lists")
                 if (lists == null || lists.length() == 0) {
                     QuietLine(tr("Brak pobranych list obecności.", "No attendance lists loaded.", "Немає завантажених списків присутності."))
@@ -512,11 +535,12 @@ internal fun LecturerWorkspaceSection(
                                         runAsync {
                                             val creds = repository.read()
                                             check(SharedRepository.sameAccount(state, creds))
-                                            selectedAttendanceDetail = if (creds.optString("token") == "demo") {
+                                            val loaded = if (creds.optString("token") == "demo") {
                                                 DemoStudentServices.demoAttendanceDetail(listId)
                                             } else {
                                                 ToolServiceData.fetchAttendanceDetail(UsosClient(creds), creds, listId)
                                             }
+                                            uiScope.launch(Dispatchers.Main.immediate) { selectedAttendanceDetail = loaded }
                                         }
                                     }
                                 } else null
@@ -562,19 +586,40 @@ internal fun LecturerWorkspaceSection(
                 )
             }
 
-            "reports" -> {
+            "surveys", "theses", "reports" -> {
+                val showSurveys = subTab == "reports" || subTab == "surveys"
+                val showTheses = subTab == "reports" || subTab == "theses"
+                val refSec = when (subTab) {
+                    "surveys" -> "lecturerSurveys"
+                    "theses" -> "lecturerTheses"
+                    else -> "lecturerReports"
+                }
+                val reqScope = when (subTab) {
+                    "surveys" -> "surveys_reports"
+                    "theses" -> "staff_perspective"
+                    else -> null
+                }
+                val headingText = when (subTab) {
+                    "surveys" -> tr("Ankiety dydaktyczne", "Teaching surveys", "Анкети викладання")
+                    "theses" -> tr("Protokoły prac dyplomowych do podpisu", "Signable thesis reports", "Протоколи дипломних робіт до підпису")
+                    else -> tr("Ankiety dydaktyczne i protokoły prac dyplomowych", "Teaching surveys & thesis reports", "Анкети викладання та протоколи дипломних робіт")
+                }
                 SectionHead(
-                    title = tr("Ankiety dydaktyczne i protokoły prac dyplomowych", "Teaching surveys & thesis reports", "Анкети викладання та протоколи дипломних робіт"),
-                    onClick = refreshOrNull("lecturerReports"),
+                    title = headingText,
+                    onClick = refreshOrNull(refSec),
                     modifier = Modifier
                 )
-                val entry = services?.optJSONObject("lecturerReports")
-                ServiceStatusBanner(entry, language)
+                val entry = services?.optJSONObject(refSec) ?: services?.optJSONObject("lecturerReports")
+                ServiceStatusBanner(entry, language, requiredScope = reqScope, grantedScopes = state.optString("scopes"))
                 val data = entry?.optJSONObject("data")
-                val surveys = data?.optJSONArray("surveys") ?: JSONArray()
-                val theses = data?.optJSONArray("signableTheses") ?: JSONArray()
+                val surveys = if (showSurveys) data?.optJSONArray("surveys") ?: JSONArray() else JSONArray()
+                val theses = if (showTheses) data?.optJSONArray("signableTheses") ?: JSONArray() else JSONArray()
                 if (surveys.length() == 0 && theses.length() == 0) {
-                    QuietLine(tr("Brak pobranych ankiet dydaktycznych (surveys_reports) lub protokołów dyplomowych.", "No teaching surveys (surveys_reports) or thesis reports loaded.", "Немає завантажених анкет викладання (surveys_reports) або дипломних протоколів."))
+                    QuietLine(when (subTab) {
+                        "surveys" -> tr("Brak pobranych ankiet dydaktycznych (wymagana zgoda surveys_reports).", "No teaching surveys loaded (requires surveys_reports scope).", "Немає завантажених анкет викладання (потрібен дозвіл surveys_reports).")
+                        "theses" -> tr("Brak protokołów dyplomowych (wymagana zgoda staff_perspective).", "No thesis reports loaded (requires staff_perspective scope).", "Немає дипломних протоколів (потрібен дозвіл staff_perspective).")
+                        else -> tr("Brak pobranych ankiet dydaktycznych (surveys_reports) lub protokołów dyplomowych.", "No teaching surveys (surveys_reports) or thesis reports loaded.", "Немає завантажених анкет викладання (surveys_reports) або дипломних протоколів.")
+                    })
                 } else {
                     if (surveys.length() > 0) {
                         SectionHead(tr("Ankiety o prowadzącym", "Surveys about lecturer", "Анкети про викладача"))

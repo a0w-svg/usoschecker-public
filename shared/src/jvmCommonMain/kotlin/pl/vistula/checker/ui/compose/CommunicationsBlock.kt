@@ -27,7 +27,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +57,7 @@ import pl.vistula.checker.core.SyncProgress
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CommunicationsBlock(env: ExtrasEnv) {
+internal fun CommunicationsBlock(env: ExtrasEnv, mode: String = "all") {
     val state = env.state
     val repository = env.repository
     val language = env.language
@@ -62,6 +65,10 @@ internal fun CommunicationsBlock(env: ExtrasEnv) {
     val services = env.services
     val runAsync = env.runAsync
     val onReloadState = env.onReloadState
+    val uiScope = rememberCoroutineScope()
+    val showStatements = mode == "all" || mode == "statements"
+    val showSurveys = mode == "all" || mode == "surveys"
+    val showMail = mode == "all" || mode == "usosmail"
     var surveyDetail by remember(state.optString("accountSession")) { mutableStateOf<JSONObject?>(null) }
     var mailDetail by remember(state.optString("accountSession")) { mutableStateOf<JSONObject?>(null) }
     fun loadSurvey(id: String) {
@@ -71,7 +78,7 @@ internal fun CommunicationsBlock(env: ExtrasEnv) {
             check(SharedRepository.sameAccount(state, creds))
             val detail = ToolServiceData.fetchSurveyDetail(UsosClient(creds), id)
             check(SharedRepository.sameAccount(creds, repository.read()))
-            surveyDetail = detail
+            uiScope.launch(Dispatchers.Main.immediate) { surveyDetail = detail }
         }
     }
     fun loadMail(id: String) {
@@ -81,25 +88,48 @@ internal fun CommunicationsBlock(env: ExtrasEnv) {
             check(SharedRepository.sameAccount(state, creds))
             val detail = ToolServiceData.fetchMailMessage(UsosClient(creds), id)
             check(SharedRepository.sameAccount(creds, repository.read()))
-            mailDetail = detail
+            uiScope.launch(Dispatchers.Main.immediate) { mailDetail = detail }
         }
     }
+    val heading = when (mode) {
+        "usosmail" -> tr("Wiadomości USOSmail", "USOSmail messages", "Повідомлення USOSmail")
+        "surveys" -> tr("Ankiety studenckie", "Student surveys", "Студентські анкети")
+        "statements" -> tr("Oświadczenia i alerty USOS", "Statements & USOS alerts", "Заяви та сповіщення USOS")
+        else -> tr("Oświadczenia, powiadomienia i USOSmail", "Statements, notifications & USOSmail", "Заяви, сповіщення та USOSmail")
+    }
+    val refreshSection = when (mode) {
+        "usosmail" -> "usosmail"
+        "surveys" -> "surveys"
+        "statements" -> "statements"
+        else -> "communications"
+    }
+    val requiredScope = when (mode) {
+        "usosmail" -> "mailclient"
+        "surveys" -> "surveys_filling"
+        else -> null
+    }
     SectionHead(
-        title = tr("Oświadczenia, powiadomienia i USOSmail", "Statements, notifications & USOSmail", "Заяви, сповіщення та USOSmail"),
-        onClick = env.refreshOrNull { StudentServiceLoader.refresh(repository, "communications") },
+        title = heading,
+        onClick = env.refreshOrNull { StudentServiceLoader.refresh(repository, refreshSection) },
         modifier = Modifier
     )
-    val commEntry = services?.optJSONObject("communications")
-    ServiceStatusBanner(commEntry, language)
+    val commEntry = services?.optJSONObject(refreshSection) ?: services?.optJSONObject("communications")
+    ServiceStatusBanner(commEntry, language, requiredScope = requiredScope, grantedScopes = state.optString("scopes"))
     surveyDetail?.let { SurveyDetailCard(it, language, env.onOpenUrl) { surveyDetail = null } }
     mailDetail?.let { MailDetailCard(it, language, env.onOpenUrl) { mailDetail = null } }
     val commData = commEntry?.optJSONObject("data")
-    val statements = commData?.optJSONArray("statements") ?: JSONArray()
-    val notifications = commData?.optJSONArray("notifications") ?: JSONArray()
-    val messages = commData?.optJSONArray("messages") ?: JSONArray()
-    val surveys = commData?.optJSONArray("surveys") ?: JSONArray()
+    val statements = if (showStatements) commData?.optJSONArray("statements") ?: JSONArray() else JSONArray()
+    val notifications = if (showStatements) commData?.optJSONArray("notifications") ?: JSONArray() else JSONArray()
+    val messages = if (showMail) commData?.optJSONArray("messages") ?: JSONArray() else JSONArray()
+    val surveys = if (showSurveys) commData?.optJSONArray("surveys") ?: JSONArray() else JSONArray()
     if (statements.length() == 0 && notifications.length() == 0 && messages.length() == 0 && surveys.length() == 0) {
-        QuietLine(tr("Brak pobranych oświadczeń, powiadomień (events) lub wiadomości (mailclient).", "No statements, notifications (events), or messages (mailclient) loaded.", "Немає завантажених заяв, сповіщень (events) або повідомлень (mailclient)."))
+        val emptyMsg = when (mode) {
+            "usosmail" -> tr("Brak pobranych wiadomości (wymagana zgoda mailclient).", "No messages loaded (requires mailclient scope).", "Немає завантажених повідомлень (потрібен дозвіл mailclient).")
+            "surveys" -> tr("Brak ankiet do wypełnienia (wymagana zgoda surveys_filling).", "No surveys loaded (requires surveys_filling scope).", "Немає анкет (потрібен дозвіл surveys_filling).")
+            "statements" -> tr("Brak oświadczeń lub powiadomień (events).", "No statements or notifications (events) loaded.", "Немає заяв або сповіщень (events).")
+            else -> tr("Brak pobranych oświadczeń, powiadomień (events) lub wiadomości (mailclient).", "No statements, notifications (events), or messages (mailclient) loaded.", "Немає завантажених заяв, сповіщень (events) або повідомлень (mailclient).")
+        }
+        QuietLine(emptyMsg)
     } else {
         Tray {
             var anyRow = false

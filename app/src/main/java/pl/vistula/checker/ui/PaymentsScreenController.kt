@@ -128,7 +128,7 @@ class PaymentsScreenController private constructor() {
             box.findViewById<TextView>(R.id.payments_scope_note).setText(R.string.payments_missing_scope_action_note)
             box.findViewById<MaterialButton>(R.id.payments_scope_button).apply {
                 setText(R.string.payments_missing_scope_btn)
-                setOnClickListener { activity.navigate(Tabs.ACCOUNT) }
+                setOnClickListener { activity.openAccountSection("settings.access") }
             }
             content.addView(box)
         }

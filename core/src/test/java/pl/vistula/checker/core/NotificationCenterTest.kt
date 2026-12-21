@@ -41,6 +41,54 @@ class NotificationCenterTest {
     }
 
     @Test
+    fun readsRealServiceCacheShapesForPaymentsCardsNewsAndExams() {
+        val today = LocalDate.of(2026, 12, 20)
+        val payInfo = JSONObject()
+            .put("settlementModelVersion", 1)
+            .put("accounts", JSONArray())
+            .put("installments", JSONArray().put(
+                JSONObject()
+                    .put("name", "Tuition #1")
+                    .put("amount", 1500.0)
+                    .put("currency", "PLN")
+                    .put("deadline", "2026-12-22")
+                    .put("status", "due")
+            ))
+        val services = JSONObject()
+            .put("payments", JSONObject()
+                .put("fetchedAt", 2000L)
+                .put("data", JSONObject().put("en", payInfo).put("pl", payInfo)))
+            .put("physicalCards", JSONObject()
+                .put("data", JSONArray().put(
+                    JSONObject().put("id", "c1").put("expiration_date", "2026-12-25")
+                )))
+            .put("mcard", JSONObject()
+                .put("data", JSONObject().put("latest_order",
+                    JSONObject().put("id", "m1").put("expiration_date", "2027-01-05")
+                )))
+            .put("exams", JSONObject()
+                .put("data", JSONObject().put("exams", JSONArray().put(
+                    JSONObject().put("course_name", JSONObject().put("en", "Algorithms")).put("registration_end", "2026-12-22")
+                ))))
+            .put("news", JSONObject()
+                .put("data", JSONObject()
+                    .put("en", JSONArray().put(
+                        JSONObject().put("title", "Winter Break").put("date", "2026-12-18").put("source", "Vistula")
+                    ))))
+        val state = JSONObject().put("successAt", 1000L).put("studentServices", services)
+        val feed = NotificationCenter.build(state, null, "en", demo = false, today = today)
+        assertEquals(4, feed.alerts.size)
+        assertTrue(feed.alerts.any { it.kind == "payment" && it.title == "Tuition #1" && it.destination == "payments" })
+        assertTrue(feed.alerts.any { it.kind == "card" && it.title == "Student ID" && it.destination == "cards" })
+        assertTrue(feed.alerts.any { it.kind == "card" && it.title == "Mobile student ID" && it.destination == "cards" })
+        val examAlert = feed.alerts.first { it.kind == "exam" }
+        assertEquals("Algorithms", examAlert.title)
+        assertEquals("exams", examAlert.destination)
+        assertEquals(1, feed.latestNews.size)
+        assertEquals("Winter Break", feed.latestNews.first().title)
+    }
+
+    @Test
     fun reportsAllCaughtUpWhenEmpty() {
         val feed = NotificationCenter.build(JSONObject(), null, "pl", demo = false, today = LocalDate.of(2026, 12, 20))
         assertTrue(feed.isAllCaughtUp)

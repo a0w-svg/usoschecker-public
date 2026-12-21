@@ -846,7 +846,7 @@ fun ScheduleScreen(
     }
     var searchQuery by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("") }
-    var selectedLesson by remember { mutableStateOf<LessonTime?>(null) }
+    var selectedLesson by remember(selectedDate, snapshot) { mutableStateOf<LessonTime?>(null) }
     var showOptions by remember { mutableStateOf(false) }
     LaunchedEffect(externalSearchTrigger) {
         if (externalSearchTrigger > 0) showOptions = true
@@ -879,8 +879,8 @@ fun ScheduleScreen(
     val daySummary = remember(dayLessons, selectedDate) {
         DaySummary.of(dayLessons, selectedDate)
     }
-    val breaks = remember(allLessons, selectedDate) {
-        ScheduleBreaks.inDay(allLessons, selectedDate)
+    val breaks = remember(filteredLessons, selectedDate) {
+        ScheduleBreaks.inDay(filteredLessons, selectedDate)
     }
 
     val language = strings.languageCode
@@ -1085,7 +1085,14 @@ fun DayTimelineCompose(
     val breakColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
     val nowColor = MaterialTheme.colorScheme.error
     val isToday = day == LocalDate.now(LessonTime.ZONE)
-    val nowTime = LocalTime.now(LessonTime.ZONE)
+    var nowTime by remember(day) { mutableStateOf(LocalTime.now(LessonTime.ZONE)) }
+    LaunchedEffect(isToday) {
+        if (!isToday) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            nowTime = LocalTime.now(LessonTime.ZONE)
+        }
+    }
     val nowMinutes = nowTime.hour * 60 + nowTime.minute
 
     Card(
@@ -1714,54 +1721,69 @@ fun MoreScreen(
     val tr = Translator(language)
     var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
     val mode = pl.vistula.checker.core.AccountRole.mode(state)
+    val connectedLive = state.optString("token").isNotEmpty() && state.optString("token") != "demo"
+    val grantedScopes = state.optString("scopes")
+    data class MoreEntry(val id: String, val title: String, val sub: String, val scope: String? = null)
     val groups = buildList {
         add(tr("Aktualizacje", "Updates", "Оновлення") to listOf(
-            Triple("history", tr("Historia zmian", "Change history", "Історія змін"), tr("Zmiany ocen i planu", "Grade and schedule changes", "Зміни оцінок і розкладу"))
+            MoreEntry("history", tr("Historia zmian", "Change history", "Історія змін"), tr("Zmiany ocen i planu", "Grade and schedule changes", "Зміни оцінок і розкладу"))
         ))
         if (mode != pl.vistula.checker.core.AccountRole.Mode.LECTURER) {
             add(tr("Student", "Student", "Студент") to listOf(
-                Triple("cards", tr("Legitymacja", "Student ID", "Студентський квиток"), tr("Status i ważność legitymacji", "Card status and validity", "Статус і термін дії квитка")),
-                Triple("documents", tr("Dokumenty", "Documents", "Документи"), tr("Dokumenty i decyzje", "Documents and decisions", "Документи та рішення")),
-                Triple("payments", tr("Płatności", "Payments", "Платежі"), tr("Opłaty i terminy", "Fees and due dates", "Платежі й терміни")),
-                Triple("registrations", tr("Rejestracje", "Registrations", "Реєстрації"), tr("Tury zapisów i koszyki", "Course registration rounds", "Тури реєстрації на предмети")),
-                Triple("exams", tr("Egzaminy i kalendarz", "Exams & calendar", "Іспити та календар"), tr("Terminy sesji i egzaminy", "Exam sessions and exam dates", "Терміни сесії та іспити")),
-                Triple("theses", tr("Prace dyplomowe", "Theses", "Дипломні роботи"), tr("Status i promotorzy prac", "Thesis status and supervisors", "Статус та керівники робіт")),
-                Triple("tasks", strings.sectionTasks, tr("Własne zadania i terminy", "Your own tasks and deadlines", "Власні завдання й терміни")),
-                Triple("attendance", strings.sectionAttendance, tr("Nieobecności według przedmiotów", "Absences by course", "Пропуски за предметами")),
-                Triple("services", strings.sectionServices, tr("Pozostałe usługi i linki uczelniane", "Other services and university links", "Інші послуги та посилання університету"))
+                MoreEntry("cards", tr("Legitymacja", "Student ID", "Студентський квиток"), tr("Status i ważność legitymacji", "Card status and validity", "Статус і термін дії квитка"), "cards"),
+                MoreEntry("documents", tr("Dokumenty", "Documents", "Документи"), tr("Dokumenty i decyzje", "Documents and decisions", "Документи та рішення"), "adm_documents"),
+                MoreEntry("payments", tr("Płatności", "Payments", "Платежі"), tr("Opłaty i terminy", "Fees and due dates", "Платежі й терміни"), "payments"),
+                MoreEntry("registrations", tr("Rejestracje", "Registrations", "Реєстрації"), tr("Tury zapisów, koszyk i żetony", "Registration rounds, cart & tokens", "Тури реєстрації, кошик і жетони"), "studies"),
+                MoreEntry("exams", tr("Egzaminy", "Exams", "Іспити"), tr("Terminy zapisów i grupy egzaminacyjne", "Exam registration windows & groups", "Вікна реєстрації та екзаменаційні групи"), "studies"),
+                MoreEntry("programmes", tr("Kierunki i ECTS", "Programmes & ECTS", "Програми та ECTS"), tr("Etapy studiów, ECTS i grupy dziekańskie", "Study stages, ECTS & dean groups", "Етапи, ECTS та академічні групи"), "studies"),
+                MoreEntry("theses", tr("Prace dyplomowe", "Theses", "Дипломні роботи"), tr("Status i promotorzy prac", "Thesis status and supervisors", "Статус та керівники робіт")),
+                MoreEntry("attendance", strings.sectionAttendance, tr("Nieobecności według przedmiotów", "Absences by course", "Пропуски за предметами")),
+                MoreEntry("tasks", strings.sectionTasks, tr("Własne zadania i terminy", "Your own tasks and deadlines", "Власні завдання й терміни"))
             ))
         }
+        add(tr("Wiadomości i formularze", "Messages & forms", "Повідомлення та форми") to buildList {
+            add(MoreEntry("usosmail", "USOSmail", tr("Wiadomości i załączniki poczty USOS", "USOS messages and attachments", "Повідомлення та вкладення пошти USOS"), "mailclient"))
+            if (mode != pl.vistula.checker.core.AccountRole.Mode.LECTURER) {
+                add(MoreEntry("surveys", tr("Ankiety studenckie", "Student surveys", "Студентські анкети"), tr("Ankiety oceny zajęć do wypełnienia", "Course evaluation surveys to fill out", "Анкети оцінювання занять для заповнення"), "surveys_filling"))
+            }
+            add(MoreEntry("statements", tr("Oświadczenia i alerty USOS", "Statements & USOS alerts", "Заяви та сповіщення USOS"), tr("Komunikaty uczelni i powiadomienia zdarzeń", "University statements and event notifications", "Оголошення університету та сповіщення подій")))
+            if (mode != pl.vistula.checker.core.AccountRole.Mode.LECTURER) {
+                add(MoreEntry("placementTests", tr("Testy poziomujące", "Placement tests", "Тести рівня"), tr("Wyniki testów językowych", "Placement test results", "Результати мовних тестів"), "placement_tests"))
+                add(MoreEntry("slips", tr("Obiegówki", "Clearance slips", "Обхідні листи"), tr("Pytania obiegówek do odpowiedzi", "Clearance slip questions", "Питання обхідних листів"), "slips"))
+            }
+        })
         if (mode != pl.vistula.checker.core.AccountRole.Mode.STUDENT) {
             add(tr("Wykładowca", "Lecturer", "Викладач") to buildList {
-                add(Triple("teaching", tr("Panel wykładowcy", "Lecturer panel", "Панель викладача"), tr("Prowadzone przedmioty i dyżury", "Conducted courses and office hours", "Предмети викладання та консультації")))
-                add(Triple("lecturerGroups", tr("Grupy i uczestnicy", "Class groups & rosters", "Групи та учасники"), tr("Prowadzone grupy i koordynowane przedmioty", "Taught groups and coordinated courses", "Групи викладання та координовані предмети")))
-                add(Triple("lecturerTests", tr("Sprawdziany i oceny", "Course tests & grading", "Перевірки та оцінювання"), tr("Drzewo sprawdzianów i wpisywanie ocen (Eksperymentalne)", "Test trees and experimental grading", "Дерево перевірок і виставлення оцінок (Експериментально)")))
-                add(Triple("lecturerMeetings", tr("Konsultacje i spotkania", "Consultations & meetings", "Консультації та зустрічі"), tr("Harmonogram dyżurów i spotkań", "Office hours and meetings", "Розклад консультацій і зустрічей")))
-                add(Triple("lecturerAttendance", tr("Listy obecności USOS", "USOS attendance lists", "Списки присутності USOS"), tr("Listy obecności i wpisywanie obecności (Eksperymentalne)", "Attendance lists and experimental updates", "Списки присутності та експериментальний запис")))
-                add(Triple("lecturerReports", tr("Ankiety i prace dyplomowe", "Surveys & thesis reports", "Анкети та дипломні роботи"), tr("Ankiety dydaktyczne i protokoły prac", "Course surveys and thesis reports", "Анкети викладання та протоколи робіт")))
+                add(MoreEntry("teaching", tr("Prowadzone przedmioty", "Conducted courses", "Предмети, що викладаються"), tr("Lista zajęć dydaktycznych i plan", "Taught courses list and timetable", "Список занять і розклад")))
+                add(MoreEntry("lecturerGroups", tr("Grupy i uczestnicy", "Class groups & rosters", "Групи та учасники"), tr("Prowadzone grupy i koordynacja", "Taught groups and coordination", "Групи викладання та координація")))
+                add(MoreEntry("lecturerTests", tr("Sprawdziany i oceny", "Course tests & grading", "Перевірки та оцінювання"), tr("Drzewo sprawdzianów i wpisywanie ocen", "Test trees and experimental grading", "Дерево перевірок і виставлення оцінок"), "crstests"))
+                add(MoreEntry("lecturerMeetings", tr("Konsultacje i spotkania", "Consultations & meetings", "Консультації та зустрічі"), tr("Harmonogram dyżurów i spotkań", "Office hours and meetings", "Розклад консультацій і зустрічей")))
+                add(MoreEntry("lecturerAttendance", tr("Listy obecności USOS", "USOS attendance lists", "Списки присутності USOS"), tr("Listy obecności i zapis obecności", "Attendance lists and entry", "Списки присутності та запис"), "staff_perspective"))
+                add(MoreEntry("lecturerSurveys", tr("Ankiety dydaktyczne", "Teaching surveys", "Анкети викладання"), tr("Wyniki ankiet o prowadzącym", "Surveys about your courses", "Результати анкет про заняття"), "surveys_reports"))
+                add(MoreEntry("lecturerTheses", tr("Protokoły prac dyplomowych", "Thesis reports", "Протоколи дипломних робіт"), tr("Protokoły dyplomowe do podpisu", "Signable thesis reports", "Протоколи дипломних робіт для підпису"), "staff_perspective"))
                 if (mode == pl.vistula.checker.core.AccountRole.Mode.LECTURER) {
-                    add(Triple("tasks", strings.sectionTasks, tr("Własne zadania i terminy", "Your own tasks and deadlines", "Власні завдання й терміни")))
+                    add(MoreEntry("tasks", strings.sectionTasks, tr("Własne zadania i terminy", "Your own tasks and deadlines", "Власні завдання й терміни")))
                 }
             })
         }
     } + listOf(
         tr("Uczelnia", "University", "Університет") to listOf(
-            Triple("news", tr("Aktualności", "News", "Новини"), tr("Ogłoszenia uczelni", "University announcements", "Оголошення університету")),
-            Triple("campus", tr("Kampus i kontakty", "Campus & contacts", "Кампус і контакти"), tr("Adresy i dane kontaktowe", "Addresses and contact details", "Адреси та контакти")),
-            Triple("academicCalendar", tr("Kalendarz akademicki", "Academic calendar", "Академічний календар"), tr("Wydarzenia i terminy roku akademickiego", "Academic year events and dates", "Події та дати навчального року")),
-            Triple("staffDirectory", tr("Katalog pracowników", "Staff directory", "Каталог працівників"), tr("Wyszukiwarka prowadzących i konsultacji", "Search lecturers and office hours", "Пошук викладачів і консультацій")),
-            Triple("campusGuide", tr("Informator, akademiki i sale", "Campus guide, dorms & rooms", "Довідник, гуртожитки та аудиторії"), tr("Przewodnik, akademiki, wyszukiwarka przedmiotów i sal", "Guide, dormitories, course catalog & room schedules", "Довідник, гуртожитки, пошук предметів та аудиторій")),
-            Triple("mobility", tr("Wymiany i Erasmus+", "Mobility & Erasmus+", "Обміни та Erasmus+"), tr("Wyjazdy studenckie i koordynacja umów", "Student exchanges and mobility coordination", "Студентські обміни та координація угод")),
-            Triple("placementAndSlips", tr("Testy poziomujące i obiegówki", "Placement tests & slips", "Тести рівня та обхідні листи"), tr("Wyniki testów językowych i pytania obiegówek", "Placement test results and clearance slips", "Результати мовних тестів та обхідні листи")),
-            Triple("communications", tr("Oświadczenia i USOSmail", "Statements & USOSmail", "Заяви та USOSmail"), tr("Oświadczenia, powiadomienia i wiadomości USOSmail", "Statements, notifications & USOSmail messages", "Заяви, сповіщення та повідомлення USOSmail"))
+            MoreEntry("news", tr("Aktualności", "News", "Новини"), tr("Ogłoszenia uczelni", "University announcements", "Оголошення університету")),
+            MoreEntry("academicCalendar", tr("Kalendarz akademicki", "Academic calendar", "Академічний календар"), tr("Wydarzenia i wyszukiwarka dat", "Events and date-range search", "Події та пошук за датами")),
+            MoreEntry("campus", tr("Kampus i kontakty", "Campus & contacts", "Кампус і контакти"), tr("Adresy, kontakty i linki uczelniane", "Addresses, contacts and quick links", "Адреси, контакти та посилання")),
+            MoreEntry("staffDirectory", tr("Katalog pracowników", "Staff directory", "Каталог працівників"), tr("Wyszukiwarka prowadzących i konsultacji", "Search lecturers and office hours", "Пошук викладачів і консультацій")),
+            MoreEntry("campusDirectory", tr("Katalog przedmiotów i sale", "Courses, buildings & rooms", "Предмети, будівлі та аудиторії"), tr("Budynki, plany sal i wyszukiwarka kursów", "Buildings, room schedules & course search", "Будівлі, розклади аудиторій та пошук курсів")),
+            MoreEntry("guideAndDorms", tr("Informator i akademiki", "Guide & dormitories", "Довідник і гуртожитки"), tr("Przewodnik uczelni, akademiki i tury", "Guide, dormitories and allocations", "Довідник, гуртожитки та тури")),
+            MoreEntry("mobility", tr("Wymiany i Erasmus+", "Mobility & Erasmus+", "Обміни та Erasmus+"), tr("Wyjazdy studenckie i koordynacja umów", "Student exchanges and coordination", "Студентські обміни та координація"))
         ),
         tr("Aplikacja i narzędzia", "App & tools", "Застосунок і інструменти") to buildList {
-            add(Triple("account", strings.sectionAccount, tr("Połączenie, wygląd i synchronizacja", "Connection, appearance and sync", "Підключення, вигляд і синхронізація")))
-            if (mode != pl.vistula.checker.core.AccountRole.Mode.LECTURER) add(Triple("gpa", strings.sectionGpa, tr("Oblicz docelową średnią", "Calculate a target average", "Обчисліть цільовий середній бал")))
-            add(Triple("catalog", tr("Katalog API USOS", "USOS API catalog", "Каталог API USOS"), tr("Katalog, uprawnienia i testowanie metod", "Catalog, scopes and method explorer", "Каталог, дозволи та тестування методів")))
+            add(MoreEntry("account", strings.sectionAccount, tr("Połączenie, uprawnienia, wygląd i kopia danych", "Connection, permissions, appearance & backup", "Підключення, дозволи, вигляд і копія")))
+            if (mode != pl.vistula.checker.core.AccountRole.Mode.LECTURER) add(MoreEntry("gpa", strings.sectionGpa, tr("Oblicz docelową średnią", "Calculate a target average", "Обчисліть цільовий середній бал")))
+            add(MoreEntry("catalog", tr("Katalog API USOS", "USOS API catalog", "Каталог API USOS"), tr("Katalog, uprawnienia i testowanie metod", "Catalog, scopes and method explorer", "Каталог, дозволи та тестування методів")))
         }
     )
-    val title = groups.flatMap { it.second }.firstOrNull { it.first == activeSection }?.second ?: ""
+    val effectiveSection = if (activeSection == "account.notifications") "account" else activeSection
+    val title = groups.flatMap { it.second }.firstOrNull { it.id == effectiveSection }?.title ?: ""
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -1773,15 +1795,21 @@ fun MoreScreen(
                 Column(Modifier.padding(top = if (index == 0) 0.dp else 16.dp)) {
                     SectionHead(group)
                     Tray {
-                        items.forEachIndexed { i, (id, itemTitle, sub) ->
+                        items.forEachIndexed { i, entry ->
                             if (i > 0) TrayDivider()
+                            val missingScope = entry.scope?.takeIf {
+                                connectedLive && !pl.vistula.checker.core.StudentServices.hasScope(grantedScopes, it)
+                            }
+                            val subText = if (missingScope != null) {
+                                "${entry.sub} · ${tr("Wymaga zgody: $missingScope", "Requires: $missingScope", "Потрібен дозвіл: $missingScope")}"
+                            } else entry.sub
                             ItemRow(
-                                itemTitle,
-                                sub,
+                                entry.title,
+                                subText,
                                 onClick = {
-                                    when (id) {
+                                    when (entry.id) {
                                         "history" -> onNavigateTab(VistulaTab.HISTORY)
-                                        else -> activeSection = id
+                                        else -> activeSection = entry.id
                                     }
                                 },
                                 end = { Text("›", fontSize = 18.sp, color = t.quiet) }
@@ -1797,12 +1825,12 @@ fun MoreScreen(
             }
         }
 
-        when (activeSection) {
+        when (effectiveSection) {
             "" -> Unit
             "campus" -> CampusSection(state, repository, language, onOpenUrl, onReloadState, onStatusMessage, runAsync, showTitle = false)
-            "teaching", "lecturerGroups", "lecturerTests", "lecturerMeetings", "lecturerAttendance", "lecturerReports" -> LecturerWorkspaceSection(state, repository, preferences, language, activeSection, onOpenUrl, onReloadState, onStatusMessage, runAsync)
+            "teaching", "lecturerGroups", "lecturerTests", "lecturerMeetings", "lecturerAttendance", "lecturerSurveys", "lecturerTheses", "lecturerReports" -> LecturerWorkspaceSection(state, repository, preferences, language, effectiveSection, onOpenUrl, onReloadState, onStatusMessage, runAsync)
             "staffDirectory" -> StaffDirectorySection(state, repository, language, onReloadState, onStatusMessage, runAsync)
-            "registrations", "exams", "theses", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications" -> AcademicExtrasSection(state, repository, language, activeSection, onReloadState, onStatusMessage, runAsync, onOpenUrl)
+            "registrations", "exams", "programmes", "theses", "academicCalendar", "mobility", "placementTests", "slips", "placementAndSlips", "campusDirectory", "guideAndDorms", "campusGuide", "usosmail", "surveys", "statements", "communications" -> AcademicExtrasSection(state, repository, language, effectiveSection, onReloadState, onStatusMessage, runAsync, onOpenUrl)
             "account" -> AccountSection(
                 state = state,
                 repository = repository,
@@ -1864,7 +1892,7 @@ fun MoreScreen(
                 onReloadState = onReloadState,
                 onStatusMessage = onStatusMessage,
                 runAsync = runAsync,
-                section = activeSection,
+                section = effectiveSection,
                 showTitle = false
             )
         }

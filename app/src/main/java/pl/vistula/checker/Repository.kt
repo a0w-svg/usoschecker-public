@@ -73,6 +73,16 @@ class Repository(c: Context, clients: SharedRepository.ClientFactory) : StateRep
     }
 
     @Throws(Exception::class)
+    fun reauthorize(key: String, secret: String, scopes: String?, callback: String = "oob") {
+        delegate.reauthorize(key, secret, scopes, callback)
+    }
+
+    @Throws(Exception::class)
+    fun reauthorizeWithExternalHost(proxyUrl: String, proxyToken: String, scopes: String?, callback: String = "oob") {
+        delegate.reauthorizeWithExternalHost(proxyUrl, proxyToken, scopes, callback)
+    }
+
+    @Throws(Exception::class)
     fun finish(pin: String?) {
         delegate.finish(pin)
     }

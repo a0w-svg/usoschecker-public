@@ -48,7 +48,7 @@ internal fun NotificationsCenterDialog(
                     fontWeight = FontWeight.SemiBold,
                     color = t.text
                 )
-                TextButton(onClick = { onDismiss(); onNavigateTool("account") }) {
+                TextButton(onClick = { onDismiss(); onNavigateTool("account.notifications") }) {
                     Text(tr("Ustawienia", "Settings", "Налаштування"))
                 }
             }

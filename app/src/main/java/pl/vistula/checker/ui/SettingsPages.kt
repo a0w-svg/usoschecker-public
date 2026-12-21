@@ -36,8 +36,8 @@ class SettingsPages(private val activity: MainActivity, private val content: Lin
         if (selected == null) {
             // A saved destination can disappear after login, logout or leaving demo mode.
             if (requested != null) activity.rememberAccountPage("overview")
-            val accountOrder = listOf("settings.profile", "settings.campus", "settings.account", "settings.access")
-            val appOrder = listOf("settings.appearance", "settings.notifications", "settings.sync", "settings.widgets", "settings.about")
+            val accountOrder = listOf("settings.profile", "settings.campus", "settings.account", "settings.access", "settings.lecturer")
+            val appOrder = listOf("settings.appearance", "settings.notifications", "settings.sync", "settings.backup", "settings.widgets", "settings.about")
             val (account, app) = pages.filterNot { it.key == "settings.connection" }
                 .partition { it.key in accountOrder }
             pages.firstOrNull { it.key == "settings.connection" }?.let { page ->

@@ -168,7 +168,7 @@ class StudentCardsController private constructor() {
             if (!activity.connected() || !StudentServices.hasScope(state.optString("scopes"), scope)) {
                 val box = UiHelper.section(activity, content)
                 UiHelper.add(activity, box, activity.getString(R.string.services_scope_required, scope), 14, Tone.INK, false)
-                box.addView(UiHelper.button(activity, activity.getString(R.string.nav_account), { activity.navigate(Tabs.ACCOUNT) }, false))
+                box.addView(UiHelper.button(activity, activity.getString(R.string.api_status_manage_scopes), { activity.openAccountSection("settings.access") }, false))
             }
         }
 

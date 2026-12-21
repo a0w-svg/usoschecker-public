@@ -27,7 +27,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +57,7 @@ import pl.vistula.checker.core.SyncProgress
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CampusGuideBlock(env: ExtrasEnv) {
+internal fun CampusGuideBlock(env: ExtrasEnv, mode: String = "all") {
     val state = env.state
     val repository = env.repository
     val language = env.language
@@ -63,6 +66,19 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
     val live = env.live
     val runAsync = env.runAsync
     val onReloadState = env.onReloadState
+    val uiScope = rememberCoroutineScope()
+    val showDirectory = mode == "all" || mode == "campusDirectory"
+    val showGuideAndDorms = mode == "all" || mode == "guideAndDorms"
+    val refreshSection = when (mode) {
+        "campusDirectory" -> "campusDirectory"
+        "guideAndDorms" -> "guideAndDorms"
+        else -> "campusGuide"
+    }
+    val heading = when (mode) {
+        "campusDirectory" -> tr("Budynki, sale i katalog przedmiotów", "Buildings, rooms & course catalog", "Будівлі, аудиторії та каталог предметів")
+        "guideAndDorms" -> tr("Informator i akademiki", "Campus guide & dormitories", "Довідник і гуртожитки")
+        else -> tr("Informator, akademiki, budynki i katalog zajęć", "Campus guide, dormitories, buildings & courses", "Довідник, гуртожитки, будівлі та каталог занять")
+    }
     val sessionKey = state.optString("accountSession")
     var courseQuery by remember(sessionKey) { mutableStateOf("") }
     var courseSearchResults by remember(sessionKey) { mutableStateOf<JSONObject?>(null) }
@@ -74,16 +90,16 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
     var selectedAllocationPeriod by remember(sessionKey) { mutableStateOf<Pair<String, JSONObject>?>(null) }
     var selectedGuidePage by remember(sessionKey) { mutableStateOf<Pair<String, JSONObject>?>(null) }
     SectionHead(
-        title = tr("Informator, akademiki, budynki i katalog zajęć", "Campus guide, dormitories, buildings & courses", "Довідник, гуртожитки, будівлі та каталог занять"),
-        onClick = env.refreshOrNull { StudentServiceLoader.refresh(repository, "campusGuide") },
+        title = heading,
+        onClick = env.refreshOrNull { StudentServiceLoader.refresh(repository, refreshSection) },
         modifier = Modifier
     )
-    val guideEntry = services?.optJSONObject("campusGuide")
+    val guideEntry = services?.optJSONObject(refreshSection) ?: services?.optJSONObject("campusGuide")
     ServiceStatusBanner(guideEntry, language)
     val guideData = guideEntry?.optJSONObject("data")
-    val chapters = guideData?.optJSONArray("guideChapters") ?: JSONArray()
-    val dorms = guideData?.optJSONArray("dormitories") ?: JSONArray()
-    val buildings = guideData?.optJSONArray("buildings") ?: JSONArray()
+    val chapters = if (showGuideAndDorms) guideData?.optJSONArray("guideChapters") ?: JSONArray() else JSONArray()
+    val dorms = if (showGuideAndDorms) guideData?.optJSONArray("dormitories") ?: JSONArray() else JSONArray()
+    val buildings = if (showDirectory) guideData?.optJSONArray("buildings") ?: JSONArray() else JSONArray()
     if (chapters.length() > 0 || dorms.length() > 0 || buildings.length() > 0) {
         Tray {
             var anyRow = false
@@ -108,7 +124,7 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                                 check(SharedRepository.sameAccount(state, creds))
                                 val detail = ToolServiceData.fetchGuidePage(UsosClient(creds), pgId, language)
                                 check(SharedRepository.sameAccount(creds, repository.read()))
-                                selectedGuidePage = pgTitle to detail
+                                uiScope.launch(Dispatchers.Main.immediate) { selectedGuidePage = pgTitle to detail }
                             }
                         }) else null
                     )
@@ -132,7 +148,7 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                             check(SharedRepository.sameAccount(state, creds))
                             val detail = ToolServiceData.fetchDormitoryDetail(UsosClient(creds), dormId)
                             check(SharedRepository.sameAccount(creds, repository.read()))
-                            selectedDormitory = dormTitle to detail
+                            uiScope.launch(Dispatchers.Main.immediate) { selectedDormitory = dormTitle to detail }
                         }
                     }) else null
                 )
@@ -156,14 +172,14 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                             check(SharedRepository.sameAccount(state, creds))
                             val rooms = ToolServiceData.fetchBuildingRooms(UsosClient(creds), buildingId)
                             check(SharedRepository.sameAccount(creds, repository.read()))
-                            buildingRooms = buildingName to rooms
+                            uiScope.launch(Dispatchers.Main.immediate) { buildingRooms = buildingName to rooms }
                         }
                     }) else null
                 )
             }
         }
     }
-    val periods = guideData?.optJSONArray("allocationPeriods") ?: JSONArray()
+    val periods = if (showGuideAndDorms) guideData?.optJSONArray("allocationPeriods") ?: JSONArray() else JSONArray()
     if (periods.length() > 0) {
         Text(tr("Tury przydziału miejsc w akademikach", "Dormitory allocation periods", "Періоди розподілу гуртожитків"), style = MaterialTheme.typography.titleMedium)
         Tray {
@@ -184,7 +200,7 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                             check(SharedRepository.sameAccount(state, creds))
                             val detail = ToolServiceData.fetchAllocationPeriodDetail(UsosClient(creds), pid)
                             check(SharedRepository.sameAccount(creds, repository.read()))
-                            selectedAllocationPeriod = pTitle to detail
+                            uiScope.launch(Dispatchers.Main.immediate) { selectedAllocationPeriod = pTitle to detail }
                         }
                     }) else null
                 )
@@ -243,14 +259,14 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                             check(SharedRepository.sameAccount(state, creds))
                             val result = ToolServiceData.fetchRoomSchedule(UsosClient(creds), id, LocalDate.now(UsosClient.ZONE).toString())
                             check(SharedRepository.sameAccount(creds, repository.read()))
-                            roomScheduleResult = result
+                            uiScope.launch(Dispatchers.Main.immediate) { roomScheduleResult = result }
                         }
                     }) else null)
             }
         }
         OutlinedButton(onClick = { buildingRooms = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (showDirectory) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = courseQuery,
             onValueChange = { courseQuery = it },
@@ -271,8 +287,10 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                         ToolServiceData.searchCourses(UsosClient(creds), q, language)
                     }
                     check(SharedRepository.sameAccount(creds, repository.read()))
-                    courseSearchResults = result
-                    selectedCourse = null
+                    uiScope.launch(Dispatchers.Main.immediate) {
+                        courseSearchResults = result
+                        selectedCourse = null
+                    }
                 }
             }
         ) {
@@ -299,7 +317,7 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                                 check(SharedRepository.sameAccount(state, creds))
                                 val detail = ToolServiceData.fetchCourseDetails(UsosClient(creds), id)
                                 check(SharedRepository.sameAccount(creds, repository.read()))
-                                selectedCourse = title to detail
+                                uiScope.launch(Dispatchers.Main.immediate) { selectedCourse = title to detail }
                             }
                         }) else null
                     )
@@ -323,7 +341,7 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
             OutlinedButton(onClick = { selectedCourse = null }) { Text(tr("Zamknij", "Close", "Закрити")) }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (showDirectory) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = roomIdQuery,
             onValueChange = { roomIdQuery = it },
@@ -345,7 +363,7 @@ internal fun CampusGuideBlock(env: ExtrasEnv) {
                         ToolServiceData.fetchRoomSchedule(UsosClient(creds), rid, today)
                     }
                     check(SharedRepository.sameAccount(creds, repository.read()))
-                    roomScheduleResult = result
+                    uiScope.launch(Dispatchers.Main.immediate) { roomScheduleResult = result }
                 }
             }
         ) {

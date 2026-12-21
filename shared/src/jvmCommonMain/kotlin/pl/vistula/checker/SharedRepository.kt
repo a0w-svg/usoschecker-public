@@ -190,6 +190,84 @@ class SharedRepository @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Starts a new OAuth authorization without destroying the current session if USOS is unreachable
+     * or rejects the requested scopes. The old token is replaced only after a valid request token arrives.
+     */
+    @Throws(Exception::class)
+    fun reauthorize(key: String, secret: String, scopes: String?, callback: String = "oob") {
+        val normalizedScopes = StudentServices.normalizeScopes(scopes)
+        synchronized(AUTH_LOCK) {
+            val attempt = UUID.randomUUID().toString()
+            val credentials = JSONObject().put("key", key).put("secret", secret)
+            val client = clients.create(credentials)
+            val request = try {
+                client.begin(normalizedScopes, callback)
+            } catch (e: UsosClient.ApiException) {
+                if (callback == "oob" || e.status != 400) throw e
+                client.begin(normalizedScopes, "oob")
+            }
+            synchronized(LOCK) {
+                val s = vault.read()
+                s.put("authAttempt", attempt)
+                    .put("key", key)
+                    .put("secret", secret)
+                    .put("requestToken", request["oauth_token"])
+                    .put("requestSecret", request["oauth_token_secret"])
+                    .put("scopes", normalizedScopes)
+                    .put("enabled", false)
+                    .put("error", "")
+                for (field in arrayOf(
+                    "token", "tokenSecret", "proxyUrl", "proxyToken", "authorizationError",
+                    "retryAt", "snapshot", "history", "studentServices", "gradesRefreshFailed",
+                    "gradesSuccessAt", "reminderDeliveries"
+                )) {
+                    s.remove(field)
+                }
+                vault.write(s)
+            }
+        }
+    }
+
+    @Throws(Exception::class)
+    fun reauthorizeWithExternalHost(proxyUrl: String, proxyToken: String, scopes: String?, callback: String = "oob") {
+        val normalizedUrl = ExternalKeyHost.normalizeUrl(proxyUrl)
+        val cleanToken = proxyToken.trim()
+        val normalizedScopes = StudentServices.normalizeScopes(scopes)
+        synchronized(AUTH_LOCK) {
+            val attempt = UUID.randomUUID().toString()
+            val credentials = JSONObject().put("proxyUrl", normalizedUrl).put("proxyToken", cleanToken)
+            val client = clients.create(credentials)
+            val request = try {
+                client.begin(normalizedScopes, callback)
+            } catch (e: UsosClient.ApiException) {
+                if (callback == "oob" || e.status != 400) throw e
+                client.begin(normalizedScopes, "oob")
+            }
+            synchronized(LOCK) {
+                val s = vault.read()
+                s.put("authAttempt", attempt)
+                    .put("key", "")
+                    .put("secret", "")
+                    .put("proxyUrl", normalizedUrl)
+                    .put("proxyToken", cleanToken)
+                    .put("requestToken", request["oauth_token"])
+                    .put("requestSecret", request["oauth_token_secret"])
+                    .put("scopes", normalizedScopes)
+                    .put("enabled", false)
+                    .put("error", "")
+                for (field in arrayOf(
+                    "token", "tokenSecret", "authorizationError", "retryAt", "snapshot",
+                    "history", "studentServices", "gradesRefreshFailed", "gradesSuccessAt",
+                    "reminderDeliveries"
+                )) {
+                    s.remove(field)
+                }
+                vault.write(s)
+            }
+        }
+    }
+
     @Throws(Exception::class)
     fun finish(pin: String?) {
         val connected: JSONObject

@@ -1027,7 +1027,7 @@ object LecturerScreenController {
         }
     }
 
-    private fun showCourseResults(activity: MainActivity, content: LinearLayout, data: JSONObject, language: String) {
+    internal fun showCourseResults(activity: MainActivity, content: LinearLayout, data: JSONObject, language: String) {
         content.removeAllViews()
         val rows = data.optJSONArray("courses") ?: JSONArray()
         if (rows.length() == 0) {
@@ -1078,7 +1078,7 @@ object LecturerScreenController {
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showProgrammeDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
+    internal fun showProgrammeDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
         val fields = listOf("faculty_name" to R.string.programme_faculty, "mode_of_studies" to R.string.programme_mode,
             "level_of_studies" to R.string.programme_level, "duration" to R.string.programme_duration,
             "professional_status" to R.string.programme_qualifications)
@@ -1091,7 +1091,7 @@ object LecturerScreenController {
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showProgrammeStages(activity: MainActivity, title: String, data: JSONObject, language: String) {
+    internal fun showProgrammeStages(activity: MainActivity, title: String, data: JSONObject, language: String) {
         val stages = data.optJSONArray("stages") ?: JSONArray()
         if (!data.optBoolean("stages_available") || stages.length() == 0) {
             val message = if (!data.optBoolean("stages_available") || data.optBoolean("stages_unrecognized")) R.string.programme_stages_unavailable else R.string.programme_stages_empty
@@ -1112,7 +1112,7 @@ object LecturerScreenController {
         }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    private fun showTokenDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
+    internal fun showTokenDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         StudentServices.localized(data.opt("message"), language).takeIf { it.isNotBlank() }?.let { lines.add(it) }
         val rounds = data.optJSONArray("rounds") ?: JSONArray()
@@ -1135,7 +1135,7 @@ object LecturerScreenController {
             .setMessage(lines.joinToString("\n\n")).setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showRoomSchedule(activity: MainActivity, roomId: String, language: String) {
+    internal fun showRoomSchedule(activity: MainActivity, roomId: String, language: String) {
         fun show(data: JSONObject) {
             val lessons = data.optJSONArray("lessons") ?: JSONArray()
             val rows = (0 until lessons.length()).mapNotNull { index ->
@@ -1157,7 +1157,7 @@ object LecturerScreenController {
         else activity.universityRead({ client -> ToolServiceData.fetchRoomSchedule(client, roomId, java.time.LocalDate.now(UsosClient.ZONE).toString()) }, ::show)
     }
 
-    private fun showCalendarResults(activity: MainActivity, content: LinearLayout, data: JSONObject, language: String) {
+    internal fun showCalendarResults(activity: MainActivity, content: LinearLayout, data: JSONObject, language: String) {
         content.removeAllViews()
         val events = data.optJSONArray("events") ?: JSONArray()
         if (events.length() == 0) {
@@ -1186,7 +1186,7 @@ object LecturerScreenController {
         if (data.optBoolean("truncated")) UiHelper.note(activity, content, activity.getString(R.string.calendar_events_limited), Tone.MUTED)
     }
 
-    private fun showCalendarEvent(activity: MainActivity, id: String, fallback: String, language: String) {
+    internal fun showCalendarEvent(activity: MainActivity, id: String, fallback: String, language: String) {
         fun show(event: JSONObject) {
             val lines = mutableListOf<String>()
             val dates = listOf(StudentServices.text(event, "start_date"), StudentServices.text(event, "end_date")).filter { it.isNotEmpty() }
@@ -1202,7 +1202,7 @@ object LecturerScreenController {
         else activity.universityRead({ client -> ToolServiceData.fetchCalendarEvent(client, id) }, ::show)
     }
 
-    private fun showSurveyDetails(activity: MainActivity, fallbackTitle: String, data: JSONObject, language: String) {
+    internal fun showSurveyDetails(activity: MainActivity, fallbackTitle: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         StudentServices.text(data, "headline").takeIf { it.isNotBlank() }?.let { lines.add(it) }
         listOf(
@@ -1230,7 +1230,7 @@ object LecturerScreenController {
             }.show()
     }
 
-    private fun showMailMessage(activity: MainActivity, fallbackTitle: String, data: JSONObject) {
+    internal fun showMailMessage(activity: MainActivity, fallbackTitle: String, data: JSONObject) {
         val lines = mutableListOf<String>()
         val meta = listOf(StudentServices.text(data, "status"), StudentServices.text(data, "date"),
             if (data.has("recipients_count")) activity.getString(R.string.mail_recipients, data.optInt("recipients_count")) else "")
@@ -1262,7 +1262,7 @@ object LecturerScreenController {
         dialog.show()
     }
 
-    private fun showExamDetails(activity: MainActivity, fallbackTitle: String, data: JSONObject, language: String) {
+    internal fun showExamDetails(activity: MainActivity, fallbackTitle: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         StudentServices.localized(data.opt("description"), language).takeIf { it.isNotBlank() }?.let { lines.add(it) }
         val start = StudentServices.text(data, "registration_start")
@@ -1306,7 +1306,7 @@ object LecturerScreenController {
         MaterialAlertDialogBuilder(activity).setTitle(fullName).setMessage(lines.joinToString("\n\n")).setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showGroupDetails(activity: MainActivity, title: String, data: JSONObject, language: String) {
+    internal fun showGroupDetails(activity: MainActivity, title: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         val participants = data.optJSONArray("participants") ?: JSONArray()
         val lecturers = data.optJSONArray("lecturers") ?: JSONArray()
@@ -1328,7 +1328,7 @@ object LecturerScreenController {
         MaterialAlertDialogBuilder(activity).setTitle(title).setMessage(lines.joinToString("\n")).setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showNodeDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
+    internal fun showNodeDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         val name = StudentServices.localized(data.opt("name"), language).ifEmpty { fallback }
         val type = StudentServices.text(data, "type")
@@ -1349,7 +1349,7 @@ object LecturerScreenController {
         MaterialAlertDialogBuilder(activity).setTitle(name).setMessage(lines.joinToString("\n")).setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showAttendanceDetails(activity: MainActivity, title: String, data: JSONObject, language: String) {
+    internal fun showAttendanceDetails(activity: MainActivity, title: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         val entries = data.optJSONArray("entries") ?: JSONArray()
         lines.add(activity.getString(R.string.lecturer_dlg_attendance_header, StudentServices.text(data, "date"), StudentServices.text(data, "mode")))
@@ -1366,7 +1366,7 @@ object LecturerScreenController {
         MaterialAlertDialogBuilder(activity).setTitle(title).setMessage(lines.joinToString("\n")).setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showThesisDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
+    internal fun showThesisDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         val title = StudentServices.localized(data.opt("title") ?: data.opt("titles"), language).ifEmpty { fallback }
         val type = StudentServices.text(data, "type")
@@ -1388,7 +1388,7 @@ object LecturerScreenController {
         MaterialAlertDialogBuilder(activity).setTitle(title).setMessage(lines.joinToString("\n\n")).setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showDormitoryDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
+    internal fun showDormitoryDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         val name = StudentServices.localized(data.opt("name"), language).ifEmpty { fallback }
         val shortName = StudentServices.localized(data.opt("short_name"), language)
@@ -1400,7 +1400,7 @@ object LecturerScreenController {
         MaterialAlertDialogBuilder(activity).setTitle(name).setMessage(lines.ifEmpty { listOf(activity.getString(R.string.lecturer_dlg_no_extra)) }.joinToString("\n\n")).setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showAllocationPeriodDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
+    internal fun showAllocationPeriodDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         val name = StudentServices.localized(data.opt("status_name"), language).ifEmpty { fallback }
         val desc = StudentServices.localized(data.opt("status_desc"), language)
@@ -1411,7 +1411,7 @@ object LecturerScreenController {
         MaterialAlertDialogBuilder(activity).setTitle(name).setMessage(lines.joinToString("\n\n")).setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun showGuidePageDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
+    internal fun showGuidePageDetails(activity: MainActivity, fallback: String, data: JSONObject, language: String) {
         val lines = mutableListOf<String>()
         val title = StudentServices.localized(data.opt("title"), language).ifEmpty { fallback }
         val entries = data.optJSONArray("entries") ?: JSONArray()

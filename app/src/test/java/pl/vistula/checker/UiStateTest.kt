@@ -99,10 +99,11 @@ class UiStateTest {
     @Test
     fun externalTabIdsOutsideKnownScreensFallBackToHome() {
         assertEquals(Tabs.HOME, Tabs.fromExternal(-1))
-        assertEquals(Tabs.HOME, Tabs.fromExternal(Tabs.STAFF_DIRECTORY + 1))
+        assertEquals(Tabs.HOME, Tabs.fromExternal(Tabs.MOBILITY + 1))
         assertEquals(Tabs.HOME, Tabs.fromExternal(Int.MAX_VALUE))
         assertEquals(Tabs.PAYMENTS, Tabs.fromExternal(Tabs.PAYMENTS))
         assertEquals(Tabs.STAFF_DIRECTORY, Tabs.fromExternal(17))
+        assertEquals(Tabs.MOBILITY, Tabs.fromExternal(Tabs.MOBILITY))
     }
 }
 

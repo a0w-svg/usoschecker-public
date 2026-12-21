@@ -437,7 +437,9 @@ export async function handleRequest(request, env, fetcher = fetch) {
     return jsonResponse({ code: "upstream_read_failed", message: "Could not read USOS response." }, 502);
   }
 
-  return new Response(responseBytes, {
+  const isNullBodyStatus = upstream.status === 204 || upstream.status === 205 || upstream.status === 304;
+  const responseBody = isNullBodyStatus && responseBytes.byteLength === 0 ? null : responseBytes;
+  return new Response(responseBody, {
     status: upstream.status,
     headers: outHeaders,
   });

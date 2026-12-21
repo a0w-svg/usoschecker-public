@@ -25,11 +25,30 @@ object Tabs {
     const val LECTURER = 15
     const val ACADEMIC_EXTRAS = 16
     const val STAFF_DIRECTORY = 17
+    const val REGISTRATIONS = 18
+    const val EXAMS = 19
+    const val PROGRAMMES = 20
+    const val THESES = 21
+    const val USOSMAIL = 22
+    const val SURVEYS = 23
+    const val STATEMENTS = 24
+    const val PLACEMENT_TESTS = 25
+    const val SLIPS = 26
+    const val LECTURER_GROUPS = 27
+    const val LECTURER_TESTS = 28
+    const val LECTURER_MEETINGS = 29
+    const val LECTURER_ATTENDANCE = 30
+    const val LECTURER_SURVEYS = 31
+    const val LECTURER_THESES = 32
+    const val ACADEMIC_CALENDAR = 33
+    const val CAMPUS_DIRECTORY = 34
+    const val GUIDE_AND_DORMS = 35
+    const val MOBILITY = 36
 
     /**
      * Maps a tab id received from another app (the launcher activity is exported) to a known screen,
      * falling back to [HOME] so a crafted intent cannot request a nonexistent screen.
      */
     @JvmStatic
-    fun fromExternal(value: Int): Int = if (value in HOME..STAFF_DIRECTORY) value else HOME
+    fun fromExternal(value: Int): Int = if (value in HOME..MOBILITY) value else HOME
 }

@@ -27,7 +27,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -355,6 +358,7 @@ private fun ApiMethodDetailView(
         value = true to loaded
     }
     val metadata = metadataState.second
+    val uiScope = rememberCoroutineScope()
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -616,7 +620,7 @@ private fun ApiMethodDetailView(
                     val values = LinkedHashMap<String, String>()
                     paramInputs.forEach { (k, v) -> if (v.trim().isNotEmpty()) values[k] = v }
                     runAsync {
-                        sending = true
+                        uiScope.launch(Dispatchers.Main.immediate) { sending = true }
                         try {
                             val expected = repository.read()
                             val changed = tr("Konto zmieniło się. Otwórz metodę ponownie.", "Account changed. Reopen the method.", "Обліковий запис змінився. Відкрийте метод знову.")
@@ -644,12 +648,15 @@ private fun ApiMethodDetailView(
                             }
                             check(SharedRepository.sameSession(expected, repository.read())) { changed }
                             if (ApiCatalog.credentialResponse(endpoint)) {
-                                responseText = tr(
+                                val hiddenMsg = tr(
                                     "Odpowiedź zawiera poufne poświadczenia i została ukryta.",
                                     "Response contains credential secrets and was hidden.",
                                     "Відповідь містить конфіденційні дані і була прихована."
                                 )
-                                isBinary = true
+                                uiScope.launch(Dispatchers.Main.immediate) {
+                                    responseText = hiddenMsg
+                                    isBinary = true
+                                }
                             } else {
                                 var formatted = if (response.binary()) {
                                     tr(
@@ -669,16 +676,24 @@ private fun ApiMethodDetailView(
                                 if (!response.binary() && (response.bytes.size > 100000 || formatted.length > 100000)) {
                                     formatted = formatted.substring(0, min(100000, formatted.length)) + "\n…"
                                 }
-                                responseMime = response.mime.ifEmpty { "text/plain" }
-                                payload = response.bytes
-                                isBinary = response.binary()
-                                telemetry = "HTTP ${response.status} · ${response.mime.ifEmpty { "—" }} · ${ApiStatusSummary.formatByteSize(response.bytes.size)} · ${response.durationMs} ms"
-                                responseText = formatted
+                                val finalMime = response.mime.ifEmpty { "text/plain" }
+                                val finalBytes = response.bytes
+                                val finalBinary = response.binary()
+                                val finalTelemetry = "HTTP ${response.status} · ${response.mime.ifEmpty { "—" }} · ${ApiStatusSummary.formatByteSize(response.bytes.size)} · ${response.durationMs} ms"
+                                val finalFormatted = formatted
+                                uiScope.launch(Dispatchers.Main.immediate) {
+                                    responseMime = finalMime
+                                    payload = finalBytes
+                                    isBinary = finalBinary
+                                    telemetry = finalTelemetry
+                                    responseText = finalFormatted
+                                }
                             }
                         } catch (e: Exception) {
-                            responseError = SyncProgress.error(e, language)
+                            val errMsg = SyncProgress.error(e, language)
+                            uiScope.launch(Dispatchers.Main.immediate) { responseError = errMsg }
                         } finally {
-                            sending = false
+                            uiScope.launch(Dispatchers.Main.immediate) { sending = false }
                         }
                     }
                 }) {

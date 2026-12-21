@@ -93,7 +93,7 @@ fun AccountSection(
     var keyInput by remember(state.optString("key")) { mutableStateOf(state.optString("key")) }
     var secretInput by remember(state.optString("secret")) { mutableStateOf(state.optString("secret")) }
     var scopesInput by remember(state.optString("scopes")) {
-        mutableStateOf(state.optString("scopes").ifEmpty { "grades|studies|payments|crstests|cards|adm_documents|email|photo|offline_access" })
+        mutableStateOf(state.optString("scopes").ifEmpty { pl.vistula.checker.core.FeatureAccess.DEFAULT_SCOPES })
     }
     var pinInput by remember(pendingToken) { mutableStateOf("") }
     var showSecret by remember(state.optString("secret"), state.optString("accountSession")) { mutableStateOf(false) }
@@ -123,6 +123,7 @@ fun AccountSection(
     }
     val editSession = remember(state.optString("accountSession"), state.optString("token")) { repository.editSession(state) }
 
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -167,12 +168,12 @@ fun AccountSection(
                         if ((savedKey.isNotEmpty() && savedSecret.isNotEmpty()) || savedProxy.isNotEmpty()) {
                             Button(onClick = {
                                 runAsync {
-                                    repository.disconnect()
                                     if (savedKey.isNotEmpty() && savedSecret.isNotEmpty()) {
-                                        beginLogin(savedKey, savedSecret, savedScopes)
+                                        repository.reauthorize(savedKey, savedSecret, savedScopes)
                                     } else {
-                                        beginExternalLogin(savedProxy, savedProxyToken, savedScopes)
+                                        repository.reauthorizeWithExternalHost(savedProxy, savedProxyToken, savedScopes)
                                     }
+                                    openAuthorizeUrl()
                                 }
                             }) { Text(t("Połącz ponownie", "Reconnect", "Підключити знову")) }
                         }
@@ -361,10 +362,83 @@ fun AccountSection(
                     }
                 }
             }
-            TextButton(onClick = { onOpenUrl("https://github.com/Kaydjen") }) {
-                Text(t("Współautor designu: Kaydjen", "Design co-author: Kaydjen", "Співавтор дизайну: Kaydjen"))
+        }
+    }
+
+    if (connected) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(t("Uprawnienia USOS", "USOS permissions", "Дозволи USOS"), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    t(
+                        "Podstawowe (zawsze aktywne): grades, studies, offline_access",
+                        "Core (always enabled): grades, studies, offline_access",
+                        "Основні (завжди активні): grades, studies, offline_access"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    t("Aktywne zgody: ", "Granted scopes: ", "Активні дозволи: ") + state.optString("scopes").ifEmpty { "—" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                ScopePresetRow(scopesInput, language) { scopesInput = it }
+                val targetScopes = pl.vistula.checker.core.FeatureAccess.withCoreScopes(scopesInput)
+                val differs = StudentServices.normalizeScopes(targetScopes) != StudentServices.normalizeScopes(state.optString("scopes"))
+                val savedKey = state.optString("key")
+                val savedSecret = state.optString("secret")
+                val savedProxy = state.optString("proxyUrl").trim()
+                val savedProxyToken = state.optString("proxyToken").trim()
+                if (differs && ((savedKey.isNotEmpty() && savedSecret.isNotEmpty()) || savedProxy.isNotEmpty())) {
+                    Button(onClick = {
+                        runAsync {
+                            if (savedKey.isNotEmpty() && savedSecret.isNotEmpty()) {
+                                repository.reauthorize(savedKey, savedSecret, targetScopes)
+                            } else {
+                                repository.reauthorizeWithExternalHost(savedProxy, savedProxyToken, targetScopes)
+                            }
+                            openAuthorizeUrl()
+                        }
+                    }) { Text(t("Zastosuj i zaloguj ponownie", "Apply and sign in again", "Застосувати та увійти знову")) }
+                }
             }
-            ExperimentalLecturerWritesSettingRow(state, preferences, language, onReloadState); Text(t("Motyw", "Theme", "Тема"), style = MaterialTheme.typography.titleMedium)
+        }
+    }
+
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            var remindersOn by remember(preferences) { mutableStateOf(preferences.getBoolean("class_reminders_enabled", true)) }
+            var leadMinutes by remember(preferences) { mutableStateOf(preferences.getLong("class_reminders_lead", 15L)) }
+            Text(t("Przypomnienia o zajęciach", "Class reminders", "Нагадування про заняття"), style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Switch(checked = remindersOn, onCheckedChange = { enabled ->
+                    remindersOn = enabled
+                    preferences.putBoolean("class_reminders_enabled", enabled)
+                    val snap = state.optJSONObject("snapshot")?.let { runCatching { Snapshot.from(it) }.getOrNull() }
+                    syncScheduler?.scheduleNextReminder(snap, connected && enabled, leadMinutes.toInt())
+                })
+                Text(t("Powiadomienia przed zajęciami", "Notify before classes", "Сповіщати перед заняттями"))
+            }
+            if (remindersOn) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15L, 30L, 45L).forEach { mins ->
+                    FilterChip(selected = leadMinutes == mins, onClick = {
+                        leadMinutes = mins
+                        preferences.putLong("class_reminders_lead", mins)
+                        val snap = state.optJSONObject("snapshot")?.let { runCatching { Snapshot.from(it) }.getOrNull() }
+                        syncScheduler?.scheduleNextReminder(snap, connected && remindersOn, mins.toInt())
+                    }, label = { Text("$mins min") })
+                }
+            }
+        }
+    }
+
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(t("Motyw", "Theme", "Тема"), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("system" to t("Systemowy", "System", "Системна"), "light" to t("Jasny", "Light", "Світла"),
                     "dark" to t("Ciemny", "Dark", "Темна"), "oled" to "OLED").forEach { (mode, label) ->
@@ -377,7 +451,22 @@ fun AccountSection(
                     FilterChip(selected = language == tag, onClick = { onLanguageChanged(tag) }, label = { Text(label) })
                 }
             }
-            if (onExportText != null || onImportText != null) {
+        }
+    }
+
+    if (pl.vistula.checker.core.AccountRole.lecturer(state)) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExperimentalLecturerWritesSettingRow(state, preferences, language, onReloadState)
+            }
+        }
+    }
+
+    if (onExportText != null || onImportText != null) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(t("Kopia danych nauki (bez sekretów)", "Study data backup (no secrets)", "Резервна копія даних навчання (без секретів)"), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (onExportText != null) {
@@ -417,6 +506,16 @@ fun AccountSection(
                 }
             }
         }
+    }
+
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { onOpenUrl("https://github.com/Kaydjen") }) {
+                Text(t("Współautor designu: Kaydjen", "Design co-author: Kaydjen", "Співавтор дизайну: Kaydjen"))
+            }
+        }
+    }
     }
     if (confirmDisconnect) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDisconnect = false },
@@ -1091,25 +1190,40 @@ fun PaymentsAndServicesSection(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val cardTitle = when (section) {
+                "cards" -> t("Legitymacja studencka", "Student ID", "Студентський квиток")
+                "documents" -> t("Dokumenty administracyjne", "Administrative documents", "Адміністративні документи")
+                else -> t("Legitymacje i dokumenty", "Student cards and documents", "Посвідчення та документи")
+            }
+            val targetPairs = when (section) {
+                "cards" -> listOf("cards" to "cards")
+                "documents" -> listOf("documents" to "adm_documents")
+                else -> listOf("cards" to "cards", "documents" to "adm_documents")
+            }
+            val bannerKeys = when (section) {
+                "cards" -> listOf("mcard" to "cards", "physicalCards" to "cards")
+                "documents" -> listOf("documents" to "adm_documents")
+                else -> listOf("mcard" to "cards", "physicalCards" to "cards", "documents" to "adm_documents")
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(t("Legitymacje i dokumenty", "Student cards and documents", "Посвідчення та документи"), style = MaterialTheme.typography.titleLarge)
+                Text(cardTitle, style = MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        enabled = live && listOf("cards", "adm_documents").any { StudentServices.hasScope(state.optString("scopes"), it) },
+                        enabled = live && targetPairs.any { StudentServices.hasScope(state.optString("scopes"), it.second) },
                         onClick = {
                             runAsync {
                                 try {
-                                    for ((section, consent) in listOf("cards" to "cards", "documents" to "adm_documents")) {
-                                        if (StudentServices.hasScope(state.optString("scopes"), consent)) StudentServiceLoader.refresh(repository, section)
+                                    for ((sec, consent) in targetPairs) {
+                                        if (StudentServices.hasScope(state.optString("scopes"), consent)) StudentServiceLoader.refresh(repository, sec)
                                     }
                                     onReloadState()
                                     val entries = repository.read().optJSONObject("studentServices")
-                                    val failure = listOf("mcard", "physicalCards", "documents").mapNotNull { entries?.optJSONObject(it) }.firstOrNull { it.optString("error").isNotEmpty() }
-                                    onStatusMessage(if (failure != null) pl.vistula.checker.core.SyncProgress.cachedError(failure, language) else t("Odświeżono legitymacje i dokumenty.", "Student cards and documents refreshed.", "Посвідчення та документи оновлено."))
+                                    val failure = bannerKeys.mapNotNull { entries?.optJSONObject(it.first) }.firstOrNull { it.optString("error").isNotEmpty() }
+                                    onStatusMessage(if (failure != null) pl.vistula.checker.core.SyncProgress.cachedError(failure, language) else t("Odświeżono dane z USOS.", "Data refreshed from USOS.", "Дані оновлено з USOS."))
                                 } catch (e: Exception) {
                                     onStatusMessage(pl.vistula.checker.core.SyncProgress.error(e, language))
                                 }
@@ -1120,9 +1234,9 @@ fun PaymentsAndServicesSection(
                     }
                 }
             }
-            for (key in listOf("mcard", "physicalCards", "documents")) {
+            for ((key, scope) in bannerKeys) {
                 val entry = services?.optJSONObject(key)
-                ServiceStatusBanner(entry, language)
+                ServiceStatusBanner(entry, language, requiredScope = scope, grantedScopes = state.optString("scopes"))
             }
             if (section != "documents") {
                 Text(t("Karty fizyczne", "Physical cards", "Фізичні картки"), style = MaterialTheme.typography.titleMedium)

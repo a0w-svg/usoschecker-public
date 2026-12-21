@@ -71,15 +71,13 @@ internal fun AcademicExtrasSection(
     LaunchedEffect(section, state.optString("accountSession"), live, autoLoad) {
         if (!live || !autoLoad) return@LaunchedEffect
         val wanted = when (section) {
-            "services" -> listOf("registrations", "tokenRegistrations", "exams", "academicCalendar", "mobility", "placementAndSlips", "campusGuide", "communications", "theses")
+            "services" -> listOf("registrations", "tokenRegistrations", "exams", "programmes", "academicCalendar", "mobility", "placementTests", "slips", "campusDirectory", "guideAndDorms", "usosmail", "surveys", "statements", "theses")
             "registrations" -> listOf("registrations", "tokenRegistrations")
-            "academicCalendar", "exams" -> listOf("exams", "academicCalendar")
             else -> listOf(section)
         }.filter { sec ->
-            val okScope = when (sec) {
-                "registrations", "tokenRegistrations", "exams" -> !AccountRole.lecturerOnly(state) && StudentServices.hasScope(state.optString("scopes"), "studies")
-                else -> true
-            }
+            val okScope = StudentServiceLoader.isScopeOptional(sec) ||
+                (!AccountRole.lecturerOnly(state) && StudentServices.hasScope(state.optString("scopes"), StudentServiceLoader.requiredScope(sec))) ||
+                (sec == "usosmail" && StudentServices.hasScope(state.optString("scopes"), "mailclient"))
             okScope && (services?.optJSONObject(sec)?.optLong("attemptAt") ?: 0L) == 0L
         }
         if (wanted.isNotEmpty()) {
@@ -97,8 +95,8 @@ internal fun AcademicExtrasSection(
             RegistrationsBlock(env)
         }
 
-        if (section == "academicCalendar" || section == "exams" || section == "services") {
-            ExamsAndCalendarBlock(env)
+        if (section == "exams" || section == "programmes" || section == "academicCalendar" || section == "services") {
+            ExamsAndCalendarBlock(env, mode = if (section == "services") "all" else section)
         }
 
         if (section == "theses" || section == "services") {
@@ -109,16 +107,16 @@ internal fun AcademicExtrasSection(
             MobilityBlock(env)
         }
 
-        if (section == "placementAndSlips" || section == "services") {
-            PlacementBlock(env)
+        if (section == "placementTests" || section == "slips" || section == "placementAndSlips" || section == "services") {
+            PlacementBlock(env, mode = if (section == "services" || section == "placementAndSlips") "all" else section)
         }
 
-        if (section == "campusGuide" || section == "services") {
-            CampusGuideBlock(env)
+        if (section == "campusDirectory" || section == "guideAndDorms" || section == "campusGuide" || section == "services") {
+            CampusGuideBlock(env, mode = if (section == "services" || section == "campusGuide") "all" else section)
         }
 
-        if (section == "communications" || section == "services") {
-            CommunicationsBlock(env)
+        if (section == "usosmail" || section == "surveys" || section == "statements" || section == "communications" || section == "services") {
+            CommunicationsBlock(env, mode = if (section == "services" || section == "communications") "all" else section)
         }
     }
 }

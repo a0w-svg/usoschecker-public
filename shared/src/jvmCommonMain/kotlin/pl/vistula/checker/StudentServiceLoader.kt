@@ -14,15 +14,19 @@ object StudentServiceLoader {
         "cards", "documents", "payments", "news", "usosNews", "remittances",
         "affiliation", "teaching", "lecturerGroups", "lecturerTests",
         "lecturerMeetings", "lecturerAttendance", "lecturerReports",
-        "staffDirectory", "registrations", "tokenRegistrations", "exams", "academicCalendar",
-        "mobility", "placementAndSlips", "campusGuide", "communications", "theses"
+        "lecturerSurveys", "lecturerTheses",
+        "staffDirectory", "registrations", "tokenRegistrations", "exams", "programmes",
+        "academicCalendar", "mobility", "placementAndSlips", "placementTests", "slips",
+        "campusGuide", "campusDirectory", "guideAndDorms",
+        "communications", "usosmail", "surveys", "statements", "theses"
     )
 
     private val SCOPE_OPTIONAL_SECTIONS = setOf(
         "news", "usosNews", "affiliation", "teaching", "lecturerGroups",
         "lecturerMeetings", "lecturerReports",
         "staffDirectory", "academicCalendar", "mobility",
-        "placementAndSlips", "campusGuide", "communications", "theses"
+        "placementAndSlips", "campusGuide", "campusDirectory", "guideAndDorms",
+        "communications", "statements", "theses"
     )
 
     @JvmStatic
@@ -33,8 +37,13 @@ object StudentServiceLoader {
         "documents" -> "adm_documents"
         "remittances" -> "payments"
         "lecturerTests" -> "crstests"
-        "lecturerAttendance" -> "staff_perspective"
-        "registrations", "tokenRegistrations", "exams" -> "studies"
+        "lecturerAttendance", "lecturerTheses" -> "staff_perspective"
+        "lecturerSurveys" -> "surveys_reports"
+        "registrations", "tokenRegistrations", "exams", "programmes" -> "studies"
+        "usosmail" -> "mailclient"
+        "surveys" -> "surveys_filling"
+        "placementTests" -> "placement_tests"
+        "slips" -> "slips"
         else -> section
     }
 

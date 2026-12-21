@@ -27,7 +27,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +57,7 @@ import pl.vistula.checker.core.SyncProgress
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
+internal fun ExamsAndCalendarBlock(env: ExtrasEnv, mode: String = "all") {
     val state = env.state
     val repository = env.repository
     val language = env.language
@@ -62,7 +65,10 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
     val services = env.services
     val live = env.live
     val runAsync = env.runAsync
-    val onReloadState = env.onReloadState
+    val uiScope = rememberCoroutineScope()
+    val showExams = mode == "all" || mode == "exams"
+    val showProgrammes = mode == "all" || mode == "programmes"
+    val showCalendar = mode == "all" || mode == "academicCalendar"
     val sessionKey = state.optString("accountSession")
     var selectedExam by remember(sessionKey) { mutableStateOf<Pair<String, JSONObject>?>(null) }
     var selectedProgramme by remember(sessionKey) { mutableStateOf<Pair<String, JSONObject>?>(null) }
@@ -83,35 +89,54 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
             val detail = ToolServiceData.fetchCalendarEvent(UsosClient(creds), id)
             val latest = repository.read()
             check(SharedRepository.sameAccount(creds, latest) && CampusAffiliation.selected(latest) == calendarCampus)
-            calendarEvent = title to detail
+            uiScope.launch(Dispatchers.Main.immediate) { calendarEvent = title to detail }
         }
     }
+    val heading = when (mode) {
+        "exams" -> tr("Egzaminy", "Exams", "Іспити")
+        "programmes" -> tr("Kierunki, grupy i punkty ECTS", "Programmes, groups & ECTS", "Програми, групи та ECTS")
+        "academicCalendar" -> tr("Kalendarz akademicki", "Academic calendar", "Академічний календар")
+        else -> tr("Sesja egzaminacyjna, grupy i punkty ECTS", "Exams, study groups & ECTS credits", "Екзамени, навчальні групи та кредити ECTS")
+    }
     SectionHead(
-        title = tr("Sesja egzaminacyjna, grupy i punkty ECTS", "Exams, study groups & ECTS credits", "Екзамени, навчальні групи та кредити ECTS"),
+        title = heading,
         onClick = env.refreshOrNull {
-            if (!AccountRole.lecturerOnly(state) && StudentServices.hasScope(state.optString("scopes"), "studies")) {
+            if (showExams && !AccountRole.lecturerOnly(state) && StudentServices.hasScope(state.optString("scopes"), "studies")) {
                 runCatching { StudentServiceLoader.refresh(repository, "exams") }
             }
-            StudentServiceLoader.refresh(repository, "academicCalendar")
+            if (showProgrammes && !AccountRole.lecturerOnly(state) && StudentServices.hasScope(state.optString("scopes"), "studies")) {
+                runCatching { StudentServiceLoader.refresh(repository, "programmes") }
+            }
+            if (showCalendar) {
+                StudentServiceLoader.refresh(repository, "academicCalendar")
+            }
         },
         modifier = Modifier
     )
     val examEntry = services?.optJSONObject("exams")
+    val progEntry = services?.optJSONObject("programmes") ?: services?.optJSONObject("academicCalendar")
     val calEntry = services?.optJSONObject("academicCalendar")
-    ServiceStatusBanner(
+    if (showExams) ServiceStatusBanner(
         examEntry,
         language,
         requiredScope = if (AccountRole.lecturerOnly(state)) null else "studies",
         grantedScopes = state.optString("scopes")
     )
-    ServiceStatusBanner(calEntry, language)
+    if (showProgrammes && mode == "programmes") ServiceStatusBanner(
+        progEntry,
+        language,
+        requiredScope = if (AccountRole.lecturerOnly(state)) null else "studies",
+        grantedScopes = state.optString("scopes")
+    )
+    if (showCalendar) ServiceStatusBanner(calEntry, language)
     val calData = calEntry?.optJSONObject("data")
-    val exams = examEntry?.optJSONObject("data")?.optJSONArray("exams") ?: JSONArray()
-    val events = calData?.optJSONArray("events") ?: JSONArray()
-    val progs = calData?.optJSONArray("programmes") ?: JSONArray()
-    val usedEcts = calData?.optString("usedEcts").orEmpty()
-    val primaryGroups = calData?.optJSONArray("primaryGroups") ?: JSONArray()
-    val customGroups = calData?.optJSONArray("customGroups") ?: JSONArray()
+    val progData = progEntry?.optJSONObject("data")
+    val exams = if (showExams) examEntry?.optJSONObject("data")?.optJSONArray("exams") ?: JSONArray() else JSONArray()
+    val events = if (showCalendar) calData?.optJSONArray("events") ?: JSONArray() else JSONArray()
+    val progs = if (showProgrammes) progData?.optJSONArray("programmes") ?: JSONArray() else JSONArray()
+    val usedEcts = if (showProgrammes) progData?.optString("usedEcts").orEmpty() else ""
+    val primaryGroups = if (showProgrammes) progData?.optJSONArray("primaryGroups") ?: JSONArray() else JSONArray()
+    val customGroups = if (showProgrammes) progData?.optJSONArray("customGroups") ?: JSONArray() else JSONArray()
     if (exams.length() == 0 && events.length() == 0 && progs.length() == 0 && usedEcts.isEmpty() && primaryGroups.length() == 0 && customGroups.length() == 0) {
         QuietLine(tr("Brak pobranych wydarzeń kalendarza lub egzaminów.", "No calendar events or exams loaded.", "Немає завантажених подій календаря чи іспитів."))
     } else {
@@ -145,7 +170,7 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
                             check(SharedRepository.sameAccount(state, creds))
                             val detail = ToolServiceData.fetchExamDetails(UsosClient(creds), id)
                             check(SharedRepository.sameAccount(creds, repository.read()))
-                            selectedExam = title to detail
+                            uiScope.launch(Dispatchers.Main.immediate) { selectedExam = title to detail }
                         }
                     }) else null
                 )
@@ -190,9 +215,11 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
                             check(SharedRepository.sameAccount(state, creds))
                             val detail = ToolServiceData.fetchProgrammeDetails(UsosClient(creds), id)
                             check(SharedRepository.sameAccount(creds, repository.read()))
-                            selectedStudentProgrammeId = studentProgrammeId
-                            programmeStages = null; selectedStage = null
-                            selectedProgramme = title to detail
+                            uiScope.launch(Dispatchers.Main.immediate) {
+                                selectedStudentProgrammeId = studentProgrammeId
+                                programmeStages = null; selectedStage = null
+                                selectedProgramme = title to detail
+                            }
                         }
                     }) else null
                 )
@@ -217,6 +244,7 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
             }
         }
     }
+    if (showCalendar) {
     Text(tr("Wyszukaj wydarzenia kalendarza", "Search calendar events", "Пошук подій календаря"), style = MaterialTheme.typography.titleMedium)
     OutlinedTextField(value = calendarFrom, onValueChange = { calendarFrom = it; calendarError = "" },
         label = { Text(tr("Od (RRRR-MM-DD)", "From (YYYY-MM-DD)", "Від (РРРР-ММ-ДД)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, isError = calendarError.isNotEmpty())
@@ -237,7 +265,7 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
                 val result = ToolServiceData.searchCalendar(UsosClient(creds), calendarCampus, start, end)
                 val latest = repository.read()
                 check(SharedRepository.sameAccount(creds, latest) && CampusAffiliation.selected(latest) == calendarCampus)
-                calendarResults = result; calendarEvent = null
+                uiScope.launch(Dispatchers.Main.immediate) { calendarResults = result; calendarEvent = null }
             }
         }
     }) { Text(tr("Szukaj", "Search", "Пошук")) }
@@ -255,6 +283,7 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
             }
         }
         if (result.optBoolean("truncated")) QuietLine(tr("Pokazano pierwsze 100 wydarzeń.", "Showing the first 100 events.", "Показано перші 100 подій."))
+    }
     }
     calendarEvent?.let { (fallback, event) ->
         VistulaCard {
@@ -304,7 +333,7 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
                         check(SharedRepository.sameAccount(state, creds))
                         val result = ToolServiceData.fetchStudentProgrammeStages(UsosClient(creds), id)
                         check(SharedRepository.sameAccount(creds, repository.read()) && selectedStudentProgrammeId == id)
-                        programmeStages = result; selectedStage = null
+                        uiScope.launch(Dispatchers.Main.immediate) { programmeStages = result; selectedStage = null }
                     }
                 }) { Text(tr("Zobacz etapy studiów", "View study stages", "Переглянути етапи навчання")) }
                 programmeStages?.let { result ->
@@ -325,7 +354,7 @@ internal fun ExamsAndCalendarBlock(env: ExtrasEnv) {
                                 check(SharedRepository.sameAccount(state, creds))
                                 val stage = ToolServiceData.fetchStudyStage(UsosClient(creds), id)
                                 check(SharedRepository.sameAccount(creds, repository.read()) && selectedStudentProgrammeId == selectedId)
-                                selectedStage = stage
+                                uiScope.launch(Dispatchers.Main.immediate) { selectedStage = stage }
                             }
                         }) { Text(id) }
                     }

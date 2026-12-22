@@ -269,7 +269,12 @@ class HomeScreenController private constructor() {
             })
         }
 
-        private class Deadline(val title: String, val due: LocalDate?, val open: () -> Unit)
+        private class Deadline(
+            val title: String,
+            val due: LocalDate?,
+            val time: java.time.LocalTime? = null,
+            val open: () -> Unit
+        )
 
         /** Exam registration closing dates come from the cached exams service; past ones are not deadlines any more. */
         private fun examDeadlines(activity: MainActivity, services: JSONObject?, today: LocalDate): List<Deadline> {
@@ -294,15 +299,20 @@ class HomeScreenController private constructor() {
             val all = ArrayList<Deadline>()
             if (rows != null) {
                 for (i in 0 until rows.length()) {
-                    val row = rows.getJSONObject(i)
-                    if (!row.optBoolean("done")) all.add(Deadline(row.optString("title"), TaskTools.dueDate(row)) { activity.navigate(Tabs.TASKS) })
+                    val row = rows.optJSONObject(i) ?: continue
+                    if (!row.optBoolean("done")) {
+                        all.add(Deadline(row.optString("title"), TaskTools.dueDate(row), TaskTools.dueTime(row)) {
+                            activity.openTasks(TasksUiState.FILTER_ALL)
+                        })
+                    }
                 }
             }
             all.addAll(examDeadlines(activity, services, today))
             if (all.isEmpty()) return
             // Dated items first, soonest on top; items without a date stay last.
-            val open = all.sortedWith(compareBy<Deadline> { it.due == null }.thenBy { it.due })
-            sectionLink(activity, content, R.string.deadlines_upcoming) { activity.navigate(Tabs.TASKS) }
+            val open = all.sortedWith(compareBy<Deadline> { it.due == null }.thenBy { it.due }
+                .thenBy { it.time ?: java.time.LocalTime.MAX })
+            sectionLink(activity, content, R.string.deadlines_upcoming) { activity.openTasks(TasksUiState.FILTER_ALL) }
             val box = UiHelper.card(activity, content)
             open.take(3).forEachIndexed { index, deadline ->
                 if (index > 0) UiHelper.trayDivider(activity, box)
@@ -311,7 +321,7 @@ class HomeScreenController private constructor() {
                 item.findViewById<TextView>(R.id.home_deadline_title).text = deadline.title
                 item.findViewById<TextView>(R.id.home_deadline_due).apply {
                     if (due == null) {
-                        setText(R.string.tasks_due_unknown)
+                        setText(R.string.tasks_undated)
                     } else {
                         val days = java.time.temporal.ChronoUnit.DAYS.between(today, due).toInt()
                         val countdown = when {
@@ -320,7 +330,8 @@ class HomeScreenController private constructor() {
                             days == 1 -> activity.getString(R.string.deadline_tomorrow)
                             else -> activity.resources.getQuantityString(R.plurals.deadline_in_days, days, days)
                         }
-                        text = activity.getString(R.string.deadline_line, countdown, due.format(DUE_DATE))
+                        val date = listOfNotNull(due.format(DUE_DATE), deadline.time?.toString()).joinToString(" ")
+                        text = activity.getString(R.string.deadline_line, countdown, date)
                         when {
                             days < 0 -> setTone(Tone.ERROR)
                             days <= 2 -> setTone(Tone.WARNING)
@@ -330,7 +341,7 @@ class HomeScreenController private constructor() {
                 item.setOnClickListener { deadline.open() }
                 box.addView(item)
             }
-            val openTasks = UiHelper.button(activity, activity.getString(R.string.home_open_tasks), { activity.navigate(Tabs.TASKS) }, false)
+            val openTasks = UiHelper.button(activity, activity.getString(R.string.home_open_tasks), { activity.openTasks(TasksUiState.FILTER_ALL) }, false)
             box.addView(openTasks)
             (openTasks.layoutParams as? LinearLayout.LayoutParams)?.topMargin = UiHelper.dp(activity, 8)
         }

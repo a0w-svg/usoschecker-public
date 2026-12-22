@@ -133,7 +133,8 @@ object NotificationsCenterSheet {
                     else -> Tabs.TASKS
                 }
                 addCardRow(alert.title, alert.subtitle, urgent = alert.urgent) {
-                    activity.navigate(destTab)
+                    if (destTab == Tabs.TASKS) activity.openTasks(TasksUiState.FILTER_ALL)
+                    else activity.navigate(destTab)
                 }
             }
         }

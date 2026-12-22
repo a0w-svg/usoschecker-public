@@ -17,18 +17,18 @@ internal class PaymentSource(display: JSONObject, entry: JSONObject, language: S
 
 internal object DeadlinePlanner {
     const val DAYS = 3
-    data class Task(val title: String, val days: Long)
+    data class Task(val title: String, val days: Long, val time: java.time.LocalTime? = null)
     data class Payment(val installment: PaymentInfo.Installment, val date: LocalDate)
 
     fun tasks(rows: JSONArray?, today: LocalDate): List<Task> {
         if (rows == null) return emptyList()
         return (0 until rows.length()).mapNotNull { i ->
             val row = rows.optJSONObject(i) ?: return@mapNotNull null
-            if (row.optBoolean("done")) return@mapNotNull null
+            if (row.optBoolean("done") || !row.optBoolean("reminderEnabled", true)) return@mapNotNull null
             val days = TaskTools.daysLeft(row, today) ?: return@mapNotNull null
             if (days > DAYS) return@mapNotNull null
-            Task(row.optString("title"), days)
-        }.sortedWith(compareBy<Task> { it.days < 0 }.thenBy { it.days })
+            Task(row.optString("title"), days, TaskTools.dueTime(row))
+        }.sortedWith(compareBy<Task> { it.days < 0 }.thenBy { it.days }.thenBy { it.time ?: java.time.LocalTime.MAX })
     }
 
     fun payments(state: JSONObject, language: String, today: LocalDate): List<Payment> {

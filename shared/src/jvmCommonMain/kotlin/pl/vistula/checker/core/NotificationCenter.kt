@@ -99,7 +99,7 @@ object NotificationCenter {
         for (arr in taskSources) {
             for (i in 0 until arr.length()) {
                 val row = arr.optJSONObject(i) ?: continue
-                if (row.optBoolean("done")) continue
+                if (row.optBoolean("done") || !row.optBoolean("reminderEnabled", true)) continue
                 val due = TaskTools.dueDate(row) ?: continue
                 val days = ChronoUnit.DAYS.between(today, due)
                 if (days <= TASK_WINDOW_DAYS) {
@@ -111,7 +111,8 @@ object NotificationCenter {
                         days == 1L -> localizedText(lang, "Termin jutro", "Due tomorrow", "Завтра")
                         else -> localizedText(lang, "Za $days dni · $due", "In $days days · $due", "Через $days дн. · $due")
                     }
-                    alerts.add(AlertItem("task", title, subtitle, "tasks", days <= 3L, due))
+                    val deadline = TaskTools.dueTime(row)?.let { "$subtitle · $it" } ?: subtitle
+                    alerts.add(AlertItem("task", title, deadline, "tasks", days <= TASK_WINDOW_DAYS, due))
                 }
             }
         }

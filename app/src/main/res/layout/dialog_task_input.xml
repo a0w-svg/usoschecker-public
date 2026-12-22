@@ -133,5 +133,34 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="@string/schedule_btn_choose_date" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/task_time"
+            style="@style/Widget.Vistula.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/task_set_time" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/task_clear_time"
+            style="@style/Widget.Vistula.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/task_clear_time" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/task_clear_date"
+            style="@style/Widget.Vistula.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/task_clear_date" />
+
+        <CheckBox
+            android:id="@+id/task_reminder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/task_include_reminder"
+            android:textColor="@color/app_ink" />
     </LinearLayout>
 </ScrollView>

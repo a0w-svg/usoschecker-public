@@ -1,0 +1,10 @@
+<resources>
+    <string name="tasks_undated">Bez terminu</string>
+    <string name="task_set_time">Ustaw godzinę</string>
+    <string name="task_time_value">Godzina: %1$s</string>
+    <string name="task_clear_time">Usuń godzinę</string>
+    <string name="task_clear_date">Usuń termin</string>
+    <string name="task_include_reminder">Uwzględnij w przypomnieniach o zadaniach</string>
+    <string name="task_muted">Bez przypomnienia</string>
+    <string name="task_resume_platon">Przywróć termin z Platona przy synchronizacji</string>
+</resources>

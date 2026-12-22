@@ -2,21 +2,24 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginBottom="12dp"
+    android:background="@drawable/bg_card"
+    android:paddingHorizontal="4dp"
     android:orientation="vertical" android:foreground="?attr/selectableItemBackground"
     android:clickable="true" android:focusable="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:minHeight="80dp" android:gravity="center_vertical" android:orientation="horizontal"
         android:paddingTop="12dp" android:paddingBottom="12dp">
         <CheckBox android:id="@+id/task_item_btn_toggle" android:layout_width="48dp"
-            android:layout_height="48dp" android:buttonTint="@color/app_muted"/>
+            android:layout_height="48dp" android:buttonTint="@color/app_accent"/>
         <LinearLayout android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="wrap_content" android:orientation="vertical">
             <TextView android:id="@+id/task_item_title" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:textSize="16sp" android:textStyle="bold"
+                android:layout_height="wrap_content" android:textSize="17sp" android:textStyle="bold"
                 android:textColor="@color/app_ink"/>
             <TextView android:id="@+id/task_item_due" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginTop="5dp"
-                android:textSize="12sp" android:textColor="@color/app_muted"/>
+                android:textSize="14sp" android:textColor="@color/app_muted"/>
             <ProgressBar android:id="@+id/task_item_progress" style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent" android:layout_height="4dp"
                 android:layout_marginTop="6dp" android:max="100" android:visibility="gone"
@@ -27,6 +30,5 @@
             android:src="@drawable/ic_schedule_more" android:padding="12dp"
             android:contentDescription="@string/tasks_options" app:tint="@color/app_muted"/>
     </LinearLayout>
-    <View android:layout_width="match_parent" android:layout_height="1dp"
-        android:layout_marginStart="48dp" android:layout_marginEnd="8dp" android:background="@color/app_outline_soft"/>
+
 </LinearLayout>

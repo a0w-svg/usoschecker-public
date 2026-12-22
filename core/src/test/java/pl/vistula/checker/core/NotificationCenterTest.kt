@@ -8,6 +8,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationCenterTest {
+    @Test fun mutedDeadlinesStayOutOfTheBadgeAndTimedTasksShowTheirTime() {
+        val today = LocalDate.of(2026, 12, 21)
+        val rows = JSONArray()
+            .put(JSONObject().put("title", "Muted").put("due", today.toString()).put("reminderEnabled", false))
+            .put(JSONObject().put("title", "Essay").put("due", today.toString()).put("dueTime", "12:45"))
+        val feed = NotificationCenter.build(JSONObject().put("tasks", rows), null, "en", false, today)
+        assertEquals(1, feed.badgeCount)
+        assertTrue(feed.alerts.single().subtitle.contains("12:45"))
+    }
+
     @Test
     fun aggregatesPlatonAlertsChangesAndNewsAndSuppressesDemoUnread() {
         val today = LocalDate.of(2026, 12, 20)

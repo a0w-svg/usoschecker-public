@@ -41,6 +41,22 @@ object TaskTools {
     fun progress(task: JSONObject): Int =
         if (task.optBoolean("done")) 100 else maxOf(0, minOf(99, task.optInt("progress", 0)))
 
+    fun dueTime(task: JSONObject): java.time.LocalTime? {
+        val raw = task.optString("dueTime")
+        if (raw.isBlank() || dueDate(task) == null) return null
+        return try {
+            java.time.LocalTime.parse(raw).withSecond(0).withNano(0)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+
+    /** Apply explicit editor changes without completing partially synced tasks. */
+    fun applyProgress(entry: JSONObject, percent: Int) {
+        entry.put("progress", percent.coerceIn(0, 100))
+            .put("done", percent >= 100).put("progressManual", true)
+    }
+
     /** Days until the deadline (negative when overdue), or null without a valid date. */
     @JvmStatic
     fun daysLeft(task: JSONObject, today: LocalDate): Long? =
@@ -81,6 +97,7 @@ object TaskTools {
                 task.optString("course"),
                 task.optString("notes"),
                 task.optString("due"),
+                task.optString("dueTime"),
                 task.optString("platonUrl"),
                 if (task.optString("platonUrl").isEmpty()) "" else "Platon",
             )) return false
@@ -90,6 +107,7 @@ object TaskTools {
             "platon" -> PlatonLinks.isTaskLink(task.optString("platonUrl"))
             "open" -> !done
             "done" -> done
+            "undated" -> !done && due == null
             "today" -> !done && today == due
             "overdue" -> !done && due != null && due.isBefore(today)
             "week" -> !done && due != null && !due.isBefore(today) && due.isBefore(today.plusDays(7))
@@ -105,7 +123,7 @@ object TaskTools {
         val byDue = Comparator.comparing<JSONObject, LocalDate?>(
             { dueDate(it) },
             Comparator.nullsLast(Comparator.naturalOrder())
-        )
+        ).thenComparing { dueTime(it) ?: java.time.LocalTime.MAX }
         val byPriority = Comparator.comparingInt<JSONObject> { priority(it) }.reversed()
         val byTitle = Comparator.comparing<JSONObject, String> { it.optString("title").lowercase(Locale.ROOT) }
         val selected = when (order) {

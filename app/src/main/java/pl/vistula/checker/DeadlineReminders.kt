@@ -110,7 +110,7 @@ internal object DeadlineReminders {
                 days == 1 -> text.getString(R.string.deadline_tomorrow)
                 else -> text.resources.getQuantityString(R.plurals.deadline_in_days, days, days)
             }
-            text.getString(R.string.deadline_line, due, task.title)
+            text.getString(R.string.deadline_line, task.time?.let { "$due · $it" } ?: due, task.title)
         }
     }
 }

@@ -29,7 +29,7 @@ class TasksUiState {
     companion object {
         const val FILTER_ALL = "all"
         const val ORDER_DUE = "due"
-        val FILTERS = arrayOf(FILTER_ALL, "open", "done", "platon", "today", "week", "overdue")
+        val FILTERS = arrayOf(FILTER_ALL, "open", "done", "platon", "today", "week", "overdue", "undated")
         val ORDERS = arrayOf(ORDER_DUE, "priority", "title")
     }
 }

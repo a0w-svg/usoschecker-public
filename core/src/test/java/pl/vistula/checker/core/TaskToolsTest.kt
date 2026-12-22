@@ -6,6 +6,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskToolsTest {
+    @Test fun progressCanFinishAndReopenTasks() {
+        val entry = JSONObject()
+        TaskTools.applyProgress(entry, 100)
+        assertTrue(entry.getBoolean("done"))
+        TaskTools.applyProgress(entry, 60)
+        assertFalse(entry.getBoolean("done"))
+        assertTrue(entry.getBoolean("progressManual"))
+        assertEquals(60, TaskTools.progress(entry))
+    }
+
+    @Test fun deadlineOrderAndUndatedFilterIgnoreInvalidTimes() {
+        val date = java.time.LocalDate.of(2026, 12, 31)
+        val rows = JSONArray()
+        for (time in listOf("invalid", "18:00", "09:15")) {
+            rows.put(JSONObject().put("due", date.toString()).put("dueTime", time))
+        }
+        assertEquals(listOf("09:15", "18:00", "invalid"), TaskTools.sorted(rows, "due").map { it.getString("dueTime") })
+        val entry = JSONObject().put("dueTime", "18:00")
+        assertNull(TaskTools.dueTime(entry))
+        assertTrue(TaskTools.matches(entry, "undated", "", date))
+        assertFalse(TaskTools.matches(entry.put("done", true), "undated", "", date))
+    }
+
     @Test
     fun saveEnforcesLimitButAllowsEditingAtCapacity() {
         val rows = JSONArray()

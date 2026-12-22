@@ -1,0 +1,10 @@
+<resources>
+    <string name="tasks_undated">No deadline</string>
+    <string name="task_set_time">Set time</string>
+    <string name="task_time_value">Time: %1$s</string>
+    <string name="task_clear_time">Clear time</string>
+    <string name="task_clear_date">Remove deadline</string>
+    <string name="task_include_reminder">Include in task reminders</string>
+    <string name="task_muted">Reminders off</string>
+    <string name="task_resume_platon">Restore the Platon deadline on next sync</string>
+</resources>

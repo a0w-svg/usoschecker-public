@@ -278,6 +278,25 @@ class CleanUxRegressionTest {
         }
     }
 
+    @Test fun editedTaskCanBeMutedAndHaveItsDeadlineRemoved() {
+        val saved = java.util.concurrent.atomic.AtomicReference<JSONObject>()
+        main {
+            val existing = JSONObject().put("id", "task").put("title", "Essay")
+                .put("due", "2027-01-03").put("dueTime", "10:00")
+            TasksScreenController.showTaskDialog(rule.activity, existing, "", 1,
+                object : TasksScreenController.TaskCallback {
+                    override fun onSaveTask(task: JSONObject) { saved.set(task) }
+                    override fun onMutateTask(id: String, remove: Boolean) {}
+                })
+        }
+        onView(withId(R.id.task_reminder)).inRoot(isDialog()).perform(scrollTo(), click())
+        onView(withId(R.id.task_clear_date)).inRoot(isDialog()).perform(scrollTo(), click())
+        onView(withText(R.string.btn_save)).inRoot(isDialog()).perform(click())
+        assertFalse(saved.get().has("due"))
+        assertFalse(saved.get().has("dueTime"))
+        assertFalse(saved.get().getBoolean("reminderEnabled"))
+    }
+
     @Test
     fun invalidTaskStaysOpenWithoutSaving() {
         val saves = AtomicInteger()

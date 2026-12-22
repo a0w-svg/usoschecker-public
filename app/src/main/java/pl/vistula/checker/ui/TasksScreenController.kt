@@ -99,7 +99,7 @@ class TasksScreenController private constructor() {
                 val chip = com.google.android.material.chip.Chip(activity).apply {
                     id = View.generateViewId()
                     isCheckable = true
-                    text = "${activity.getString(FILTER_LABELS[index])} (${numbers[index]})"
+                    text = activity.getString(R.string.task_filter_count, activity.getString(FILTER_LABELS[index]), numbers[index])
                     setOnClickListener { if (key != taskFilter) onFilterChanged.accept(key) }
                 }
                 chips.addView(chip)
@@ -180,16 +180,22 @@ class TasksScreenController private constructor() {
                         val t = rows.optJSONObject(i) ?: continue
                         if (PlatonLinks.isTaskLink(t.optString("platonUrl"))) platon++
                         val isDone = t.optBoolean("done")
-                        if (isDone) done++ else pending++
+                        if (isDone) {
+                            done++
+                            continue
+                        }
+                        pending++
                         val due = TaskTools.dueDate(t)
-                        if (!isDone && due == null) undated++
-                        if (!isDone && due != null) {
-                            if (due.isBefore(today)) overdue++
-                            if (due == today) dueToday++
-                            if (!due.isBefore(today) && due.isBefore(today.plusDays(7))) week++
+                        when {
+                            due == null -> undated++
+                            due.isBefore(today) -> overdue++
+                            due.isBefore(today.plusDays(7)) -> {
+                                week++
+                                if (due == today) dueToday++
+                            }
                         }
                     }
-                    return TaskCounts(rows.length(), pending, done, platon, dueToday, week, overdue, undated)
+                    return TaskCounts(pending + done, pending, done, platon, dueToday, week, overdue, undated)
                 }
             }
         }
@@ -237,7 +243,7 @@ class TasksScreenController private constructor() {
             val filters = menu.addSubMenu(R.string.tasks_filter_title)
             val numbers = counts.asArray()
             TasksUiState.FILTERS.forEachIndexed { i, key ->
-                filters.add("${activity.getString(FILTER_LABELS[i])} (${numbers[i]})")
+                filters.add(activity.getString(R.string.task_filter_count, activity.getString(FILTER_LABELS[i]), numbers[i]))
                     .setCheckable(true)
                     .setChecked(key == taskFilter)
                     .setOnMenuItemClickListener { onFilterChanged.accept(key); true }

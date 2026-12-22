@@ -33,6 +33,65 @@ class ToolServicesTest {
         override fun update(operation: StateRepository.Update) = operation.apply(state)
     }
 
+    @Test fun mailboxRefreshKeepsCachedSubjectsOnFailureAndReadsFullMessageOnDemand() {
+        val store = JSONObject()
+        val state = credentials().put("scopes", "mailclient")
+        val client = UsosClient(state, {}) { url ->
+            when {
+                url.contains("mailclient/user?") -> Connection("""[{"id":"7","subject":"Exam","content":"private"}]""")
+                url.contains("mailclient/cases_categories?") -> Connection("[]")
+                url.contains("mailclient/message?") -> Connection(JSONObject().put("id", "7")
+                    .put("content", "x".repeat(15000)).toString())
+                else -> error("Unexpected endpoint")
+            }
+        }
+        StudentServiceLoader.fetch(store, "usosmail") { ToolServiceData.fetch(client, "usosmail") }
+        val invalid = UsosClient(state, {}) { Connection("invalid") }
+        StudentServiceLoader.fetch(store, "usosmail") { ToolServiceData.fetch(invalid, "usosmail") }
+        val row = store.getJSONObject("usosmail").getJSONObject("data").getJSONArray("messages").getJSONObject(0)
+        assertEquals("Exam", row.getString("subject"))
+        assertFalse(row.has("content"))
+        assertEquals(15000, ToolServiceData.fetchMailMessage(client, "7").getString("content").length)
+    }
+
+    @Test fun mailSendUsesSingleSignedFormAndRequiresConfirmationId() {
+        val state = credentials().put("scopes", "mailclient")
+        val response = Connection("""{"message_id":123}""")
+        val client = UsosClient(state, {}) { url ->
+            assertEquals(UsosClient.BASE + "services/mailclient/create_and_send_message", url)
+            response
+        }
+        val emails = listOf("a+b@example.org", "b@example.org")
+        assertEquals("123", client.sendMail(emails, "Hello", "A & B\nC", "uk"))
+        assertEquals("POST", response.requestMethod)
+        val form = java.net.URLDecoder.decode(response.sent.toString("UTF-8"), "UTF-8")
+        assertTrue(form.contains("emails=a+b@example.org|b@example.org"))
+        assertTrue(form.contains("content=A & B\nC"))
+        assertTrue(form.contains("lang=en"))
+        assertTrue(form.contains("oauth_signature="))
+        var attempts = 0
+        val uncertain = UsosClient(state, {}) { attempts++; Connection("{}") }
+        assertTrue(runCatching { uncertain.sendMail(emails, "Hello", "text", "pl") }.isFailure)
+        assertEquals(1, attempts)
+    }
+
+    @Test fun mailRejectsInvalidInputAndNeverRetriesTimeouts() {
+        var attempts = 0
+        fun client(state: JSONObject) = UsosClient(state, {}) {
+            attempts++
+            throw java.net.SocketTimeoutException()
+        }
+        val mail = client(credentials().put("scopes", "mailclient"))
+        val emails = listOf("a@example.org")
+        assertTrue(runCatching { client(credentials()).sendMail(emails, "s", "b", "en") }.isFailure)
+        assertTrue(runCatching { mail.sendMail(listOf("a@b|c@d"), "s", "b", "en") }.isFailure)
+        assertTrue(runCatching { mail.sendMail(emails, "s".repeat(201), "b", "en") }.isFailure)
+        assertTrue(runCatching { mail.sendMail(emails, "s", "b".repeat(15001), "en") }.isFailure)
+        assertEquals(0, attempts)
+        assertTrue(runCatching { mail.sendMail(emails, "s", "b", "en") }.isFailure)
+        assertEquals(1, attempts)
+    }
+
     @Test fun teacherSearchUsesDocumentedResponseAndArguments() {
         val requests = mutableListOf<String>()
         val client = UsosClient(credentials(), {}) { address ->

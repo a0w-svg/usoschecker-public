@@ -429,13 +429,14 @@ object ToolServiceData {
             }
             "usosmail" -> {
                 val diag = ServiceDiagnostics()
-                val messages = diag.guard("messages", JSONArray()) {
-                    JSONArray(client.get("services/mailclient/user", mapOf(
-                        "fields" to "id|subject|status|date"
-                    )))
-                }
+                // Propagate list failures so the loader retains the previous mailbox.
+                val messages = JSONArray(client.get("services/mailclient/user", mapOf(
+                    "fields" to "id|subject|status|date"
+                )))
                 val categories: Any = diag.guard("mailCategories", JSONArray()) {
-                    JSONTokener(client.get("services/mailclient/cases_categories", emptyMap())).nextValue()
+                    JSONArray(client.get("services/mailclient/cases_categories", mapOf(
+                        "active_only" to "true", "fields" to "id|email|email_description"
+                    )))
                 }
                 return diag.attachTo(LecturerServices.safeCommunications(JSONArray(), JSONArray(), messages, categories, JSONArray()))
             }

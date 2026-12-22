@@ -14,7 +14,7 @@ object StudentExtras {
     const val MAX_QUESTIONS = 100
     const val MAX_ANSWERS = 20
     const val MAX_ATTACHMENTS = 20
-    const val MAX_MESSAGE_CHARS = 8000
+    const val MAX_MESSAGE_CHARS = 15000
 
     private val NUMERIC_HEX_ENTITY = Regex("&#[xX]([0-9A-Fa-f]{1,6});")
     private val NUMERIC_DEC_ENTITY = Regex("&#([0-9]{1,7});")

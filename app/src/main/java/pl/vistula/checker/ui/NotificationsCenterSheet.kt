@@ -1,43 +1,18 @@
 package pl.vistula.checker.ui
 
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import androidx.core.widget.NestedScrollView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import pl.vistula.checker.core.NotificationCenter
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
-import java.time.LocalDate
-import org.json.JSONArray
-import org.json.JSONObject
 import pl.vistula.checker.MainActivity
 import pl.vistula.checker.R
-import pl.vistula.checker.UsosClient
-import pl.vistula.checker.core.NotificationCenter
-import pl.vistula.checker.core.Snapshot
 
-/** Dedicated Notifications Center modal sheet opened by the Today bell button. */
 object NotificationsCenterSheet {
-    @JvmStatic
-    fun show(
-        activity: MainActivity,
-        display: JSONObject,
-        state: JSONObject,
-        demo: Boolean,
-        demoTasks: JSONArray? = null
-    ): BottomSheetDialog {
-        val lang = Language.currentLocale(activity).language
-        val snapshot = display.optJSONObject("snapshot")?.let { runCatching { Snapshot.from(it) }.getOrNull() }
-        val feed = NotificationCenter.build(
-            state = state,
-            snapshot = snapshot,
-            language = lang,
-            demo = demo,
-            today = LocalDate.now(UsosClient.ZONE),
-            extraTasks = if (demo) demoTasks else null
-        )
-
+    fun show(activity: MainActivity, feed: NotificationCenter.Feed): BottomSheetDialog {
         val dialog = BottomSheetDialog(activity)
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -46,30 +21,17 @@ object NotificationsCenterSheet {
             setPadding(padH, padV, padH, padV)
         }
 
-        // Header row: title + Notification settings button + Close
-        val header = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val title = UiHelper.text(activity, activity.getString(R.string.notifications_center_title), 18, Tone.INK, true)
-        header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val settingsBtn = MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = activity.getString(R.string.notifications_center_settings)
-            minHeight = UiHelper.dp(activity, 40)
-            setOnClickListener {
-                dialog.dismiss()
-                activity.openAccountSection("settings.notifications")
-            }
-        }
-        header.addView(settingsBtn)
-        root.addView(header)
-
-        val scroll = ScrollView(activity)
+        root.addView(UiHelper.text(activity, activity.getString(R.string.notifications_center_title), 18, Tone.INK, true))
+        val scroll = NestedScrollView(activity)
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, UiHelper.dp(activity, 8), 0, UiHelper.dp(activity, 8))
         }
         scroll.addView(body)
+        body.addView(UiHelper.actionRow(activity, activity.getString(R.string.notifications_center_settings)) {
+            dialog.dismiss()
+            activity.openAccountSection("settings.notifications")
+        })
 
         fun sectionHeader(label: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
             val row = LinearLayout(activity).apply {
@@ -84,6 +46,8 @@ object NotificationsCenterSheet {
             if (actionLabel != null && onAction != null) {
                 val link = UiHelper.text(activity, actionLabel, 13, Tone.INK, true).apply {
                     setTextColor(activity.getColor(R.color.app_accent))
+                    minimumHeight = UiHelper.dp(activity, 48)
+                    gravity = Gravity.CENTER_VERTICAL
                     isClickable = true
                     isFocusable = true
                     setPadding(UiHelper.dp(activity, 8), UiHelper.dp(activity, 4), UiHelper.dp(activity, 4), UiHelper.dp(activity, 4))
@@ -100,6 +64,8 @@ object NotificationsCenterSheet {
         fun addCardRow(headline: String, subtitle: String, urgent: Boolean = false, onClick: () -> Unit) {
             val card = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                minimumHeight = UiHelper.dp(activity, 48)
+                gravity = Gravity.CENTER_VERTICAL
                 setBackgroundResource(R.drawable.bg_card)
                 val p = UiHelper.dp(activity, 12)
                 setPadding(p, p, p, p)
@@ -222,6 +188,8 @@ object NotificationsCenterSheet {
         })
 
         dialog.setContentView(root)
+        dialog.behavior.skipCollapsed = true
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dialog.show()
         return dialog
     }

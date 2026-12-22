@@ -16,6 +16,15 @@ class DeadlinePlannerTest {
         .put("token", "fixture").put("scopes", "grades|payments").put("successAt", 100)
         .put("snapshot", JSONObject().put("payments", PaymentInfo(emptyList(), items.toList()).json()))
 
+    @Test fun remindersRespectIndividualOptOutAndShowEarliestTimeFirst() {
+        val tasks = JSONArray()
+        for (time in listOf("", "17:15", "08:00", "06:00")) {
+            tasks.put(JSONObject().put("due", today.toString()).put("dueTime", time)
+                .put("reminderEnabled", time != "06:00"))
+        }
+        assertEquals(listOf("08:00", "17:15", null), DeadlinePlanner.tasks(tasks, today).map { it.time?.toString() })
+    }
+
     @Test fun openTasksIncludeOverdueAndThreeDaysAheadAcrossNewYear() {
         val tasks = JSONArray().put("invalid")
         for (day in -1L..4L) tasks.put(JSONObject().put("due", today.plusDays(day)).put("title", "Task $day"))

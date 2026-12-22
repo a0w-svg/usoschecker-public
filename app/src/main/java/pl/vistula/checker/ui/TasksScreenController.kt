@@ -79,9 +79,9 @@ class TasksScreenController private constructor() {
             if (rows.length() > 0) figures.add(activity.getString(R.string.tasks_summary_progress, TaskTools.completionPercent(rows)))
             if (counts.overdue > 0) figures.add(activity.getString(R.string.tasks_summary_overdue, counts.overdue))
             if (figures.isNotEmpty()) extra.add(figures.joinToString(" · "))
-            val syncedAt = prefs.platonSyncedAt
+            val syncedAt = if (activity.isDemo()) 0L else prefs.platonSyncedAt
             if (syncedAt > 0) extra.add(activity.getString(R.string.tasks_platon_last_sync, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(syncedAt))))
-            val syncError = prefs.platonLastError
+            val syncError = if (activity.isDemo()) null else prefs.platonLastError
             if (!syncError.isNullOrEmpty()) extra.add(activity.getString(R.string.tasks_platon_last_error, syncError))
             val summary = activity.getString(R.string.tasks_summary, counts.pending, counts.done)
             screen.findViewById<TextView>(R.id.tasks_summary_extra).apply {
@@ -89,6 +89,28 @@ class TasksScreenController private constructor() {
                 visibility = if (extra.isEmpty()) View.GONE else View.VISIBLE
             }
             screen.findViewById<TextView>(R.id.tasks_summary).text = summary
+            screen.findViewById<android.widget.ProgressBar>(R.id.tasks_completion).apply {
+                progress = TaskTools.completionPercent(rows)
+                visibility = if (rows.length() == 0) View.GONE else View.VISIBLE
+            }
+            val chips = screen.findViewById<com.google.android.material.chip.ChipGroup>(R.id.tasks_quick_filters)
+            val numbers = counts.asArray()
+            TasksUiState.FILTERS.forEachIndexed { index, key ->
+                val chip = com.google.android.material.chip.Chip(activity).apply {
+                    id = View.generateViewId()
+                    isCheckable = true
+                    text = activity.getString(R.string.task_filter_count, activity.getString(FILTER_LABELS[index]), numbers[index])
+                    setOnClickListener { if (key != taskFilter) onFilterChanged.accept(key) }
+                }
+                chips.addView(chip)
+                if (key == taskFilter) {
+                    chips.check(chip.id)
+                    chip.post {
+                        val strip = chips.parent as? android.widget.HorizontalScrollView
+                        if (strip != null) strip.scrollTo(chip.left - (strip.width - chip.width) / 2, 0)
+                    }
+                }
+            }
             screen.findViewById<View>(R.id.tasks_add).setOnClickListener {
                 showTaskDialog(activity, null, "", rows.length(), callback)
             }
@@ -141,9 +163,9 @@ class TasksScreenController private constructor() {
 
         /** Counts shown in the filter menu and summary line. */
         private class TaskCounts(
-            val total: Int, val pending: Int, val done: Int, val platon: Int, val today: Int, val week: Int, val overdue: Int
+            val total: Int, val pending: Int, val done: Int, val platon: Int, val today: Int, val week: Int, val overdue: Int, val undated: Int
         ) {
-            fun asArray() = intArrayOf(total, pending, done, platon, today, week, overdue)
+            fun asArray() = intArrayOf(total, pending, done, platon, today, week, overdue, undated)
 
             companion object {
                 fun of(rows: JSONArray, today: LocalDate): TaskCounts {
@@ -152,27 +174,35 @@ class TasksScreenController private constructor() {
                     var dueToday = 0
                     var week = 0
                     var overdue = 0
+                    var undated = 0
                     var platon = 0
                     for (i in 0 until rows.length()) {
                         val t = rows.optJSONObject(i) ?: continue
                         if (PlatonLinks.isTaskLink(t.optString("platonUrl"))) platon++
                         val isDone = t.optBoolean("done")
-                        if (isDone) done++ else pending++
+                        if (isDone) {
+                            done++
+                            continue
+                        }
+                        pending++
                         val due = TaskTools.dueDate(t)
-                        if (!isDone && due != null) {
-                            if (due.isBefore(today)) overdue++
-                            if (due == today) dueToday++
-                            if (!due.isBefore(today) && due.isBefore(today.plusDays(7))) week++
+                        when {
+                            due == null -> undated++
+                            due.isBefore(today) -> overdue++
+                            due.isBefore(today.plusDays(7)) -> {
+                                week++
+                                if (due == today) dueToday++
+                            }
                         }
                     }
-                    return TaskCounts(rows.length(), pending, done, platon, dueToday, week, overdue)
+                    return TaskCounts(pending + done, pending, done, platon, dueToday, week, overdue, undated)
                 }
             }
         }
 
         private val FILTER_LABELS = intArrayOf(
             R.string.tasks_chip_all, R.string.tasks_chip_open, R.string.tasks_chip_done, R.string.tasks_platon_title,
-            R.string.tasks_chip_today, R.string.tasks_chip_week, R.string.tasks_chip_overdue
+            R.string.tasks_chip_today, R.string.tasks_chip_week, R.string.tasks_chip_overdue, R.string.tasks_undated
         )
         private val ORDER_LABELS = intArrayOf(R.string.tasks_sort_due, R.string.tasks_sort_priority, R.string.tasks_sort_title)
 
@@ -213,7 +243,7 @@ class TasksScreenController private constructor() {
             val filters = menu.addSubMenu(R.string.tasks_filter_title)
             val numbers = counts.asArray()
             TasksUiState.FILTERS.forEachIndexed { i, key ->
-                filters.add("${activity.getString(FILTER_LABELS[i])} (${numbers[i]})")
+                filters.add(activity.getString(R.string.task_filter_count, activity.getString(FILTER_LABELS[i]), numbers[i]))
                     .setCheckable(true)
                     .setChecked(key == taskFilter)
                     .setOnMenuItemClickListener { onFilterChanged.accept(key); true }
@@ -287,12 +317,13 @@ class TasksScreenController private constructor() {
                 title.paintFlags = title.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             }
 
-            val dueTime = task.optString("dueTime")
+            val dueTime = TaskTools.dueTime(task)?.toString().orEmpty()
             val formattedDate = (due?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))?.let { if (dueTime.isEmpty()) it else "$it $dueTime" })
                 ?: activity.getString(R.string.tasks_due_unknown)
             var statusText = when {
+                due == null -> activity.getString(if (done) R.string.tasks_chip_done else R.string.tasks_undated)
                 done -> activity.getString(R.string.tasks_status_done, formattedDate)
-                due != null && due.isBefore(today) -> activity.getString(R.string.tasks_status_overdue, formattedDate)
+                due.isBefore(today) -> activity.getString(R.string.tasks_status_overdue, formattedDate)
                 today == due -> activity.getString(R.string.tasks_status_today, formattedDate)
                 else -> activity.getString(R.string.tasks_status_due, formattedDate)
             }
@@ -309,6 +340,9 @@ class TasksScreenController private constructor() {
                 visibility = if (!done && percent > 0) View.VISIBLE else View.GONE
                 progress = percent
                 contentDescription = activity.getString(R.string.tasks_progress_label, percent)
+            }
+            if (!done && due != null && !task.optBoolean("reminderEnabled", true)) {
+                statusText += " · " + activity.getString(R.string.task_muted)
             }
             if (!done && percent > 0) statusText += " · $percent%"
             dueView.text = statusText
@@ -341,6 +375,15 @@ class TasksScreenController private constructor() {
             popup.menu.add(R.string.tasks_btn_edit).setOnMenuItemClickListener {
                 showTaskDialog(activity, task, "", total, callback)
                 true
+            }
+            if (task.optBoolean("deadlineManual")) {
+                popup.menu.add(R.string.task_resume_platon).setOnMenuItemClickListener {
+                    val updated = JSONObject(task.toString())
+                    updated.remove("deadlineManual")
+                    updated.put("refreshDeadline", true)
+                    callback.onSaveTask(updated)
+                    true
+                }
             }
             popup.menu.add(if (done) R.string.tasks_btn_mark_open else R.string.tasks_btn_mark_done).setOnMenuItemClickListener {
                 callback.onMutateTask(id, false)
@@ -447,19 +490,39 @@ class TasksScreenController private constructor() {
             })
 
             val storedDue = if (existing == null) null else TaskTools.dueDate(existing)
-            var due = storedDue ?: LocalDate.now(UsosClient.ZONE)
-            dateBtn.text = activity.getString(R.string.task_due_date, due.toString())
+            var due = if (existing == null) LocalDate.now(UsosClient.ZONE) else storedDue
+            val storedTime = existing?.let(TaskTools::dueTime)
+            var time = storedTime
+            val timeBtn = dialogView.findViewById<MaterialButton>(R.id.task_time)
+            val clearDate = dialogView.findViewById<MaterialButton>(R.id.task_clear_date)
+            val clearTime = dialogView.findViewById<MaterialButton>(R.id.task_clear_time)
+            val reminder = dialogView.findViewById<CheckBox>(R.id.task_reminder)
+            reminder.isChecked = existing?.optBoolean("reminderEnabled", true) ?: true
+            fun updateDeadline() {
+                dateBtn.text = due?.let { activity.getString(R.string.task_due_date, it.toString()) }
+                    ?: activity.getString(R.string.schedule_btn_choose_date)
+                timeBtn.text = time?.let { activity.getString(R.string.task_time_value, it.toString()) }
+                    ?: activity.getString(R.string.task_set_time)
+                clearDate.visibility = if (due == null) View.GONE else View.VISIBLE
+                timeBtn.visibility = clearDate.visibility
+                clearTime.visibility = if (time == null) View.GONE else View.VISIBLE
+                reminder.visibility = clearDate.visibility
+            }
+            updateDeadline()
+            clearDate.setOnClickListener { due = null; time = null; updateDeadline() }
+            clearTime.setOnClickListener { time = null; updateDeadline() }
             dateBtn.setOnClickListener {
-                DatePickerDialog(
-                    activity,
-                    { _, year, month, day ->
-                        due = LocalDate.of(year, month + 1, day)
-                        dateBtn.text = activity.getString(R.string.task_due_date, due.toString())
-                    },
-                    due.year,
-                    due.monthValue - 1,
-                    due.dayOfMonth
-                ).show()
+                val start = due ?: LocalDate.now(UsosClient.ZONE)
+                DatePickerDialog(activity, { _, year, month, day ->
+                    due = LocalDate.of(year, month + 1, day)
+                    updateDeadline()
+                }, start.year, start.monthValue - 1, start.dayOfMonth).show()
+            }
+            timeBtn.setOnClickListener {
+                android.app.TimePickerDialog(activity, { _, hour, minute ->
+                    time = java.time.LocalTime.of(hour, minute)
+                    updateDeadline()
+                }, time?.hour ?: 12, time?.minute ?: 0, true).show()
             }
 
             val dialog = MaterialAlertDialogBuilder(activity)
@@ -510,12 +573,19 @@ class TasksScreenController private constructor() {
                                 if (link.isEmpty()) entry.remove("platonUrl") else entry.put("platonUrl", link)
                                 entry.put("id", if (existing == null) UUID.randomUUID().toString() else existing.optString("id").ifEmpty { UUID.randomUUID().toString() })
                                     .put("title", title)
-                                    .put("due", due.toString())
-                                    .put("done", existing != null && existing.optBoolean("done"))
-                                    .put("progress", if (existing != null && existing.optBoolean("done")) 100 else minOf(progressBar.progress, 100))
-                                    .put("progressManual", progressTouched || (existing != null && existing.optBoolean("progressManual")))
+                                    .put("due", due?.toString())
+                                    .put("dueTime", time?.toString())
+                                    .put("reminderEnabled", reminder.isChecked)
                                     .put("priority", priority.selectedItemPosition)
                                     .put("notes", notesText.trim())
+                                if (existing == null || progressTouched) {
+                                    TaskTools.applyProgress(entry, progressBar.progress)
+                                    if (!progressTouched) entry.remove("progressManual")
+                                }
+                                if (existing?.optString("source") == "platon" && (due != storedDue || time != storedTime)) {
+                                    entry.remove("refreshDeadline")
+                                    entry.put("deadlineManual", true)
+                                }
                                 dialog.dismiss()
                                 callback.onSaveTask(entry)
                             } catch (_: JSONException) {

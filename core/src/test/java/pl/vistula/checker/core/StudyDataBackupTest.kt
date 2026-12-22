@@ -16,7 +16,7 @@ class StudyDataBackupTest {
                 .put("id", "t1")
                 .put("title", "Homework")
                 .put("course", "Algebra")
-                .put("due", "2026-12-25")
+                .put("due", "2026-12-25").put("dueTime", "18:45").put("reminderEnabled", false)
                 .put("done", false)
                 .put("secret", "SHOULD_NOT_APPEAR")
                 .put("token", "OAUTH_SECRET_LEAK")
@@ -56,6 +56,8 @@ class StudyDataBackupTest {
 
         val imported = StudyDataBackup.parseImport(exported)
         assertEquals(1, imported.tasks.length())
+        assertEquals("18:45", imported.tasks.getJSONObject(0).getString("dueTime"))
+        assertFalse(imported.tasks.getJSONObject(0).getBoolean("reminderEnabled"))
         assertEquals("Homework", imported.tasks.getJSONObject(0).getString("title"))
         val k1 = imported.attendance.getJSONObject("k1")
         assertEquals("Algebra", k1.getString("name"))

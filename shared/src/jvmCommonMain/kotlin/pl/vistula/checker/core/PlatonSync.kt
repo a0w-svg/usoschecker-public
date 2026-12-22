@@ -65,8 +65,11 @@ object PlatonSync {
         val before = entry.toString()
         entry.put("title", remote.title)
         if (remote.course.isEmpty()) entry.remove("course") else entry.put("course", remote.course)
-        if (remote.due != null) entry.put("due", remote.due.toString())
-        if (remote.dueTime.isEmpty()) entry.remove("dueTime") else entry.put("dueTime", remote.dueTime)
+        if (!entry.optBoolean("deadlineManual") && (!entry.optBoolean("refreshDeadline") || remote.due != null)) {
+            entry.remove("refreshDeadline")
+            if (remote.due != null) entry.put("due", remote.due.toString())
+            if (remote.dueTime.isEmpty()) entry.remove("dueTime") else entry.put("dueTime", remote.dueTime)
+        }
         entry.put("platonUrl", remote.url)
         if (remote.status.isEmpty()) entry.remove("remoteStatus") else entry.put("remoteStatus", remote.status)
         if (remote.submitted && !entry.optBoolean("done")) {
@@ -90,7 +93,8 @@ object PlatonSync {
             val row = entry as? JSONObject
             val stale = row != null && row.optString("source") == "platon" && imported.isNotEmpty() &&
                 row.optString("externalId") !in keep && !row.optBoolean("done") &&
-                row.optString("notes").isEmpty() && !row.optBoolean("progressManual")
+                row.optString("notes").isEmpty() && !row.optBoolean("progressManual") &&
+                !row.optBoolean("deadlineManual") && !row.optBoolean("refreshDeadline") && row.optBoolean("reminderEnabled", true)
             if (!stale) result.put(if (row == null) entry else JSONObject(row.toString()))
         }
         return result

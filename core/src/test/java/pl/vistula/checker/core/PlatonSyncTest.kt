@@ -20,6 +20,23 @@ class PlatonSyncTest {
         </table></html>
     """.trimIndent()
 
+    @Test fun editedDeadlineSurvivesRefreshAndPruning() {
+        val remote = PlatonTaskParser.parse(html, page)
+        val rows = PlatonSync.merge(null, remote, 1L).tasks
+        rows.getJSONObject(0).put("deadlineManual", true).put("due", "2027-01-03").put("dueTime", "10:00")
+        val merged = PlatonSync.merge(rows, remote, 2L).tasks
+        assertEquals("2027-01-03", merged.getJSONObject(0).getString("due"))
+        assertEquals("10:00", merged.getJSONObject(0).getString("dueTime"))
+        assertEquals(0, PlatonSync.merge(merged, remote.drop(1), 3L).removed)
+        val edited = merged.getJSONObject(0)
+        edited.remove("deadlineManual")
+        edited.put("refreshDeadline", true)
+        assertFalse(PlatonState.knownDeadlines(merged).containsKey(remote.first().externalId))
+        val restored = PlatonSync.merge(merged, remote, 4L).tasks.getJSONObject(0)
+        assertEquals("2026-11-15", restored.getString("due"))
+        assertFalse(restored.has("refreshDeadline"))
+    }
+
     @Test
     fun parserReadsOnlySafePlatonLinks() {
         val tasks = PlatonTaskParser.parse(html, page)

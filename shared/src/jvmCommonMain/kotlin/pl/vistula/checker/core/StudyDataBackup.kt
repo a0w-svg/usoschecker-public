@@ -47,6 +47,8 @@ object StudyDataBackup {
                         if (v is String || v is Number || v is Boolean) out.put(key, v)
                     }
                 }
+                TaskTools.dueTime(src)?.let { out.put("dueTime", it.toString()) }
+                if (!src.optBoolean("reminderEnabled", true)) out.put("reminderEnabled", false)
                 safeTasks.put(out)
             }
         }
@@ -122,6 +124,8 @@ object StudyDataBackup {
             out.put("course", src.optString("course").trim().take(200))
             val due = src.optString("due").trim()
             if (due.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) out.put("due", due)
+            TaskTools.dueTime(src)?.let { out.put("dueTime", it.toString()) }
+            if (!src.optBoolean("reminderEnabled", true)) out.put("reminderEnabled", false)
             out.put("notes", src.optString("notes").take(4000))
             out.put("done", src.optBoolean("done", false))
             out.put("priority", src.optInt("priority", 1).coerceIn(0, 2))

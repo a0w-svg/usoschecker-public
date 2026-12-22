@@ -39,7 +39,7 @@ object PlatonState {
         for (i in 0 until tasks.length()) {
             val t = tasks.optJSONObject(i) ?: continue
             val id = t.optString("externalId")
-            if (id.isEmpty() || t.optString("source") != "platon") continue
+            if (id.isEmpty() || t.optString("source") != "platon" || t.optBoolean("deadlineManual") || t.optBoolean("refreshDeadline")) continue
             val due = try { java.time.LocalDate.parse(t.optString("due")) } catch (e: Exception) { continue }
             result[id] = PlatonCrawler.KnownDeadline(due, t.optString("dueTime"))
         }

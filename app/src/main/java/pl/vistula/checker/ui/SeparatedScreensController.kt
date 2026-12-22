@@ -296,11 +296,16 @@ object SeparatedScreensController {
         }
         UiHelper.note(activity, content, activity.getString(R.string.usosmail_desc), Tone.MUTED)
         status(activity, content, services, "usosmail", "mailclient", refresh)
-        val messages = (services.optJSONObject("usosmail")?.optJSONObject("data")
-            ?: services.optJSONObject("communications")?.optJSONObject("data"))
-            ?.optJSONArray("messages") ?: JSONArray()
+        val account = activity.serviceAccountState()
+        if (!activity.isDemo() && (!activity.connected() || !StudentServices.hasScope(account.optString("scopes"), "mailclient"))) return
+        val data = services.optJSONObject("usosmail")?.optJSONObject("data")
+            ?: services.optJSONObject("communications")?.optJSONObject("data")
+        content.addView(UiHelper.button(activity, activity.getString(R.string.mail_compose), {
+            MailComposer.show(activity, account, data?.optJSONArray("caseCategories"))
+        }, true))
+        val messages = data?.optJSONArray("messages") ?: JSONArray()
         if (messages.length() == 0) {
-            UiHelper.note(activity, content, activity.getString(R.string.services_not_loaded), Tone.MUTED)
+            if (data != null) UiHelper.note(activity, content, activity.getString(R.string.mail_empty), Tone.MUTED)
             return
         }
         val tray = UiHelper.tray(activity, content)
@@ -309,7 +314,7 @@ object SeparatedScreensController {
             if (i > 0) UiHelper.trayDivider(activity, tray)
             val box = rowBox(activity)
             val id = StudentServices.text(m, "id")
-            val title = StudentServices.text(m, "subject").ifEmpty { id }
+            val title = StudentServices.text(m, "subject").ifEmpty { activity.getString(R.string.mail_untitled) }
             UiHelper.add(activity, box, title, 15, Tone.INK, true)
             UiHelper.note(activity, box, listOf(StudentServices.text(m, "status"), StudentServices.text(m, "date")).filter { it.isNotEmpty() }.joinToString(" · "), Tone.MUTED)
             if (id.isNotEmpty()) {

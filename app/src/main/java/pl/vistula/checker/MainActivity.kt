@@ -1357,7 +1357,19 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    fun <T> universityRead(operation: (UsosClient) -> T, done: (T) -> Unit) {
+    fun <T> universityRead(operation: (UsosClient) -> T, done: (T) -> Unit) =
+        universityRequest(state, operation, {}, done)
+
+    fun sendMail(account: JSONObject, emails: List<String>, subject: String, body: String, language: String,
+                 failed: () -> Unit, done: () -> Unit) {
+        if (busy || demo || !connected() || !SharedRepository.sameAccount(account, state)) {
+            failed()
+            return
+        }
+        universityRequest(account, { client -> client.sendMail(emails, subject, body, language) }, failed) { done() }
+    }
+
+    private fun <T> universityRequest(account: JSONObject, operation: (UsosClient) -> T, failed: () -> Unit, done: (T) -> Unit) {
         if (demo || !connected()) {
             Toast.makeText(this, if (demo) R.string.services_demo_action else R.string.services_connect_first, Toast.LENGTH_LONG).show()
             return
@@ -1365,7 +1377,7 @@ class MainActivity : AppCompatActivity() {
         val originTab = tab
         task({
             val credentials = repository.read()
-            check(SharedRepository.sameAccount(state, credentials) && !credentials.optBoolean("authorizationError"))
+            check(SharedRepository.sameAccount(account, credentials) && !credentials.optBoolean("authorizationError"))
             check(credentials.optLong("retryAt") <= System.currentTimeMillis()) { getString(R.string.error_rate_limit) }
             val client = UsosClient(credentials, {}, { address ->
                 check(SharedRepository.sameAccount(credentials, repository.read()))
@@ -1379,7 +1391,7 @@ class MainActivity : AppCompatActivity() {
             }
             check(SharedRepository.sameAccount(credentials, repository.read()))
             result
-        }, { result -> if (tab == originTab) done(result) })
+        }, { result -> if (tab == originTab && SharedRepository.sameAccount(account, state)) done(result) }, { failed() })
     }
 
     fun openApiModule(module: String) {

@@ -1,0 +1,14 @@
+<resources>
+    <string name="mail_compose">Nowa wiadomość</string>
+    <string name="mail_to">Adresy e-mail oddzielone przecinkami</string>
+    <string name="mail_subject">Temat</string>
+    <string name="mail_body">Treść wiadomości</string>
+    <string name="mail_directory">Wybierz adres uczelni</string>
+    <string name="mail_review">Sprawdź wiadomość</string>
+    <string name="mail_send">Wyślij</string>
+    <string name="mail_invalid">Sprawdź adresy i uzupełnij temat oraz treść.</string>
+    <string name="mail_accepted">USOS przyjął wiadomość.</string>
+    <string name="mail_uncertain">Nie potwierdzono wysłania. Odśwież listę przed ponowną próbą.</string>
+    <string name="mail_empty">Brak wiadomości wychodzących i szkiców.</string>
+    <string name="mail_untitled">Bez tematu</string>
+</resources>

@@ -306,6 +306,24 @@ class UsosClient @JvmOverloads constructor(
     }
 
     @Throws(Exception::class)
+    fun sendMail(emails: List<String>, subject: String, content: String, language: String): String {
+        check(token.isNotBlank() && tokenSecret.isNotBlank() && StudentServices.hasScope(scopes, "mailclient"))
+        require(emails.isNotEmpty() && emails.all { it.matches(Regex("[^@|,;\\s\\p{Cntrl}]+@[^@|,;\\s\\p{Cntrl}]+")) })
+        require(subject.isNotBlank() && subject.length <= 200 && subject.none(Char::isISOControl))
+        require(content.isNotBlank() && content.length <= 15000)
+        val params = mapOf(
+            "emails" to emails.distinct().joinToString("|"),
+            "subject" to subject, "content" to content, "content_format" to "plain",
+            "lang" to if (language == "pl") "pl" else "en"
+        )
+        val response = requestDataWithBudget(
+            "POST", "services/mailclient/create_and_send_message", params, true,
+            token, tokenSecret, null, null, RequestBudget(), retryable = false
+        )
+        return StudentServices.text(JSONObject(response.text()), "message_id").also { check(it.isNotBlank()) }
+    }
+
+    @Throws(Exception::class)
     fun get(endpoint: String, params: Map<String, String>): String {
         // After a session, cooldown or network failure the sync is over: start no further requests (in flight ones finish).
         halted?.let { throw it }

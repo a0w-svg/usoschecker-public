@@ -1,0 +1,14 @@
+<resources>
+    <string name="mail_compose">New message</string>
+    <string name="mail_to">Email addresses separated by commas</string>
+    <string name="mail_subject">Subject</string>
+    <string name="mail_body">Message</string>
+    <string name="mail_directory">Choose a university address</string>
+    <string name="mail_review">Review message</string>
+    <string name="mail_send">Send</string>
+    <string name="mail_invalid">Check the addresses and enter a subject and message.</string>
+    <string name="mail_accepted">USOS accepted the message.</string>
+    <string name="mail_uncertain">Sending was not confirmed. Refresh the list before trying again.</string>
+    <string name="mail_empty">No outgoing messages or drafts.</string>
+    <string name="mail_untitled">No subject</string>
+</resources>

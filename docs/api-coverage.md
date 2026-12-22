@@ -8,11 +8,11 @@ The filter excludes admin operations, writes and credential flows. Form coverage
 ## Summary
 
 - **Total USOS API methods indexed**: 592
-- **Dedicated UI**: 128
+- **Dedicated UI**: 129
 - **Experimental Write UI**: 6
 - **Catalog Explorer (Read)**: 250
 - **Admin-only**: 102
-- **Outside read filter**: 106
+- **Outside read filter**: 105
 
 ## Method Matrix
 
@@ -333,7 +333,7 @@ The filter excludes admin operations, writes and credential flows. Form coverage
 | `services/mailclient/case_category` | `mailclient` | consumer:required, token:optional | `mailclient` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
 | `services/mailclient/cases_categories` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | Statements & USOSmail | Yes | No | Form | Dedicated UI |
 | `services/mailclient/copy_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/mailclient/create_and_send_message` | `mailclient` | consumer:required, token:optional | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
+| `services/mailclient/create_and_send_message` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail (Compose and Send) | No | No | Named fixture | Dedicated UI |
 | `services/mailclient/create_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
 | `services/mailclient/delete_attachments` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
 | `services/mailclient/delete_messages` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |

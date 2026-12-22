@@ -251,12 +251,10 @@ class HomeScreenController private constructor() {
                 bell.iconPadding = UiHelper.dp(activity, 4)
                 bell.text = if (badge > 99) "99+" else badge.toString()
             }
-            bell.contentDescription = listOfNotNull(news, platon).joinToString(", ")
-            bell.setOnClickListener {
-                NotificationsCenterSheet.show(activity, JSONObject().apply {
-                    if (snapshot != null) put("snapshot", snapshot.json())
-                }, state, demo, demoTasks)
-            }
+            bell.contentDescription = listOfNotNull(
+                activity.getString(R.string.notifications_center_title), badge.takeIf { it > 0 }, news, platon
+            ).joinToString(", ")
+            bell.setOnClickListener { NotificationsCenterSheet.show(activity, feed) }
             headerRow.addView(bell)
             parent.addView(headerRow)
             if (snapshot == null) return

@@ -1,0 +1,14 @@
+<resources>
+    <string name="mail_compose">Новий лист</string>
+    <string name="mail_to">Електронні адреси через кому</string>
+    <string name="mail_subject">Тема</string>
+    <string name="mail_body">Текст листа</string>
+    <string name="mail_directory">Вибрати адресу університету</string>
+    <string name="mail_review">Перевірити лист</string>
+    <string name="mail_send">Надіслати</string>
+    <string name="mail_invalid">Перевірте адреси та заповніть тему й текст листа.</string>
+    <string name="mail_accepted">USOS прийняв лист.</string>
+    <string name="mail_uncertain">Надсилання не підтверджено. Оновіть список перед повторною спробою.</string>
+    <string name="mail_empty">Немає вихідних листів або чернеток.</string>
+    <string name="mail_untitled">Без теми</string>
+</resources>

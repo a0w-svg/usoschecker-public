@@ -70,8 +70,35 @@ class HomeDashboardRegressionTest {
         main {
             val a = rule.activity
             val bell = a.findViewById<TextView>(R.id.home_platon_bell)
-            assertEquals(a.getString(R.string.tool_news_title), bell.contentDescription)
+            assertTrue(bell.contentDescription.contains(a.getString(R.string.notifications_center_title)))
             assertTrue(bell.performClick())
+        }
+    }
+
+    @Test fun notificationCardsScrollWithoutHidingCloseButton() {
+        lateinit var dialog: com.google.android.material.bottomsheet.BottomSheetDialog
+        main {
+            val messages = JSONArray()
+            repeat(10) { messages.put(JSONObject().put("unread", true).put("subject", "Message $it ".repeat(20))) }
+            val feed = pl.vistula.checker.core.NotificationCenter.build(
+                JSONObject().put("platonMessages", messages), null, "en", false
+            )
+            dialog = pl.vistula.checker.ui.NotificationsCenterSheet.show(rule.activity, feed)
+        }
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        main {
+            try {
+                val sheet = dialog.findViewById<ViewGroup>(com.google.android.material.R.id.design_bottom_sheet)!!
+                val root = sheet.getChildAt(0) as ViewGroup
+                val list = root.getChildAt(1)
+                val close = root.getChildAt(2)
+                assertEquals(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED, dialog.behavior.state)
+                assertTrue(list.height > 0 && list.canScrollVertically(1))
+                assertTrue(close.bottom <= sheet.height)
+                assertTrue(close.performClick())
+            } finally {
+                dialog.dismiss()
+            }
         }
     }
 
@@ -89,7 +116,7 @@ class HomeDashboardRegressionTest {
             repeat(2) { rows.put(JSONObject().put("unread", true)) }
             val demoBell = dashboard(true).findViewById<TextView>(R.id.home_platon_bell)
             assertTrue(demoBell.text.isEmpty())
-            assertEquals(a.getString(R.string.tool_news_title), demoBell.contentDescription)
+            assertTrue(demoBell.contentDescription.contains(a.getString(R.string.notifications_center_title)))
             val content = dashboard(false)
             val bell = content.findViewById<TextView>(R.id.home_platon_bell)
             assertSame(content.findViewById<View>(R.id.home_open_schedule).parent, bell.parent)

@@ -97,6 +97,7 @@ UI_MAP = {
     "services/geo/room": "Campus Guide (Room Schedule)",
     "services/events2/personalized_statements": "Statements & USOSmail",
     "services/events2/latest_notifications": "Statements & USOSmail",
+    "services/mailclient/create_and_send_message": "USOSmail (Compose and Send)",
     "services/mailclient/user": "Statements & USOSmail",
     "services/mailclient/cases_categories": "Statements & USOSmail",
     "services/mailclient/message": "Statements & USOSmail (Message Details)",

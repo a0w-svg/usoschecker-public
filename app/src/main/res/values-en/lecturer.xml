@@ -137,10 +137,10 @@
     <string name="programmes_desc">Programmes, study stages, ECTS &amp; dean groups</string>
     <string name="theses_desc">Thesis status and supervisors</string>
     <string name="usosmail_title">USOSmail</string>
-    <string name="usosmail_desc">USOS messages and attachments</string>
+    <string name="usosmail_desc">Outgoing messages, drafts and delivery status</string>
     <string name="surveys_title">Student surveys</string>
     <string name="surveys_desc">Course evaluation surveys to fill out</string>
-    <string name="statements_title">Statements &amp; USOS alerts</string>
+    <string name="statements_title">USOS notifications</string>
     <string name="statements_desc">University statements and event notifications</string>
     <string name="placement_tests_title">Placement tests</string>
     <string name="placement_tests_desc">Language and placement test results</string>

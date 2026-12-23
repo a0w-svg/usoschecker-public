@@ -7,6 +7,7 @@ const ALLOWED_OAUTH_CALLBACKS = new Set(["oob", "usoschecker://oauth"]);
 const ALLOWED_MULTIPART_ENDPOINTS = new Set([
   "services/blobbox/put",
   "services/blobbox/put_unsigned",
+  "services/mailclient/put_attachment",
 ]);
 
 const textEncoder = new TextEncoder();

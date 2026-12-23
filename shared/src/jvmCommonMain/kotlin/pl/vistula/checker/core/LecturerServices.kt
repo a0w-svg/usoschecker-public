@@ -805,7 +805,8 @@ object LecturerServices {
                     .put("id", StudentServices.text(s, "id"))
                     .put("subject", StudentServices.text(s, "subject").ifEmpty { ApiLanguage.text(s.opt("title"), language) }.take(200))
                     // Title and content are language dictionaries; the screen shows plain text.
-                    .put("content", StudentExtras.plainText(contentText).take(300))
+                    .put("content", StudentExtras.plainText(contentText).take(6000))
+                    .put("sent_at", StudentServices.text(s, "sent_at").take(32))
                     .put("expiration_date", StudentServices.text(s, "expiration_date").ifEmpty { StudentServices.text(s, "end") }.take(10))
             )
         }
@@ -815,13 +816,14 @@ object LecturerServices {
             safeNotifications.put(
                 JSONObject()
                     .put("id", StudentServices.text(n, "id"))
-                    .put("type", StudentServices.text(n, "type"))
-                    .put("created", StudentServices.text(n, "created"))
-                    .put("summary", ApiLanguage.safe(n.opt("summary") ?: n.opt("title") ?: n.opt("message")))
+                    .put("type", StudentServices.text(n, "type").ifBlank { StudentServices.text(n, "event_type") }.take(100))
+                    .put("created", StudentServices.text(n, "created").ifBlank { StudentServices.text(n, "date") }.take(32))
+                    .put("summary", ApiLanguage.safe(listOf("summary", "title", "message", "description", "content")
+                        .map { n.opt(it) }.firstOrNull { !ApiLanguage.text(it, language).isBlank() }))
             )
         }
         val safeMessages = JSONArray()
-        for (i in 0 until minOf(messages.length(), 30)) {
+        for (i in 0 until minOf(messages.length(), 500)) {
             val m = messages.optJSONObject(i) ?: continue
             safeMessages.put(
                 JSONObject()
@@ -834,10 +836,10 @@ object LecturerServices {
         val safeCategories = JSONArray()
         when (caseCategories) {
             is JSONArray -> {
-                for (i in 0 until minOf(caseCategories.length(), 30)) {
+                for (i in 0 until minOf(caseCategories.length(), 200)) {
                     val c = caseCategories.optJSONObject(i) ?: continue
                     val email = StudentServices.text(c, "email")
-                    val nameSource = c.opt("email_description")
+                    val nameSource = c.opt("email_description")?.takeIf { ApiLanguage.text(it, language).isNotBlank() }
                         ?: c.optJSONObject("case_category")?.opt("name")
                         ?: c.opt("name")
                         ?: c.opt("description")
@@ -847,6 +849,7 @@ object LecturerServices {
                             .put("id", StudentServices.text(c, "id").ifEmpty { i.toString() })
                             .put("email", email)
                             .put("name", ApiLanguage.safe(nameSource))
+                            .put("description", ApiLanguage.safe(c.optJSONObject("case_category")?.opt("description")))
                     )
                 }
             }

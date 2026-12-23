@@ -145,6 +145,21 @@ test("proxy signs POST form requests and rejects non-services or injected oauth 
   assert.equal(form.get("oauth_consumer_key"), "ckey");
 });
 
+test("proxy forwards USOSmail attachments and rejects multipart message sends", async () => {
+  const request = action => new Request("https://proxy.example/proxy/services/mailclient/" + action + "?message_id=7", {
+    method: "POST",
+    headers: { "Content-Type": "multipart/form-data; boundary=abc", "X-Usos-Token": "utok", "X-Usos-Token-Secret": "utsec" },
+    body: "--abc\r\n\r\nhi\r\n--abc--",
+  });
+  const result = await handleRequest(request("put_attachment"), ENV, async (url, options) => {
+    assert.equal(new URL(url).searchParams.get("message_id"), "7");
+    assert.equal(options.method, "POST");
+    return new Response("{}", { status: 200 });
+  });
+  assert.equal(result.status, 200);
+  assert.equal((await handleRequest(request("send_message"), ENV, () => assert.fail())).status, 400);
+});
+
 test("proxy rejects upstream 3xx redirects and handles multipart blobbox/put", async () => {
   const redirectRes = await handleRequest(
     new Request("https://proxy.example/proxy/services/users/user"),

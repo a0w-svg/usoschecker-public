@@ -2,6 +2,7 @@ package pl.vistula.checker.ui
 
 import android.content.Context
 import android.widget.LinearLayout
+import androidx.core.view.isEmpty
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.time.LocalDate
 import org.json.JSONArray
@@ -297,39 +298,15 @@ object SeparatedScreensController {
         UiHelper.note(activity, content, activity.getString(R.string.usosmail_desc), Tone.MUTED)
         status(activity, content, services, "usosmail", "mailclient", refresh)
         val account = activity.serviceAccountState()
-        if (!activity.isDemo() && (!activity.connected() || !StudentServices.hasScope(account.optString("scopes"), "mailclient"))) return
-        val data = services.optJSONObject("usosmail")?.optJSONObject("data")
-            ?: services.optJSONObject("communications")?.optJSONObject("data")
-        content.addView(UiHelper.button(activity, activity.getString(R.string.mail_compose), {
-            MailComposer.show(activity, account, data?.optJSONArray("caseCategories"))
-        }, true))
-        val messages = data?.optJSONArray("messages") ?: JSONArray()
-        if (messages.length() == 0) {
-            if (data != null) UiHelper.note(activity, content, activity.getString(R.string.mail_empty), Tone.MUTED)
+        if (!activity.isDemo() && (!activity.connected() || !StudentServices.hasScope(account.optString("scopes"), "mailclient"))) {
+            if (account.optString("scopes").isBlank()) content.addView(UiHelper.actionRow(activity, activity.getString(R.string.api_status_manage_scopes)) {
+                activity.openAccountSection("settings.access")
+            })
             return
         }
-        val tray = UiHelper.tray(activity, content)
-        for (i in 0 until messages.length()) {
-            val m = messages.optJSONObject(i) ?: continue
-            if (i > 0) UiHelper.trayDivider(activity, tray)
-            val box = rowBox(activity)
-            val id = StudentServices.text(m, "id")
-            val title = StudentServices.text(m, "subject").ifEmpty { activity.getString(R.string.mail_untitled) }
-            UiHelper.add(activity, box, title, 15, Tone.INK, true)
-            UiHelper.note(activity, box, listOf(StudentServices.text(m, "status"), StudentServices.text(m, "date")).filter { it.isNotEmpty() }.joinToString(" · "), Tone.MUTED)
-            if (id.isNotEmpty()) {
-                UiHelper.note(activity, box, activity.getString(R.string.mail_details_hint), Tone.MUTED)
-                box.isClickable = true
-                box.isFocusable = true
-                box.setOnClickListener {
-                    if (activity.isDemo()) LecturerScreenController.showMailMessage(activity, title, DemoStudentServices.demoMailMessage(id))
-                    else activity.universityRead({ client -> ToolServiceData.fetchMailMessage(client, id) }) { data ->
-                        LecturerScreenController.showMailMessage(activity, title, data)
-                    }
-                }
-            }
-            tray.addView(box)
-        }
+        val data = services.optJSONObject("usosmail")?.optJSONObject("data")
+            ?: services.optJSONObject("communications")?.optJSONObject("data")
+        MailScreen(activity, account).render(content, data)
     }
 
     fun renderSurveys(activity: MainActivity, content: LinearLayout, services: JSONObject) {
@@ -377,40 +354,65 @@ object SeparatedScreensController {
         }
     }
 
+    fun showNotice(activity: MainActivity, notice: pl.vistula.checker.core.UsosNotices.Item) {
+        MaterialAlertDialogBuilder(activity).setTitle(notice.title)
+            .setMessage(listOf(notice.date, notice.body).filter { it.isNotBlank() }.joinToString("\n\n"))
+            .setNegativeButton(R.string.btn_close, null)
+            .setPositiveButton(if (notice.read) R.string.notice_mark_new else R.string.notice_mark_read) { _, _ ->
+                activity.markNotices(setOf(notice.key), !notice.read)
+            }.show()
+    }
+
     fun renderStatements(activity: MainActivity, content: LinearLayout, services: JSONObject) {
-        val lang = Language.currentLocale(activity).language
-        val refresh = Runnable { activity.refreshStudentServices("statements") }
+        val refresh = Runnable { activity.refreshStudentServices("statements", "usosmail") }
+        val state = activity.noticeState(services)
+        val rows = pl.vistula.checker.core.UsosNotices.list(state, Language.currentLocale(activity).language, activity.isDemo())
         ToolScreenUi.header(activity, content, R.string.statements_title) { menu ->
             ToolScreenUi.action(menu, R.string.btn_refresh) { refresh.run() }
+            if (rows.any { !it.read }) ToolScreenUi.action(menu, R.string.notice_mark_all) {
+                activity.markNotices(rows.map { it.key }.toSet(), true)
+            }
+            ToolScreenUi.action(menu, R.string.notifications_center_settings) { activity.openAccountSection("settings.notifications") }
         }
-        UiHelper.note(activity, content, activity.getString(R.string.statements_desc), Tone.MUTED)
         status(activity, content, services, "statements", null, refresh)
-        val data = services.optJSONObject("statements")?.optJSONObject("data")
-            ?: services.optJSONObject("communications")?.optJSONObject("data")
-        val statements = data?.optJSONArray("statements") ?: JSONArray()
-        val notifications = data?.optJSONArray("notifications") ?: JSONArray()
-        if (statements.length() == 0 && notifications.length() == 0) {
-            UiHelper.note(activity, content, activity.getString(R.string.services_not_loaded), Tone.MUTED)
+        val failed = pl.vistula.checker.core.UsosNotices.failedMail(state)
+        content.addView(UiHelper.actionRow(activity, if (failed > 0) activity.getString(R.string.mail_fail_count, failed)
+            else activity.getString(R.string.usosmail_title)) {
+            if (failed > 0) activity.openFailedMail() else activity.navigate(Tabs.USOSMAIL)
+        })
+        if (rows.isEmpty()) {
+            val loaded = services.optJSONObject("statements")?.has("data") == true
+            UiHelper.note(activity, content, activity.getString(if (loaded) R.string.notice_empty else R.string.services_not_loaded), Tone.MUTED)
             return
         }
-        val tray = UiHelper.tray(activity, content)
-        var idx = 0
-        for (i in 0 until statements.length()) {
-            val s = statements.optJSONObject(i) ?: continue
-            if (idx++ > 0) UiHelper.trayDivider(activity, tray)
-            val box = rowBox(activity)
-            UiHelper.add(activity, box, StudentServices.text(s, "subject").ifEmpty { StudentServices.text(s, "id") }, 15, Tone.INK, true)
-            UiHelper.note(activity, box, StudentServices.text(s, "content"), Tone.MUTED)
-            tray.addView(box)
+        val query = UiHelper.searchField(activity, content, activity.getString(R.string.notice_search), "", null, null)
+        val unread = android.widget.CheckBox(activity).apply {
+            text = activity.getString(R.string.notice_unread, rows.count { !it.read })
+            minimumHeight = UiHelper.dp(activity, 48)
         }
-        for (i in 0 until notifications.length()) {
-            val n = notifications.optJSONObject(i) ?: continue
-            if (idx++ > 0) UiHelper.trayDivider(activity, tray)
-            val box = rowBox(activity)
-            UiHelper.add(activity, box, StudentServices.localized(n.opt("summary"), lang).ifEmpty { StudentServices.text(n, "type") }, 15, Tone.INK, true)
-            UiHelper.note(activity, box, StudentServices.text(n, "created"), Tone.MUTED)
-            tray.addView(box)
+        content.addView(unread)
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(list)
+        fun populate() {
+            list.removeAllViews()
+            for (notice in rows) {
+                if (unread.isChecked && notice.read) continue
+                if (!pl.vistula.checker.core.StudentSearch.matches(query.text.toString(), notice.title, notice.body, notice.date)) continue
+                val card = UiHelper.card(activity, list)
+                UiHelper.add(activity, card, notice.title, 16, if (notice.read) Tone.MUTED else Tone.INK, !notice.read)
+                val label = activity.getString(if (notice.read) R.string.notice_read else R.string.notice_new)
+                UiHelper.note(activity, card, listOf(label, notice.date).filter { it.isNotBlank() }.joinToString(" · "), Tone.MUTED)
+                if (notice.body.isNotBlank()) UiHelper.note(activity, card, notice.body.take(140), Tone.MUTED)
+                card.isFocusable = true
+                card.setOnClickListener {
+                    showNotice(activity, notice)
+                }
+            }
+            if (list.isEmpty()) UiHelper.note(activity, list, activity.getString(R.string.news_no_match_title), Tone.MUTED)
         }
+        UiHelper.watchSearch(query) { populate() }
+        unread.setOnCheckedChangeListener { _, _ -> populate() }
+        populate()
     }
 
     fun renderPlacementTests(activity: MainActivity, content: LinearLayout, services: JSONObject) {

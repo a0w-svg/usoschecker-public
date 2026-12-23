@@ -137,10 +137,10 @@
     <string name="programmes_desc">Програми, етапи, ECTS та академічні групи</string>
     <string name="theses_desc">Статус і керівники дипломних робіт</string>
     <string name="usosmail_title">USOSmail</string>
-    <string name="usosmail_desc">Повідомлення та вкладення пошти USOS</string>
+    <string name="usosmail_desc">Вихідні листи, чернетки та стан доставки</string>
     <string name="surveys_title">Студентські анкети</string>
     <string name="surveys_desc">Анкети оцінювання занять для заповнення</string>
-    <string name="statements_title">Заяви та сповіщення USOS</string>
+    <string name="statements_title">Сповіщення USOS</string>
     <string name="statements_desc">Оголошення університету та сповіщення про події</string>
     <string name="placement_tests_title">Тести рівня</string>
     <string name="placement_tests_desc">Результати мовних та кваліфікаційних тестів</string>

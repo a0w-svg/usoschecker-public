@@ -96,6 +96,23 @@ object NotificationsCenterSheet {
             body.addView(empty)
         }
 
+        sectionHeader(activity.getString(R.string.statements_title), activity.getString(R.string.notifications_center_view_all)) {
+            activity.navigate(Tabs.STATEMENTS)
+        }
+        if (feed.failedMail > 0) {
+            addCardRow(activity.getString(R.string.mail_fail_count, feed.failedMail),
+                activity.getString(R.string.usosmail_title), urgent = true) { activity.openFailedMail() }
+        }
+        for (notice in feed.notices.take(3)) {
+            addCardRow(notice.title.take(130), notice.date) {
+                SeparatedScreensController.showNotice(activity, notice)
+            }
+        }
+        body.addView(UiHelper.actionRow(activity, activity.getString(R.string.usosmail_title)) {
+            dialog.dismiss()
+            activity.navigate(Tabs.USOSMAIL)
+        })
+
         // 1. Platon Messages
         if (feed.totalPlatonCount > 0) {
             val platonHeader = if (feed.unreadPlatonCount > 0) {

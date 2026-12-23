@@ -8,6 +8,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationCenterTest {
+    @Test fun cachedUsosNoticesAndFailedMailRespectScopesDemoAndReadState() {
+        val notices = JSONObject()
+            .put("notifications", JSONArray().put(JSONObject().put("id", "1").put("summary", "Event")))
+            .put("statements", JSONArray().put(JSONObject().put("id", "1").put("subject", "Statement")))
+        val messages = JSONArray().put(JSONObject().put("status", "sent")).put(JSONObject().put("status", "error"))
+        val state = JSONObject().put("scopes", "events|mailclient").put("studentServices", JSONObject()
+            .put("statements", JSONObject().put("data", notices))
+            .put("usosmail", JSONObject().put("data", JSONObject().put("messages", messages))))
+        fun feed() = NotificationCenter.build(state, null, "en", false)
+        assertEquals(3, feed().badgeCount)
+        assertEquals(1, feed().failedMail)
+        val keys = feed().notices.map { it.key }.toSet()
+        assertEquals(2, keys.size)
+        UsosNotices.mark(state, keys, true)
+        assertEquals(1, feed().badgeCount)
+        assertTrue(feed().notices.isEmpty())
+        assertTrue(!state.getJSONArray(UsosNotices.READ).toString().contains("Event"))
+        UsosNotices.mark(state, keys, false)
+        assertEquals(3, feed().badgeCount)
+        assertTrue(NotificationCenter.build(state, null, "en", true).notices.isEmpty())
+        state.put("scopes", "studies")
+        assertEquals(1, feed().badgeCount)
+        assertEquals("Statement", feed().notices.single().title)
+    }
+
     @Test fun mutedDeadlinesStayOutOfTheBadgeAndTimedTasksShowTheirTime() {
         val today = LocalDate.of(2026, 12, 21)
         val rows = JSONArray()

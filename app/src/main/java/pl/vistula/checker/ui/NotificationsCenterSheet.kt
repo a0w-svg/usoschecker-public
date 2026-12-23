@@ -40,14 +40,14 @@ object NotificationsCenterSheet {
                 setPadding(0, UiHelper.dp(activity, 12), 0, UiHelper.dp(activity, 6))
             }
             row.addView(
-                UiHelper.text(activity, label, 13, Tone.MUTED, true),
+                UiHelper.text(activity, label, 14, Tone.MUTED, true).apply { isAccessibilityHeading = true },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
             if (actionLabel != null && onAction != null) {
                 val link = UiHelper.text(activity, actionLabel, 13, Tone.INK, true).apply {
                     setTextColor(activity.getColor(R.color.app_accent))
                     minimumHeight = UiHelper.dp(activity, 48)
-                    gravity = Gravity.CENTER_VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.END
                     isClickable = true
                     isFocusable = true
                     setPadding(UiHelper.dp(activity, 8), UiHelper.dp(activity, 4), UiHelper.dp(activity, 4), UiHelper.dp(activity, 4))
@@ -56,7 +56,8 @@ object NotificationsCenterSheet {
                         onAction()
                     }
                 }
-                row.addView(link)
+                // UiHelper.text inherits match_parent. Reserve space for both labels at large font scales.
+                row.addView(link, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.65f))
             }
             body.addView(row)
         }

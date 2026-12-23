@@ -15,7 +15,7 @@ import pl.vistula.checker.core.StudentServices
 
 internal class MailScreen(private val activity: MainActivity, private val account: JSONObject) {
     private val labels = linkedMapOf("" to R.string.mail_all, "draft" to R.string.mail_drafts,
-        "pending" to R.string.mail_pending, "error" to R.string.mail_failed, "sent" to R.string.mail_sent)
+        "sent" to R.string.mail_sent, "pending" to R.string.mail_pending, "error" to R.string.mail_failed)
     private fun label(status: String) = labels[status]?.let { activity.getString(it) } ?: status
 
     fun render(content: LinearLayout, data: JSONObject?) {

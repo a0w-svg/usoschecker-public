@@ -131,6 +131,12 @@ class HomeDashboardRegressionTest {
                 val close = root.getChildAt(2)
                 assertEquals(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED, dialog.behavior.state)
                 assertTrue(list.height > 0 && list.canScrollVertically(1))
+                val headings = ArrayList<View>()
+                root.findViewsWithText(headings, rule.activity.getString(R.string.statements_title), View.FIND_VIEWS_WITH_TEXT)
+                val heading = headings.single()
+                val section = heading.parent as ViewGroup
+                assertTrue(heading.width >= section.width / 2)
+                assertTrue(section.getChildAt(1).width in 1 until section.width)
                 assertTrue(close.bottom <= sheet.height)
                 assertTrue(close.performClick())
             } finally {

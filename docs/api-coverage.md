@@ -348,7 +348,7 @@ The filter excludes admin operations, writes and credential flows. Form coverage
 | `services/mailclient/send_message` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
 | `services/mailclient/update_attachment` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
 | `services/mailclient/update_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
-| `services/mailclient/update_recipients_group` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
+| `services/mailclient/update_recipients_group` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail | No | No | Named fixture | Dedicated UI |
 | `services/mailclient/user` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | Statements & USOSmail | Yes | No | Form | Dedicated UI |
 | `services/mailing/check_message_status` | `mailing` | consumer:required, token:ignored | `none` | Yes | No | None (Admin-only) | No | No | Metadata | Admin-only |
 | `services/mailing/check_messages_status` | `mailing` | consumer:required, token:ignored | `none` | Yes | No | None (Admin-only) | No | No | Metadata | Admin-only |

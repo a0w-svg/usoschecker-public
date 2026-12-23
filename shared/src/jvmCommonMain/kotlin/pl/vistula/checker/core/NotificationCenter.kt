@@ -49,10 +49,12 @@ object NotificationCenter {
         val alerts: List<AlertItem>,
         val recentChanges: List<Change>,
         val latestNews: List<NewsItem>,
-        val badgeCount: Int
+        val badgeCount: Int,
+        val notices: List<UsosNotices.Item> = emptyList(),
+        val failedMail: Int = 0
     ) {
         val isAllCaughtUp: Boolean
-            get() = unreadPlatonCount == 0 && alerts.isEmpty() && recentChanges.isEmpty() && latestNews.isEmpty()
+            get() = unreadPlatonCount == 0 && alerts.isEmpty() && recentChanges.isEmpty() && latestNews.isEmpty() && notices.isEmpty() && failedMail == 0
     }
 
     @JvmStatic
@@ -259,7 +261,9 @@ object NotificationCenter {
             }
         }
 
-        val badge = if (demo) 0 else unreadPlaton + sortedAlerts.count { it.urgent }
+        val notices = if (demo) emptyList() else UsosNotices.list(state, lang).filterNot { it.read }
+        val failedMail = if (demo) 0 else UsosNotices.failedMail(state)
+        val badge = if (demo) 0 else unreadPlaton + sortedAlerts.count { it.urgent } + notices.size + failedMail
         return Feed(
             unreadPlatonCount = unreadPlaton,
             totalPlatonCount = totalPlaton,
@@ -267,7 +271,7 @@ object NotificationCenter {
             alerts = sortedAlerts,
             recentChanges = recentChanges,
             latestNews = newsItems,
-            badgeCount = badge
+            badgeCount = badge, notices = notices, failedMail = failedMail
         )
     }
 

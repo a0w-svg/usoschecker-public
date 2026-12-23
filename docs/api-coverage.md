@@ -8,11 +8,11 @@ The filter excludes admin operations, writes and credential flows. Form coverage
 ## Summary
 
 - **Total USOS API methods indexed**: 592
-- **Dedicated UI**: 129
+- **Dedicated UI**: 143
 - **Experimental Write UI**: 6
-- **Catalog Explorer (Read)**: 250
+- **Catalog Explorer (Read)**: 247
 - **Admin-only**: 102
-- **Outside read filter**: 105
+- **Outside read filter**: 94
 
 ## Method Matrix
 
@@ -332,23 +332,23 @@ The filter excludes admin operations, writes and credential flows. Form coverage
 | `services/mailclient/attachments` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | Statements & USOSmail (Attachments) | Yes | No | Form | Dedicated UI |
 | `services/mailclient/case_category` | `mailclient` | consumer:required, token:optional | `mailclient` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
 | `services/mailclient/cases_categories` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | Statements & USOSmail | Yes | No | Form | Dedicated UI |
-| `services/mailclient/copy_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
+| `services/mailclient/copy_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
 | `services/mailclient/create_and_send_message` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail (Compose and Send) | No | No | Named fixture | Dedicated UI |
-| `services/mailclient/create_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/mailclient/delete_attachments` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/mailclient/delete_messages` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
+| `services/mailclient/create_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
+| `services/mailclient/delete_attachments` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
+| `services/mailclient/delete_messages` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
 | `services/mailclient/message` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | Statements & USOSmail (Message Details) | Yes | No | Form | Dedicated UI |
-| `services/mailclient/message_address_limit` | `mailclient` | consumer:required, token:optional | `mailclient` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
+| `services/mailclient/message_address_limit` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail | Yes | No | Form | Dedicated UI |
 | `services/mailclient/messages` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | Statements & USOSmail (Messages) | Yes | No | Form | Dedicated UI |
-| `services/mailclient/put_attachment` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/mailclient/recipients` | `mailclient` | consumer:required, token:optional | `mailclient` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
-| `services/mailclient/recipients_group` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | Yes | No | Form | Catalog Explorer (Read) |
-| `services/mailclient/refresh_recipients` | `mailclient` | consumer:required, token:optional | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/mailclient/retry_send_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/mailclient/send_message` | `mailclient` | consumer:required, token:optional | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/mailclient/update_attachment` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/mailclient/update_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
-| `services/mailclient/update_recipients_group` | `mailclient` | consumer:required, token:optional | `mailclient` | No | No | API Explorer | No | No | Metadata | Outside read filter |
+| `services/mailclient/put_attachment` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
+| `services/mailclient/recipients` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail | Yes | No | Form | Dedicated UI |
+| `services/mailclient/recipients_group` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | Yes | No | Form | Dedicated UI |
+| `services/mailclient/refresh_recipients` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
+| `services/mailclient/retry_send_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
+| `services/mailclient/send_message` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
+| `services/mailclient/update_attachment` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
+| `services/mailclient/update_message` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | USOSmail | No | No | Metadata | Dedicated UI |
+| `services/mailclient/update_recipients_group` | `mailclient` | consumer:required, token:optional | `mailclient` | No | Yes | USOSmail | No | No | Named fixture | Dedicated UI |
 | `services/mailclient/user` | `mailclient` | consumer:required, token:required | `mailclient` | No | Yes | Statements & USOSmail | Yes | No | Form | Dedicated UI |
 | `services/mailing/check_message_status` | `mailing` | consumer:required, token:ignored | `none` | Yes | No | None (Admin-only) | No | No | Metadata | Admin-only |
 | `services/mailing/check_messages_status` | `mailing` | consumer:required, token:ignored | `none` | Yes | No | None (Admin-only) | No | No | Metadata | Admin-only |

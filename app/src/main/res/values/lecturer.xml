@@ -137,10 +137,10 @@
     <string name="programmes_desc">Kierunki, etapy studiów, ECTS i grupy dziekańskie</string>
     <string name="theses_desc">Status i promotorzy prac dyplomowych</string>
     <string name="usosmail_title">USOSmail</string>
-    <string name="usosmail_desc">Wiadomości i załączniki poczty USOS</string>
+    <string name="usosmail_desc">Wiadomości wychodzące, szkice i stan doręczenia</string>
     <string name="surveys_title">Ankiety studenckie</string>
     <string name="surveys_desc">Ankiety oceny zajęć do wypełnienia</string>
-    <string name="statements_title">Oświadczenia i alerty USOS</string>
+    <string name="statements_title">Powiadomienia USOS</string>
     <string name="statements_desc">Komunikaty uczelni i powiadomienia zdarzeń</string>
     <string name="placement_tests_title">Testy poziomujące</string>
     <string name="placement_tests_desc">Wyniki testów językowych i kwalifikacyjnych</string>

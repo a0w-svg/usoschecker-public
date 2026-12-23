@@ -229,7 +229,7 @@ class UsosClient @JvmOverloads constructor(
         connection.useCaches = false
         connection.setRequestProperty("Cache-Control", "no-store")
         connection.requestMethod = method
-        connection.setRequestProperty("User-Agent", "VistulaChecker/1.13.0")
+        connection.setRequestProperty("User-Agent", "VistulaChecker/1.16.0")
         connection.setRequestProperty("Accept", "application/json, text/plain, */*")
         if (useProxy) {
             connection.setRequestProperty("X-Usos-Sign", "1")
@@ -305,8 +305,19 @@ class UsosClient @JvmOverloads constructor(
         }
     }
 
+    internal fun mailPost(action: MailAction, params: Map<String, String>, file: ByteArray? = null): JSONObject {
+        check(token.isNotBlank() && tokenSecret.isNotBlank() && StudentServices.hasScope(scopes, "mailclient"))
+        require((file != null) == (action == MailAction.UPLOAD))
+        val response = requestDataWithBudget(
+            "POST", action.path, params, true, token, tokenSecret, file, params["filename"],
+            RequestBudget(), retryable = false
+        )
+        return JSONObject(response.text()).also { check(!it.has("error")) }
+    }
+
     @Throws(Exception::class)
-    fun sendMail(emails: List<String>, subject: String, content: String, language: String): String {
+    fun sendMail(emails: List<String>, subject: String, content: String, language: String,
+                 copy: Boolean = false, summary: Boolean = false): String {
         check(token.isNotBlank() && tokenSecret.isNotBlank() && StudentServices.hasScope(scopes, "mailclient"))
         require(emails.isNotEmpty() && emails.all { it.matches(Regex("[^@|,;\\s\\p{Cntrl}]+@[^@|,;\\s\\p{Cntrl}]+")) })
         require(subject.isNotBlank() && subject.length <= 200 && subject.none(Char::isISOControl))
@@ -314,6 +325,7 @@ class UsosClient @JvmOverloads constructor(
         val params = mapOf(
             "emails" to emails.distinct().joinToString("|"),
             "subject" to subject, "content" to content, "content_format" to "plain",
+            "send_to_myself" to copy.toString(), "send_summary" to summary.toString(),
             "lang" to if (language == "pl") "pl" else "en"
         )
         val response = requestDataWithBudget(

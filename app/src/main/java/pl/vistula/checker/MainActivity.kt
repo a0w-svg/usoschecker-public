@@ -143,6 +143,23 @@ class MainActivity : AppCompatActivity() {
     private var exportResponse: UsosClient.Response?
         get() = pendingFiles.export
         set(value) { pendingFiles.export = value }
+    private var mailDocument: ((android.net.Uri) -> Unit)? = null
+    private val selectMailFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val callback = mailDocument
+        mailDocument = null
+        if (uri != null && callback != null && tab == Tabs.USOSMAIL) {
+            if (uri.scheme != "content" || uri.authority.isNullOrBlank() ||
+                uri.authority == packageName || uri.authority?.startsWith("$packageName.") == true) {
+                error(getString(R.string.error_invalid_document_uri))
+            } else callback(uri)
+        }
+    }
+
+    fun selectMailAttachment(callback: (android.net.Uri) -> Unit) {
+        mailDocument = callback
+        selectMailFile.launch(arrayOf("*/*"))
+    }
+
     private val selectUpload = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         onDocumentResult(21, result.resultCode, result.data)
     }
@@ -549,6 +566,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun navigate(target: Int, focusCurrent: Boolean) {
         welcomeStep = -1
+        if (target != tab && tab == Tabs.USOSMAIL) {
+            mailFilter = ""
+            mailQuery = ""
+        }
         if (target != tab) settingsPage = null
         if (target != tab) {
             val focused = currentFocus
@@ -1274,6 +1295,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun resetAccountUiState() {
+        mailFilter = ""
+        mailQuery = ""
         detectedPin = ""
         api.favorites.clear()
         api.drafts = JSONObject()
@@ -1360,13 +1383,19 @@ class MainActivity : AppCompatActivity() {
     fun <T> universityRead(operation: (UsosClient) -> T, done: (T) -> Unit) =
         universityRequest(state, operation, {}, done)
 
-    fun sendMail(account: JSONObject, emails: List<String>, subject: String, body: String, language: String,
-                 failed: () -> Unit, done: () -> Unit) {
-        if (busy || demo || !connected() || !SharedRepository.sameAccount(account, state)) {
+    fun <T> mailRequest(account: JSONObject, operation: (UsosClient) -> T,
+                        failed: () -> Unit = {}, done: (T) -> Unit) {
+        if (demo || busy || tab != Tabs.USOSMAIL || !SharedRepository.sameAccount(account, state) ||
+            !StudentServices.hasScope(state.optString("scopes"), "mailclient")) {
             failed()
+            Toast.makeText(this, when {
+                demo -> R.string.services_demo_action
+                busy -> R.string.loading
+                else -> R.string.settings_mailclient_access
+            }, Toast.LENGTH_LONG).show()
             return
         }
-        universityRequest(account, { client -> client.sendMail(emails, subject, body, language) }, failed) { done() }
+        universityRequest(account, operation, failed, done)
     }
 
     private fun <T> universityRequest(account: JSONObject, operation: (UsosClient) -> T, failed: () -> Unit, done: (T) -> Unit) {
@@ -1671,6 +1700,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun personalTasks(): JSONArray = tasksFlow.personalTasks()
+
+    private val demoNoticeState = JSONObject()
+    var mailFilter = ""
+    var mailQuery = ""
+    fun openFailedMail() {
+        mailFilter = "error"
+        mailQuery = ""
+        navigate(Tabs.USOSMAIL)
+    }
+
+    fun noticeState(services: JSONObject): JSONObject = if (demo) {
+        demoNoticeState.put("studentServices", services)
+    } else state
+
+    fun markNotices(ids: Set<String>, read: Boolean) {
+        if (demo) {
+            pl.vistula.checker.core.UsosNotices.mark(demoNoticeState, ids, read)
+            render()
+            return
+        }
+        val session = repository.editSession(state)
+        task({
+            repository.update(session) { pl.vistula.checker.core.UsosNotices.mark(it, ids, read) }
+            repository.read()
+        }, { latest -> state = latest; render() })
+    }
 
     fun openTasks(selectedFilter: String) {
         tasks.open(selectedFilter)

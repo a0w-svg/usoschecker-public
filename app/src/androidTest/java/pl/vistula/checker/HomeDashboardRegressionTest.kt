@@ -41,6 +41,43 @@ class HomeDashboardRegressionTest {
         }
         main { rule.activity.setDemo(true); rule.activity.navigate(0) }
     }
+    @Test fun mailSearchAndDemoReadingWorkWithoutLiveCredentials() {
+        main { rule.activity.navigate(pl.vistula.checker.ui.Tabs.USOSMAIL) }
+        val subject = DemoStudentServices.demoMailMessage("msg-1").getString("subject")
+        fun find(text: String): TextView? {
+            val result = ArrayList<View>()
+            rule.activity.window.decorView.findViewsWithText(result, text, View.FIND_VIEWS_WITH_TEXT)
+            return result.filterIsInstance<TextView>().firstOrNull { it.text.toString() == text }
+        }
+        main {
+            assertNotNull(find(subject))
+            val search = rule.activity.findViewById<android.widget.EditText>(R.id.field_input)
+            search.setText("zzzzzz")
+            assertNull(find(subject))
+            search.setText("laboratoryjnej")
+            assertNotNull(find(subject))
+            (find(subject)!!.parent as View).performClick()
+        }
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(
+            rule.activity.getString(R.string.mail_recipients, 24)
+        )).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+            .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
+    }
+
+    @Test fun demoNotificationsRememberLocalReadStateAcrossNavigation() {
+        val a = rule.activity
+        val services = DemoStudentServices.data()
+        main {
+            a.navigate(pl.vistula.checker.ui.Tabs.STATEMENTS)
+            val rows = pl.vistula.checker.core.UsosNotices.list(a.noticeState(services), "en", true)
+            assertEquals(2, rows.size)
+            a.markNotices(rows.map { it.key }.toSet(), true)
+            a.navigate(pl.vistula.checker.ui.Tabs.HOME)
+            a.navigate(pl.vistula.checker.ui.Tabs.STATEMENTS)
+            assertTrue(pl.vistula.checker.core.UsosNotices.list(a.noticeState(services), "en", true).all { it.read })
+        }
+    }
+
     @Test fun changesStayBehindHistoryIconAfterSync() {
         main {
             val activity = rule.activity
@@ -94,6 +131,12 @@ class HomeDashboardRegressionTest {
                 val close = root.getChildAt(2)
                 assertEquals(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED, dialog.behavior.state)
                 assertTrue(list.height > 0 && list.canScrollVertically(1))
+                val headings = ArrayList<View>()
+                root.findViewsWithText(headings, rule.activity.getString(R.string.statements_title), View.FIND_VIEWS_WITH_TEXT)
+                val heading = headings.single()
+                val section = heading.parent as ViewGroup
+                assertTrue(heading.width >= section.width / 2)
+                assertTrue(section.getChildAt(1).width in 1 until section.width)
                 assertTrue(close.bottom <= sheet.height)
                 assertTrue(close.performClick())
             } finally {

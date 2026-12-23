@@ -254,7 +254,13 @@ class HomeScreenController private constructor() {
             bell.contentDescription = listOfNotNull(
                 activity.getString(R.string.notifications_center_title), badge.takeIf { it > 0 }, news, platon
             ).joinToString(", ")
-            bell.setOnClickListener { NotificationsCenterSheet.show(activity, feed) }
+            bell.setOnClickListener {
+                val visible = if (demo) {
+                    val demoState = activity.noticeState(pl.vistula.checker.DemoStudentServices.data())
+                    feed.copy(notices = pl.vistula.checker.core.UsosNotices.list(demoState, lang, true).filterNot { it.read })
+                } else feed
+                NotificationsCenterSheet.show(activity, visible)
+            }
             headerRow.addView(bell)
             parent.addView(headerRow)
             if (snapshot == null) return

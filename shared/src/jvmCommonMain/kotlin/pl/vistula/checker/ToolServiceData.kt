@@ -433,12 +433,17 @@ object ToolServiceData {
                 val messages = JSONArray(client.get("services/mailclient/user", mapOf(
                     "fields" to "id|subject|status|date"
                 )))
+                diag.recordSuccess()
                 val categories: Any = diag.guard("mailCategories", JSONArray()) {
                     JSONArray(client.get("services/mailclient/cases_categories", mapOf(
-                        "active_only" to "true", "fields" to "id|email|email_description"
+                        "active_only" to "true", "fields" to "id|email|email_description|case_category[id|name|description]"
                     )))
                 }
-                return diag.attachTo(LecturerServices.safeCommunications(JSONArray(), JSONArray(), messages, categories, JSONArray()))
+                val limit = diag.guard("addressLimit", -1) {
+                    JSONObject(client.get("services/mailclient/message_address_limit", emptyMap())).optInt("limit", -1)
+                }
+                return diag.attachTo(LecturerServices.safeCommunications(JSONArray(), JSONArray(), messages, categories, JSONArray())
+                    .put("addressLimit", limit).put("messageCount", messages.length()))
             }
             "surveys" -> {
                 val surveys = JSONArray(client.get("services/surveys/surveys_to_fill2", mapOf(
@@ -569,9 +574,21 @@ object ToolServiceData {
         require(ID_PATTERN.matches(messageId)) { "Invalid message_id" }
         val message = JSONObject(client.get("services/mailclient/message", mapOf(
             "message_id" to messageId,
-            "fields" to "id|subject|status|date|content|content_format|recipients_count|attachments[id|filename|size|description|url]"
+            "fields" to "id|subject|status|date|content|content_format|recipients_count|recipients_valid|send_to_myself|send_summary|attachments[id|filename|size|description|url]"
         )))
-        return StudentExtras.safeMailMessage(message)
+        return StudentExtras.safeMailMessage(message).apply {
+            check(getString("id") == messageId)
+            if (message.optString("content_format") == "plain") {
+                val body = StudentServices.text(message, "content")
+                put("content", body.take(StudentExtras.MAX_MESSAGE_CHARS))
+                put("content_truncated", body.length > StudentExtras.MAX_MESSAGE_CHARS)
+            }
+            put("editable", message.optString("content_format") == "plain" && !optBoolean("content_truncated"))
+            put("recipients_valid", message.optBoolean("recipients_valid"))
+            put("send_to_myself", message.optBoolean("send_to_myself"))
+            put("send_summary", message.optBoolean("send_summary"))
+            put("attachmentCount", message.optJSONArray("attachments")?.length() ?: 0)
+        }
     }
 
     @JvmStatic

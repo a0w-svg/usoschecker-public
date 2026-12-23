@@ -39,6 +39,7 @@ class ToolServicesTest {
         val client = UsosClient(state, {}) { url ->
             when {
                 url.contains("mailclient/user?") -> Connection("""[{"id":"7","subject":"Exam","content":"private"}]""")
+                url.contains("mailclient/message_address_limit?") -> Connection("""{"limit":50}""")
                 url.contains("mailclient/cases_categories?") -> Connection("[]")
                 url.contains("mailclient/message?") -> Connection(JSONObject().put("id", "7")
                     .put("content", "x".repeat(15000)).toString())
@@ -52,6 +53,126 @@ class ToolServicesTest {
         assertEquals("Exam", row.getString("subject"))
         assertFalse(row.has("content"))
         assertEquals(15000, ToolServiceData.fetchMailMessage(client, "7").getString("content").length)
+    }
+
+    @Test fun draftLifecycleUsesSignedWritesAndPreservesGroupMembership() {
+        val calls = mutableListOf<Pair<String, Connection>>()
+        val mail = Mailbox(UsosClient(credentials().put("scopes", "mailclient"), {}) { url ->
+            val action = url.substringBefore('?').substringAfterLast('/')
+            val response = when (action) {
+                "create_message" -> """{"message_id":"7"}"""
+                "copy_message" -> """{"message_id":"8"}"""
+                "delete_messages" -> """{"matched":[8]}"""
+                "update_message", "refresh_recipients", "update_recipients_group" -> "{}"
+                else -> error("Unexpected endpoint")
+            }
+            Connection(response).also { calls += action to it }
+        })
+        val id = mail.draft(null, "Exam", "", true, true)
+        assertEquals("7", id)
+        mail.draft(id, "Exam", "Tomorrow", false, false)
+        mail.addresses(id, listOf("a@example.org", "a@example.org", "b@example.org"))
+        mail.refresh(id)
+        mail.delete(mail.copy(id))
+        assertEquals(listOf("create_message", "update_message", "update_recipients_group", "refresh_recipients",
+            "copy_message", "delete_messages"), calls.map { it.first })
+        calls.forEach { (_, conn) ->
+            assertEquals("POST", conn.requestMethod)
+            assertTrue(conn.sent.toString("UTF-8").contains("oauth_signature="))
+        }
+        val update = java.net.URLDecoder.decode(calls[2].second.sent.toString("UTF-8"), "UTF-8")
+        assertTrue(update.contains("emails=a@example.org|b@example.org"))
+        assertFalse(update.contains("group_ids"))
+        assertFalse(update.contains("user_ids"))
+    }
+
+    @Test fun mailGroupUpdatesOnlyReplaceTheSelectedMembership() {
+        val conn = Connection("{}")
+        val mail = Mailbox(UsosClient(credentials().put("scopes", "mailclient"), {}) { url ->
+            assertTrue(url.endsWith("services/mailclient/update_recipients_group"))
+            conn
+        })
+        assertThrows(IllegalArgumentException::class.java) {
+            mail.members("7", Mailbox.Members.USERS, listOf("1|2"))
+        }
+        mail.members("7", Mailbox.Members.CUSTOM, listOf("3", "7", "3"))
+        val params = java.net.URLDecoder.decode(conn.sent.toString("UTF-8"), "UTF-8")
+        assertTrue(params.contains("custom_group_ids=3|7"))
+        assertFalse(params.contains("user_ids"))
+        assertFalse(params.contains("primary_group_ids"))
+        assertFalse(params.contains("emails="))
+    }
+
+    @Test fun mailReviewDetectsChangesAndNeverRetriesSend() {
+        var subject = "Original"
+        var status = "draft"
+        var address = "a@example.org"
+        val posts = mutableListOf<String>()
+        val mail = Mailbox(UsosClient(credentials().put("scopes", "mailclient"), {}) { url ->
+            val action = url.substringBefore('?').substringAfterLast('/')
+            when (action) {
+                "message" -> Connection("""{"id":"7","status":"$status","subject":"$subject","content":"Text",
+                    "content_format":"plain","recipients_valid":true,"recipients_count":1,"attachments":[]}""")
+                "recipients" -> Connection("""[{"email":"$address","user":null,"status":null}]""")
+                "send_message", "retry_send_message" -> {
+                    posts += action
+                    throw java.net.SocketTimeoutException()
+                }
+                else -> error("Unexpected endpoint")
+            }
+        })
+        val review = mail.review("7")
+        subject = "Changed"
+        assertThrows(IllegalStateException::class.java) { mail.deliver(review, "en") }
+        subject = "Original"
+        address = "b@example.org"
+        assertThrows(IllegalStateException::class.java) { mail.deliver(review, "en") }
+        assertTrue(posts.isEmpty())
+        assertThrows(java.net.SocketTimeoutException::class.java) { mail.deliver(mail.review("7"), "en") }
+        status = "error"
+        assertThrows(java.net.SocketTimeoutException::class.java) { mail.deliver(mail.review("7"), "en") }
+        assertEquals(listOf("send_message", "retry_send_message"), posts)
+    }
+
+    @Test fun mailAttachmentsAreBoundedAndDeletionRequiresMatchedId() {
+        val calls = mutableListOf<Connection>()
+        val mail = Mailbox(UsosClient(credentials().put("scopes", "mailclient"), {}) { url ->
+            val response = when (url.substringBefore('?').substringAfterLast('/')) {
+                "put_attachment" -> """{"attachment_id":"9"}"""
+                "update_attachment" -> "{}"
+                "delete_attachments" -> """{"matched":[]}"""
+                else -> error("Unexpected endpoint")
+            }
+            Connection(response).also(calls::add)
+        })
+        assertThrows(IllegalArgumentException::class.java) { mail.upload("7", "../test", byteArrayOf(1)) }
+        assertThrows(IllegalArgumentException::class.java) { mail.upload("7", "test", ByteArray(8_000_001)) }
+        assertThrows(IllegalArgumentException::class.java) { mail.delete("7|9") }
+        assertTrue(calls.isEmpty())
+        val key = mail.upload("7", "exam.txt", "test-content".toByteArray())
+        assertEquals("9", key)
+        assertTrue(calls.single().sent.toString("UTF-8").contains("test-content"))
+        assertEquals("POST", calls.single().requestMethod)
+        mail.describe(key, "file")
+        assertThrows(IllegalStateException::class.java) { mail.remove(key) }
+        assertEquals(3, calls.size)
+    }
+
+    @Test fun mailboxSurvivesOptionalDirectoryFailureAndListsOlderSubjects() {
+        val rows = JSONArray()
+        repeat(55) { rows.put(JSONObject().put("id", it).put("subject", "Item $it").put("content", "sensitive")) }
+        val client = UsosClient(credentials().put("scopes", "mailclient"), {}) { url ->
+            when {
+                url.contains("mailclient/user?") -> Connection(rows.toString())
+                url.contains("mailclient/message_address_limit?") -> Connection("""{"limit":12}""")
+                else -> Connection("invalid")
+            }
+        }
+        val data = ToolServiceData.fetch(client, "usosmail")
+        assertEquals(55, data.getJSONArray("messages").length())
+        assertEquals(12, data.getInt("addressLimit"))
+        assertFalse(data.toString().contains("sensitive"))
+        assertEquals(1, data.getJSONObject("_meta").getJSONArray("partialErrors").length())
     }
 
     @Test fun mailSendUsesSingleSignedFormAndRequiresConfirmationId() {
